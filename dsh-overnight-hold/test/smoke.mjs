@@ -10,7 +10,7 @@ import { apply, Config, inject, name } from "../index.js";
 const stateDir = mkdtempSync(join(tmpdir(), "overnight-smoke-"));
 
 assert.equal(name, "overnight-hold");
-assert.deepEqual(inject, ["tools", "systemPrompt"]);
+assert.deepEqual(inject, ["tools", "systemPrompt", "userQuestions"]);
 
 // Config 必须补齐全部默认值，Loader 才能把部分配置交给 apply
 const config = Config({ stateDir, topN: 2, capital: 200000, market: { provider: "tencent" } });

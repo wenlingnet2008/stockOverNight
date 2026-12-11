@@ -20,6 +20,8 @@ await import(new URL("../client.js", import.meta.url).href + "?test=" + Date.now
 assert.deepEqual(plugin.inject, ["slots", "locale", "configForms", "sessions", "uiSession", "connection"]);
 const config = { ...DEFAULT_PARAMS, stateDir: ".overnight-hold", capital: 100000, topN: 3, maxPositionPct: 35, cashBufferPct: 20 };
 const dir = mkdtempSync(join(tmpdir(), "overnight-client-"));
+const otherDir = mkdtempSync(join(tmpdir(), "overnight-client-other-"));
+archiveRecommendation(otherDir, { ...screenCandidates([{ ...stock, name: "Other workspace pick" }], config, { tradeDate: "2026-12-11", indexData: indexes }) });
 const older = archiveRecommendation(dir, { ...screenCandidates([stock], config, { tradeDate: "2026-12-10", indexData: indexes }), generatedAt: "2026-12-10T06:40:00Z", paramsForPlan: { ...config } });
 const newer = archiveRecommendation(dir, { ...screenCandidates([{ ...stock, name: "Today pick" }], config, { tradeDate: "2026-12-11", indexData: indexes }), generatedAt: "2026-12-11T06:40:00Z", paramsForPlan: { ...config } });
 archiveRecommendationPlan(dir, { ...buildPlan({ picks: newer.top, params: config, capital: config.capital, tradeDate: newer.tradeDate }), recommendationId: newer.recommendationId }, newer);
@@ -29,12 +31,16 @@ const ctx = {
   effect(fn) { return fn() ?? (() => {}); }, reflect: { provide(name, service) { services.set(name, service); return () => services.delete(name); } },
   locale: { register(_ns, dict) { dictionaries = dict; }, bind: () => (key) => dictionaries.zh[key] ?? key },
   configForms: { get: () => form, describe: () => ({ getSnapshot: () => ({ view: { namespaces: [{ ns: "overnight-hold" }] } }) }) },
-  sessions: { list: { getSnapshot: () => ({ ids: ["session-stock"], byId: { "session-stock": { id: "session-stock", displayTitle: "stockOverNight", cwd: "/workspace-one", retainedBy: { mainView: 1 } } } }), subscribe: () => () => {} } },
+  sessions: { list: { getSnapshot: () => ({ ids: ["session-stock", "session-same-directory", "session-other"], byId: {
+    "session-stock": { id: "session-stock", displayTitle: "stockOverNight", cwd: "/workspace-one", retainedBy: { mainView: 1 } },
+    "session-same-directory": { id: "session-same-directory", cwd: "/workspace-one/" },
+    "session-other": { id: "session-other", cwd: "/workspace-two" },
+  } }), subscribe: () => () => {} } },
   uiSession: { adapter: { current: { getSnapshot: () => ({ key: "session-stock" }), subscribe: () => () => {} } } },
   connection: { rpc: { async call(channel,endpoint,payload) {
     calls.push({channel,endpoint,request:payload.args.request});
-    if(payload.args.request.sessionId!=="session-stock")return {ok:false,error:{code:"remote-access/denied",message:"读取未获授权"}};
-    return withDatabase(dir,(db)=>{
+    if(!["session-stock", "session-other"].includes(payload.args.request.sessionId))return {ok:false,error:{code:"remote-access/denied",message:"读取未获授权"}};
+    return withDatabase(payload.args.request.sessionId === "session-other" ? otherDir : dir,(db)=>{
       const request=payload.args.request,method=endpoint.split("/")[1];
       const quote={code:request.code,name:"Today pick",price:20,tradeDate:"2026-12-11",quoteTime:"20261211144000"};
       const now="2026-12-11T06:40:00.000Z";
@@ -78,7 +84,19 @@ let home = draw();
 for (const label of ["推荐持股", "历史推荐", "Today pick", "持股盈亏历史", "计划股数", "参数设置"]) assert.ok(text(home).includes(label), label);
 assert.equal(nodes(home, (n) => n.props.id === "oh-params.board").length, 0, "首页不能再展示参数表单");
 assert.equal(nodes(home,(n)=>n.type==="select"&&n.props["aria-label"]==="工作会话").length,0,"首页去掉工作会话选择器");
-assert.equal(nodes(home,(n)=>n.props.id==="oh-market-source").length,1,"首页可快速切换行情接口");
+assert.equal(nodes(home,(n)=>n.props.id==="oh-market-source").length,0,"首页移除行情接口选择器");
+assert.equal(text(home).includes("行情接口"),false,"首页不再显示行情接口文字");
+const workspaceControl=()=>nodes(home,(n)=>n.props.id==="oh-workspace")[0];
+assert.equal(workspaceControl().props.value,"/workspace-one");assert.equal(workspaceControl().children.length,2,"同一目录的多个会话合并为一个工作区");
+await workspaceControl().props.onChange({target:{value:"/workspace-two"}});home=draw();
+assert.equal(workspaceControl().props.value,"/workspace-two");assert.equal(data.getSnapshot().selected.screen.top[0].name,"Other workspace pick");
+assert.equal(data.getSnapshot().account.positions.length,0,"工作区切换读取独立账户");
+nodes(home,(n)=>n.type==="button"&&text(n)==="参数设置")[0].props.onClick();
+let workspaceSettings=draw();
+nodes(workspaceSettings,(n)=>n.type==="button"&&text(n).includes("返回工作台"))[0].props.onClick();home=draw();
+assert.equal(workspaceControl().props.value,"/workspace-two","从设置返回应保留用户选择的工作区");
+await workspaceControl().props.onChange({target:{value:"/workspace-one"}});hookState.clear();home=draw();
+assert.equal(data.getSnapshot().selected.screen.top[0].name,"Today pick");
 const historyButton=(label)=>nodes(home,(n)=>n.type==="button"&&text(n)===label)[0];
 historyButton("历史推荐").props.onClick();home=draw();assert.ok(text(home).includes("2026-12-10"));
 historyButton("持股盈亏历史").props.onClick();home=draw();
@@ -101,8 +119,6 @@ assert.equal(writes.length, 1); assert.equal(writes[0].revision, 7);
 assert.deepEqual(writes[0].ops.filter((op) => op.path[0] === "params"), [{ op: "set", path: ["params", "board"], value: "main" }, { op: "set", path: ["params", "pct_min"], value: 3.1 }, { op: "set", path: ["params", "s5_required"], value: true }]);
 assert.ok(nodes(settings,(n)=>n.props.id==="oh-market.provider").length,"设置页提供行情接口选择");
 settings = draw(); nodes(settings, (n) => n.type === "button" && text(n).includes("返回工作台"))[0].props.onClick(); home = draw(); assert.ok(text(home).includes("推荐持股"));
-await nodes(home,(n)=>n.props.id==="oh-market-source")[0].props.onChange({target:{value:"tencent"}});
-assert.deepEqual(writes.at(-1),{ops:[{op:"set",path:["market","provider"],value:"tencent"}],revision:7},"首页切换走configForms revision校验");
 const configPage = expand(row({ view: "page" }), "plugin-config"); assert.ok(nodes(configPage, (n) => n.props.id === "oh-params.board").length);
 // 打开和准备订单不能成交；只有用户点击确认，才能扣款并产生持仓。
 const button=(tree,label)=>nodes(tree,(n)=>n.type==="button"&&text(n)===label)[0];
@@ -143,7 +159,7 @@ button(home,"复核订单").props.onClick();home=draw();
 await button(home,"取消该订单").props.onClick();
 assert.equal(withDatabase(dir,(db)=>db.getOrder(expired.id).status),"cancelled");
 // 权限错误不能伪装成空推荐；切换工作会话必须先清除上个工作区的数据。
-await data.load({ sessionId: "session-other", cwd: "/other", stateDir: config.stateDir });
+await data.load({ sessionId: "session-blocked", cwd: "/other", stateDir: config.stateDir });
 assert.equal(data.getSnapshot().status,"failed");assert.equal(data.getSnapshot().selected,null);assert.match(data.getSnapshot().error,/未获授权/);
 await data.load({});assert.equal(data.getSnapshot().status,"empty");assert.equal(data.getSnapshot().records.length,0);
 data.dispose();

@@ -19,7 +19,7 @@ import { METHODOLOGY } from "./lib/prompt.js";
 import { ensureDir, readJson, writeJsonAtomic } from "./lib/store.js";
 
 export const name = "overnight-hold";
-export const inject = ["tools", "systemPrompt"];
+export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
 const VERSION = "0.4.1";
