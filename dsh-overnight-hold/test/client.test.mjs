@@ -77,7 +77,8 @@ const draw = () => expand(main({}));
 let home = draw();
 for (const label of ["推荐持股", "历史推荐", "Today pick", "持股盈亏历史", "计划股数", "参数设置"]) assert.ok(text(home).includes(label), label);
 assert.equal(nodes(home, (n) => n.props.id === "oh-params.board").length, 0, "首页不能再展示参数表单");
-assert.equal(nodes(home,(n)=>n.type==="select").length,0,"首页去掉工作会话选择器");
+assert.equal(nodes(home,(n)=>n.type==="select"&&n.props["aria-label"]==="工作会话").length,0,"首页去掉工作会话选择器");
+assert.equal(nodes(home,(n)=>n.props.id==="oh-market-source").length,1,"首页可快速切换行情接口");
 const historyButton=(label)=>nodes(home,(n)=>n.type==="button"&&text(n)===label)[0];
 historyButton("历史推荐").props.onClick();home=draw();assert.ok(text(home).includes("2026-12-10"));
 historyButton("持股盈亏历史").props.onClick();home=draw();
@@ -98,7 +99,10 @@ const save = () => nodes(settings, (n) => n.type === "button" && n.props.classNa
 assert.equal(save().props.disabled, false); await save().props.onClick();
 assert.equal(writes.length, 1); assert.equal(writes[0].revision, 7);
 assert.deepEqual(writes[0].ops.filter((op) => op.path[0] === "params"), [{ op: "set", path: ["params", "board"], value: "main" }, { op: "set", path: ["params", "pct_min"], value: 3.1 }, { op: "set", path: ["params", "s5_required"], value: true }]);
+assert.ok(nodes(settings,(n)=>n.props.id==="oh-market.provider").length,"设置页提供行情接口选择");
 settings = draw(); nodes(settings, (n) => n.type === "button" && text(n).includes("返回工作台"))[0].props.onClick(); home = draw(); assert.ok(text(home).includes("推荐持股"));
+await nodes(home,(n)=>n.props.id==="oh-market-source")[0].props.onChange({target:{value:"tencent"}});
+assert.deepEqual(writes.at(-1),{ops:[{op:"set",path:["market","provider"],value:"tencent"}],revision:7},"首页切换走configForms revision校验");
 const configPage = expand(row({ view: "page" }), "plugin-config"); assert.ok(nodes(configPage, (n) => n.props.id === "oh-params.board").length);
 // 打开和准备订单不能成交；只有用户点击确认，才能扣款并产生持仓。
 const button=(tree,label)=>nodes(tree,(n)=>n.type==="button"&&text(n)===label)[0];

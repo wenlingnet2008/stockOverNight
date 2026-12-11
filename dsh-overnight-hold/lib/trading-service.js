@@ -1,9 +1,9 @@
-/** 工作台的认证RPC；确认模拟成交仅由工作台调用，模型工具不暴露确认动作。 */
+/** 工作台认证RPC；chat另走宿主人类确认卡片，二者共用模拟账本。 */
 import { TypertRemoteService, Remote } from "@deepseek-ai/dsh-typert-protocol";
 import { join, isAbsolute } from "node:path";
 import { withDatabase } from "./database.js";
 import { importRecommendationFiles, archiveRecommendation, archiveRecommendationPlan, recommendationSummary } from "./recommendations.js";
-import { fetchQuotes, quoteToStock, screenLive } from "./market.js";
+import { fetchStocks, screenLive, marketOptions } from "./market.js";
 import { fullCode, shanghaiDate } from "./strategy.js";
 import { buildPlan } from "./engine.js";
 import { ensureDir, writeJsonAtomic } from "./store.js";
@@ -28,12 +28,12 @@ export class OvernightTradingService extends TypertRemoteService {
     const params=this.currentParams();
     return {stateDir:isAbsolute(params.stateDir)?params.stateDir:join(directory,params.stateDir),params};
   }
-  async quote(code) {
-    const full=fullCode(code),result=await fetchQuotes([full]);
-    const fields=result.quotes[full];const s=fields?quoteToStock(full,fields):null;
+  async quote(code, params) {
+    const full=fullCode(code),result=await fetchStocks([full],marketOptions(params));
+    const s=result.stocks.find((row)=>row.full_code===full);
     if(!s)throw new Error("无法取得有效模拟成交行情");
     const raw=s.quote_time.slice(0,8),tradeDate=`${raw.slice(0,4)}-${raw.slice(4,6)}-${raw.slice(6)}`;
-    if(tradeDate!==shanghaiDate())throw new Error(`行情属于 ${tradeDate}，请取得当前交易日行情后再模拟下单`);
+    if(tradeDate!==shanghaiDate()||!/^\d{14}$/.test(s.quote_time))throw new Error(`行情属于 ${tradeDate} 或缺少日期，请取得当前交易日行情后再模拟下单`);
     return {code:s.code,name:s.name,price:s.price,quoteTime:s.quote_time,tradeDate};
   }
   async dashboard(request) {
@@ -50,13 +50,13 @@ export class OvernightTradingService extends TypertRemoteService {
     });
   }
   async prepareOrder(request) {
-    const {stateDir,params}=await this.scope(request),quote=await this.quote(request.code);
+    const {stateDir,params}=await this.scope(request),quote=await this.quote(request.code,params);
     return withDatabase(stateDir,(db)=>{importRecommendationFiles(stateDir,db);return db.prepareOrder(request,params,quote);});
   }
   async reviewOrder(request) {
     const {stateDir,params}=await this.scope(request);
     const order=withDatabase(stateDir,(db)=>db.getOrder(request.orderId));if(!order)throw new Error("模拟订单不存在");
-    const quote=await this.quote(order.code);return withDatabase(stateDir,(db)=>db.reviewOrder(request.orderId,params,quote));
+    const quote=await this.quote(order.code,params);return withDatabase(stateDir,(db)=>db.reviewOrder(request.orderId,params,quote));
   }
   async confirmOrder(request) {
     const {stateDir,params}=await this.scope(request);
@@ -67,8 +67,8 @@ export class OvernightTradingService extends TypertRemoteService {
   async refreshPnl(request) {
     const {stateDir,params}=await this.scope(request),positions=withDatabase(stateDir,(db)=>db.positions());
     const warnings=[];let quotes=[];
-    if(positions.length){try{const result=await fetchQuotes(positions.map((p)=>fullCode(p.code)));quotes=Object.entries(result.quotes).map(([code,f])=>({code:code.slice(2),price:Number(f[3]),quoteTime:f[30]}));
-      if(result.diagnostics.partial)warnings.push("部分股票行情获取失败，未更新的持仓保留上次估值");}
+    if(positions.length){try{const result=await fetchStocks(positions.map((p)=>fullCode(p.code)),marketOptions(params));quotes=result.stocks.filter((s)=>/^\d{14}$/.test(s.quote_time)).map((s)=>({code:s.code,price:s.price,quoteTime:s.quote_time}));
+      if(result.diagnostics.partial||quotes.length<positions.length)warnings.push("部分股票行情或日期获取失败，未更新的持仓保留上次估值");}
       catch(error){warnings.push(error.message);}}
     return {account:withDatabase(stateDir,(db)=>quotes.length?db.markToMarket(quotes,params.capital):db.summary(params.capital)),warnings};
   }

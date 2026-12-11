@@ -7,12 +7,13 @@
  */
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { isAbsolute, join } from "node:path";
-import { fetchBoardSnapshot, fetchIndexData, fetchKline, fetchMinutes, screenLive } from "./lib/market.js";
+import { fetchBoardSnapshot, fetchIndexData, fetchKline, fetchMinutes, screenLive, marketOptions, MARKET_PROVIDERS } from "./lib/market.js";
 import { BOARD_CONFIG, STEP_NAMES } from "./lib/strategy.js";
 import { Config, effectiveConfig } from "./lib/config.js";
 import { buildPlan, FIELD_ALIASES, screenCandidates } from "./lib/engine.js";
 import { listEntries, recordEntries, summarizeJournal } from "./lib/journal.js";
 import { withDatabase } from "./lib/database.js";
+import { confirmChatOrder } from "./lib/chat-trading.js";
 import { archiveRecommendation, archiveRecommendationPlan, importRecommendationFiles } from "./lib/recommendations.js";
 import { METHODOLOGY } from "./lib/prompt.js";
 import { ensureDir, readJson, writeJsonAtomic } from "./lib/store.js";
@@ -21,7 +22,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt"];
 export { Config };
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.1";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;
@@ -98,7 +99,7 @@ export function apply(ctx, config) {
         version: VERSION,
         stateDir,
         pipeline: [
-          { stage: "universe", tool: "overnight_fetch", output: "腾讯全板行情快照、日K、分时与指数" },
+          { stage: "universe", tool: "overnight_fetch", output: `${MARKET_PROVIDERS[params.market.provider]}板块行情快照、日K、分时与指数` },
           { stage: "screen", tool: "overnight_screen", output: "通过者与拒绝原因" },
           { stage: "plan", tool: "overnight_plan", output: "整手仓位与卖出纪律" },
           { stage: "execute", tool: "overnight_journal", output: "成交回报" },
@@ -108,6 +109,7 @@ export function apply(ctx, config) {
         boards: BOARD_CONFIG,
         extensions: ["回测：复用八步法纯函数，历史快照、日K与同期分时由调用方提供"],
         config: {
+          market: params.market,
           capital: params.capital,
           topN: params.topN,
           maxPositionPct: params.maxPositionPct,
@@ -140,10 +142,10 @@ export function apply(ctx, config) {
 
   register({
     name: "overnight_fetch",
-    description: "从腾讯财经获取全板快照、个股前复权日K、当日分时或指数。默认创业板快照；筛选请用 overnight_screen。只取行情，不下单。",
+    description: "通过配置的KLineAPI或腾讯财经获取板块快照、日K、当日分时或指数。默认创业板快照；筛选请用 overnight_screen。只取行情，不下单。",
     parameters: {
       action: { type: "string", enum: ["snapshot", "kline", "minutes", "indexes"], description: "默认 snapshot" },
-      board: { type: "string", enum: ["cyb", "main", "all"], description: "覆盖本次取数市场" },
+      board: { type: "string", enum: ["cyb", "main", "scb", "all"], description: "覆盖本次取数市场" },
       codes: { type: "json", description: "快照可选沪深代码数组；省略扫描整板" },
       code: { type: "string", description: "kline/minutes 必填，如 sz300750 或 300750" },
       count: { type: "integer", description: "日K数量，20–320，默认80" },
@@ -155,23 +157,23 @@ export function apply(ctx, config) {
       const action = args.action ?? "snapshot";
       if (action === "kline" || action === "minutes") {
         if (!args.code) throw new Error(`${action} 需要 code`);
-        return action === "kline" ? { code: args.code, kline: await fetchKline(args.code, { count: args.count }) }
-          : { code: args.code, minutes: await fetchMinutes(args.code) };
+        return action === "kline" ? { code: args.code, source: MARKET_PROVIDERS[params.market.provider], kline: await fetchKline(args.code, { ...marketOptions(params), count: args.count }) }
+          : { code: args.code, source: MARKET_PROVIDERS[params.market.provider], minutes: await fetchMinutes(args.code, marketOptions(params)) };
       }
-      if (action === "indexes") return fetchIndexData();
+      if (action === "indexes") return fetchIndexData(marketOptions(params));
       if (action !== "snapshot") throw new Error("未知取数 action");
       if (args.codes !== undefined && (!Array.isArray(args.codes) || !args.codes.length)) throw new Error("codes 必须是非空数组");
-      return fetchBoardSnapshot(args.board ?? params.params.board, { codes: args.codes });
+      return fetchBoardSnapshot(args.board ?? params.params.board, { ...marketOptions(params), codes: args.codes });
     },
   });
 
   register({
     name: "overnight_screen",
-    description: "尾盘八步法：不传 candidates 时自动扫描腾讯行情并取日K/分时；传快照时可带 kline/minutes 与 indexData 离线筛选。返回100分排名、逐步解释、拒绝原因及数据缺口。",
+    description: "尾盘八步法：不传 candidates 时按配置行情源自动扫描并取日K/分时；传快照时可带 kline/minutes 与 indexData 离线筛选。返回100分排名、逐步解释、拒绝原因及数据缺口。",
     parameters: {
       candidates: { type: "json", description: "可选快照数组，使用 market.py 字段：code、price、pct、vol_ratio、turnover、float_mv（元）、amplitude、buy_ratio、volume（手）、open、prev_close、quote_time，可嵌入 kline/minutes" },
       indexData: { type: "json", description: "离线指数，按 sh000001/sz399001/sz399006 索引，含 prev_close/minutes" },
-      board: { type: "string", enum: ["cyb", "main", "all"], description: "本次市场，省略取配置" },
+      board: { type: "string", enum: ["cyb", "main", "scb", "all"], description: "本次市场，省略取配置" },
       codes: { type: "json", description: "自动取数时可选代码范围；省略整板扫描" },
       tradeDate: { type: "string", description: "交易日 YYYY-MM-DD；实时模式省略取行情日期" },
       topN: { type: "integer", description: "本次候选榜数量1–80；默认 params.top_n，与持股数量分开" },
@@ -242,32 +244,46 @@ export function apply(ctx, config) {
 
   register({
     name: "overnight_simulation",
-    description: "模拟账户：读取现金、持仓、订单与盈亏；prepare生成待用户确认的模拟订单，cancel取消待确认订单。确认成交只能由用户在工作台完成。不会发送真实交易订单。",
+    description: "模拟账户：account读账户，prepare准备订单，review复核报价，confirm在当前chat展示用户确认卡片，只有用户点击确认才模拟成交；cancel取消订单。不会发送真实股票订单。",
     parameters: {
-      action: { type: "string", enum: ["account", "prepare", "cancel"], required: true, description: "account看模拟账户；prepare准备订单；cancel取消未成交订单" },
+      action: { type: "string", enum: ["account", "prepare", "review", "confirm", "cancel"], required: true, description: "prepare不成交；confirm携带orderId向用户展示chat确认卡片；review重新取价；cancel取消订单" },
       recommendationId: { type: "string", description: "模拟买入对应的推荐记录id" },
       code: { type: "string", description: "六位股票代码" }, side: { type: "string", enum: ["buy", "sell"], description: "模拟买入或卖出" },
-      shares: { type: "integer", description: "100股整手；下单前在工作台复核" },
-      orderId: { type: "string", description: "取消订单id" },
+      shares: { type: "integer", description: "100股整手；用户确认前不会扣款" },
+      orderId: { type: "string", description: "review/confirm/cancel必填，待确认订单id；confirm不能覆盖原订单股票或数量" },
     },
+    timeoutMs: 180000,
+    isConcurrencySafe: (args) => args.action === "account",
     output: { schema: { type: "json" }, render: (_args, value) => asJsonResult(value) },
     async execute(args, exec) {
       const params = currentParams(), { stateDir } = pathsFor(exec);
       if (args.action === "account") return withDatabase(stateDir, (db) => db.summary(params.capital));
+      if (["cancel", "review", "confirm"].includes(args.action) && (typeof args.orderId !== "string" || !args.orderId)) throw new Error("需要有效的模拟订单orderId");
       if (args.action === "cancel") return withDatabase(stateDir, (db) => db.cancelOrder(args.orderId));
+      const quoteFor = async (code, config) => {
+        const quotes = await fetchBoardSnapshot("all", { ...marketOptions(config), codes: [code] });
+        const quote = quotes.stocks[0];
+        if (!quote) throw new Error("未获取有效行情");
+        const day = quote.quote_time.slice(0,8), tradeDate = day.slice(0,4) + "-" + day.slice(4,6) + "-" + day.slice(6);
+        if (tradeDate !== shanghaiDate() || !/^\d{14}$/.test(quote.quote_time)) throw new Error("行情不是当前交易日或缺少日期，不能准备模拟订单");
+        return { code, name: quote.name, price: quote.price, quoteTime: quote.quote_time, tradeDate };
+      };
+      if (args.action === "confirm") return confirmChatOrder({ ctx, exec, stateDir, orderId: args.orderId, currentParams, quote: quoteFor });
+      if (args.action === "review") {
+        const order = withDatabase(stateDir, (db) => db.getOrder(args.orderId));
+        if (!order) throw new Error("模拟订单不存在");
+        const quote = await quoteFor(order.code, params);
+        const reviewed = withDatabase(stateDir, (db) => db.reviewOrder(args.orderId, params, quote));
+        return { order: reviewed.order, nextStep: "向用户展示订单详情；调用confirm可在当前chat中请求用户确认，尚未成交" };
+      }
       if (args.action !== "prepare") throw new Error("模拟账户action无效");
       if (!/^\d{6}$/.test(args.code ?? "")) throw new Error("需要六位股票代码");
-      const quotes = await fetchBoardSnapshot("all", { codes: [args.code] });
-      const quote = quotes.stocks[0];
-      if (!quote) throw new Error("未获取有效行情");
-      const day = quote.quote_time.slice(0,8), tradeDate = day.slice(0,4) + "-" + day.slice(4,6) + "-" + day.slice(6);
-      if (tradeDate !== shanghaiDate()) throw new Error("行情不是当前交易日，不能准备模拟订单");
+      const quote = await quoteFor(args.code, params);
       const prepared = withDatabase(stateDir, (db) => {
         importRecommendationFiles(stateDir, db);
-        return db.prepareOrder(args, params, { code: args.code, name: quote.name, price: quote.price, quoteTime: quote.quote_time, tradeDate });
+        return db.prepareOrder(args, params, quote);
       });
-      // 模型看不到确认凭证；用户通过工作台复核报价后确认。
-      return { order: prepared.order, nextStep: "请用户打开隔夜持股工作台，在待确认模拟订单中复核并确认或取消" };
+      return { order: prepared.order, nextStep: "订单尚未成交。展示股票、方向、股数、报价和费用；调用confirm可在当前chat请求用户确认，也可在工作台确认或取消" };
     },
   });
 

@@ -10,11 +10,12 @@ const num = (value, description, min = 0, max) => {
 const p = DEFAULT_PARAMS.params, plan = DEFAULT_PARAMS.plan, fees = DEFAULT_PARAMS.fees;
 export const Config = Schema.object({
   stateDir: Schema.string().default(".overnight-hold").description("状态目录，相对调用会话工作目录").volatile(),
+  market: Schema.object({ provider: Schema.string().default("klineapi").description("行情接口：klineapi / tencent；密钥仅在宿主环境配置") }).description("行情数据源").volatile(),
   promptOrder: num(6100, "策略提示排序"), capital: num(100000, "单日可用资金（元）", 1).volatile(),
   topN: num(3, "实际持股数量上限，与候选榜数量分开", 1, 10).volatile(),
   maxPositionPct: num(35, "单票市值上限（%）", 5, 100).volatile(), cashBufferPct: num(20, "现金缓冲（%）", 0, 90).volatile(),
   params: Schema.object({
-    board: Schema.string().default(p.board).description("市场：cyb 创业板 / main 沪深主板 / all 两者"),
+    board: Schema.string().default(p.board).description("市场：cyb 创业板 / main 沪深主板 / scb 科创板 / all 两者"),
     pct_min: num(p.pct_min, "涨幅下限（%）"), pct_max: num(p.pct_max, "涨幅上限（%）"),
     vr_min: num(p.vr_min, "量比下限"), turnover_min: num(p.turnover_min, "换手率下限（%）"), turnover_max: num(p.turnover_max, "换手率上限（%）"),
     mv_min: num(p.mv_min, "流通市值下限（亿）"), mv_max: num(p.mv_max, "流通市值上限（亿）"),
@@ -48,9 +49,11 @@ export function plainConfig(value) {
 export function effectiveConfig(config = {}) {
   config = plainConfig(config);
   const result = { stateDir: String(config.stateDir ?? ".overnight-hold"), promptOrder: Number(config.promptOrder ?? 6100),
+    market: { provider: String(config.market?.provider ?? "klineapi") },
     capital: Number(config.capital ?? 100000), topN: Number(config.topN ?? 3), maxPositionPct: Number(config.maxPositionPct ?? 35), cashBufferPct: Number(config.cashBufferPct ?? 20),
     params: strategyParams({ params: config.params ?? {} }), plan: { ...DEFAULT_PARAMS.plan, ...config.plan }, fees: { ...DEFAULT_PARAMS.fees, ...config.fees } };
   if (!Number.isFinite(result.capital) || result.capital <= 0) throw new Error("capital 必须是正数");
+  if (!["tencent", "klineapi"].includes(result.market.provider)) throw new Error("行情接口必须是 tencent 或 klineapi");
   if (!Number.isInteger(result.topN) || result.topN < 1 || result.topN > 10) throw new Error("持股数量必须是 1–10 的整数");
   if (!Number.isFinite(result.maxPositionPct) || result.maxPositionPct < 5 || result.maxPositionPct > 100 || !Number.isFinite(result.cashBufferPct) || result.cashBufferPct < 0 || result.cashBufferPct > 90) throw new Error("仓位与现金缓冲超出有效范围");
   for (const [key, value] of Object.entries(result.fees)) if (!Number.isFinite(value) || value < 0) throw new Error(`${key} 必须是非负数字`);

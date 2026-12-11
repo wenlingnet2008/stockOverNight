@@ -7,6 +7,7 @@ export const DEFAULT_STRATEGY_PARAMS = Object.freeze({
 export const BOARD_CONFIG = {
   cyb: { name: "创业板", prefixes: ["sz300", "sz301"], limit: 20 },
   main: { name: "沪深主板", prefixes: ["sh600", "sh601", "sh603", "sh605", "sz000", "sz001", "sz002", "sz003"], limit: 10 },
+  scb: { name: "科创板", prefixes: ["sh688", "sh689"], limit: 20 },
 };
 BOARD_CONFIG.all = { name: "创业板+沪深主板", prefixes: [...BOARD_CONFIG.cyb.prefixes, ...BOARD_CONFIG.main.prefixes], limit: null };
 export const INDEX_NAMES = { sh000001: "上证指数", sz399001: "深证成指", sz399006: "创业板指" };
@@ -48,10 +49,10 @@ export function fullCode(v) {
   throw new Error(`无效沪深证券代码：${text}`);
 }
 export const indexFor = (code) => /^sz30[012]/.test(code) ? "sz399006" : code.startsWith("sh") ? "sh000001" : "sz399001";
-export const limitOf = (code) => /^sz30[012]/.test(code) ? 20 : 10;
+export const limitOf = (code) => /^sz30[012]|^sh68[89]/.test(code) ? 20 : 10;
 export function strategyParams(config = {}) {
   const p = { ...DEFAULT_STRATEGY_PARAMS, ...(config.params ?? config) };
-  if (!Object.hasOwn(BOARD_CONFIG, p.board)) throw new Error("board 必须是 cyb、main 或 all");
+  if (!Object.hasOwn(BOARD_CONFIG, p.board)) throw new Error("board 必须是 cyb、main、scb 或 all");
   for (const key of Object.keys(DEFAULT_STRATEGY_PARAMS)) {
     if (key === "board") continue;
     if (typeof DEFAULT_STRATEGY_PARAMS[key] === "boolean") {
@@ -232,7 +233,7 @@ export function screenCandidates(rows, config, options = {}) {
   const top = kept.slice(0, topN).map((s, i) => ({ ...s, rank: i + 1 }));
   const quoteTime = rows.reduce((t, s) => String(s.quote_time ?? s.quoteTime ?? "") > t ? String(s.quote_time ?? s.quoteTime) : t, "");
   if (quoteTime && normDate(quoteTime) !== normDate(tradeDate)) warnings.push(`行情日期 ${normDate(quoteTime)} 与请求交易日 ${tradeDate} 不一致`);
-  return { tradeDate, generatedAt: new Date().toISOString(), engine: "overnight-hold/0.3.0", board: p.board, board_name: BOARD_CONFIG[p.board].name,
+  return { tradeDate, generatedAt: new Date().toISOString(), engine: "overnight-hold/0.4.1", board: p.board, board_name: BOARD_CONFIG[p.board].name,
     total: rows.length, accepted: kept.length, evaluated: candidates.length, rejected, top, dataGaps, warnings,
     market: { board_name: BOARD_CONFIG[p.board].name, total: rows.length, up: rows.filter((s) => number(s.pct ?? s.pctChange) > 0).length,
       down: rows.filter((s) => number(s.pct ?? s.pctChange) < 0).length, quote_time: quoteTime },

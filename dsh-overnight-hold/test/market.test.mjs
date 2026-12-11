@@ -31,7 +31,7 @@ assert.equal(mins.points[0].avg, 20); assert.equal(mins.points[1].avg, 20.5); as
 const fallback = parseMinutes({ data: { [code]: { data: { date: "20261210", data: ["0930 20 100", "0931 21 200"] } } } }, code);
 assert.equal(fallback.points[1].avg, 20.5); assert.equal(fallback.avg_estimated, true);
 assert.throws(() => parseMinutes({}, code), /分时响应格式异常/);
-const params = { ...DEFAULT_PARAMS, topN: 3, capital: 100000, cashBufferPct: 20, maxPositionPct: 35 };
+const params = { ...DEFAULT_PARAMS, market: { provider: "tencent" }, topN: 3, capital: 100000, cashBufferPct: 20, maxPositionPct: 35 };
 const live = await screenLive(params, { fetch, codes: [code], tradeDate, retries: 0 });
 assert.equal(live.top[0].score, 100); assert.equal(live.market.indexes[0].code, "sz399006"); assert.equal(live.quoteSnapshot.length, 1);
 const noKline = await screenLive({ ...params, params: { ...params.params, s6_required: true } }, { codes: [code], tradeDate, retries: 0,

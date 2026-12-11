@@ -170,7 +170,7 @@ export class TradingDatabase {
     return this.getOrder(id);
     });
   }
-  confirmOrder(id, token, config, now = timeNow()) {
+  confirmOrder(id, token, config, now = timeNow(), confirmation = { channel: "workbench" }) {
     return this.transaction(() => {
       const row = this.db.prepare("SELECT * FROM simulation_orders WHERE id=?").get(id);
       if (!row || row.confirmation_hash !== hash(token)) throw new Error("确认凭证无效，请重新查看订单");
@@ -202,7 +202,7 @@ export class TradingDatabase {
       }
       this.db.prepare("UPDATE simulation_orders SET status='filled',confirmed_at=?,fill_id=? WHERE id=?").run(now,fillId,id);
       this.db.prepare("INSERT INTO simulation_marks VALUES(?,?,?,?) ON CONFLICT(code) DO UPDATE SET price_cents=excluded.price_cents,quote_time=excluded.quote_time,marked_at=excluded.marked_at").run(row.code,row.price_cents,row.quote_time,now);
-      this.event(id,"user_confirmed",{ fillId, simulated: true });
+      this.event(id,"user_confirmed",{ fillId, simulated: true, ...confirmation });
       return { order: this.getOrder(id), duplicate: false };
     });
   }

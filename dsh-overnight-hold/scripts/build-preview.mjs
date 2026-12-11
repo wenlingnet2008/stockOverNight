@@ -42,6 +42,7 @@ function render(node,path){
   if(typeof v!=='function')el.setAttribute(key,String(v));
  }
  if(!props.dangerouslySetInnerHTML)el.append(render(props.children??[],path+'/children'));
+ if(type==='select'&&props.value!=null)el.value=props.value;
  return el;
 }
 function draw(){

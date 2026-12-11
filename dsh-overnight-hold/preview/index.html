@@ -5,7 +5,7 @@
 <script>
 const state = new Map(), effects = new Map();
 let currentPath = '', cursor = 0, schedule = false, mounted = false, factory;
-let value = {"params":{"board":"cyb","pct_min":2.5,"pct_max":6,"vr_min":1.5,"turnover_min":3,"turnover_max":10,"mv_min":50,"mv_max":200,"amp_min":3,"amp_max":9,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20}, revision = 0;
+let value = {"market":{"provider":"klineapi"},"params":{"board":"cyb","pct_min":2.5,"pct_max":6,"vr_min":1.5,"turnover_min":3,"turnover_max":10,"mv_min":50,"mv_max":200,"amp_min":3,"amp_max":9,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20}, revision = 0;
 const listeners = new Set();
 const snapshot = () => ({status:'ready',value,revision,writable:true});
 const form = { getSnapshot:snapshot, subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)}, async mutate(ops,expected){
@@ -41,6 +41,7 @@ function render(node,path){
   if(typeof v!=='function')el.setAttribute(key,String(v));
  }
  if(!props.dangerouslySetInnerHTML)el.append(render(props.children??[],path+'/children'));
+ if(type==='select'&&props.value!=null)el.value=props.value;
  return el;
 }
 function draw(){
@@ -144,11 +145,16 @@ window.__ModuleLoader__.load({
   "boardMain": "沪深主板",
   "boardAll": "创业板+沪深主板",
   "scoreHint": "固定100分制：①5分 · ②10分 · ③10分 · ④仅过滤 · ⑤–⑧各15分 · 外内比10分 · 现价≥今开5分。深度条件未勾选时参与评分；勾选后未满足或缺数据均剔除。",
-  "sourceHint": "腾讯财经：全板快照 → 日K与分时 → 八步评分。候选榜数量与实际持股数量独立设置。",
+  "sourceHint": "当前行情源：板块快照 → 日K与分时 → 八步评分。候选榜数量与实际持股数量独立设置。",
   "invalid": "参数无效：请检查数值范围及上下限。",
   "workspace": "策略工作台",
   "heroSubtitle": "尾盘筛选，次日执行。把持仓纪律写进参数。",
-  "sourceBadge": "腾讯财经 · 行情源",
+  "sourceBadge": "行情数据源",
+  "marketProvider": "行情接口",
+  "providerTencent": "腾讯财经",
+  "providerKlineapi": "KLineAPI",
+  "marketKeyHint": "KLineAPI 密钥由宿主环境读取；切换并保存后，后续取数立即生效，历史推荐保留原行情来源。",
+  "marketSwitchFailed": "切换行情接口失败，请刷新后重试。",
   "pending": "有未保存修改",
   "synced": "参数已同步",
   "savedHint": "参数已保存，下一次策略调用使用新配置。",
@@ -207,7 +213,7 @@ window.__ModuleLoader__.load({
   "scoreExtra": "外内比与现价",
   "scoreFoot": "④流通市值仅过滤。分数用于排序，不代表上涨概率。",
   "sourceTitle": "行情与策略",
-  "sourceBody": "腾讯快照、前复权日 K 与当日分时。在工作台查看推荐、建仓计划与历史记录。",
+  "sourceBody": "可切换 KLineAPI／腾讯，统一日 K、快照与分时字段。在工作台查看推荐、建仓计划与历史记录。",
   "navFilters": "筛选范围",
   "navDeep": "八步条件",
   "navSizing": "资金仓位",
@@ -282,7 +288,7 @@ window.__ModuleLoader__.load({
   "cashImpact": "模拟现金变动",
   "quoteTime": "报价时间",
   "quoteExpires": "确认截止",
-  "preparePriceNotice": "下一步获取腾讯行情并生成待确认订单，账户资金暂不变动。",
+  "preparePriceNotice": "下一步从所选接口获取行情并生成待确认订单，账户资金暂不变动。",
   "confirmPriceNotice": "按这里展示的参考报价模拟即时成交，不保证真实市场成交。报价有效期2分钟，只有确认后才改变模拟账户。",
   "cancelOrder": "取消该订单",
   "cancelAction": "取消",
@@ -388,11 +394,16 @@ window.__ModuleLoader__.load({
   "boardMain": "Main boards",
   "boardAll": "ChiNext + main boards",
   "scoreHint": "Fixed 100-point scoring. Optional deep checks affect scores; required checks reject failures and missing data.",
-  "sourceHint": "Tencent Finance: quotes → daily bars and intraday → eight-step scoring. Candidates and positions have separate counts.",
+  "sourceHint": "Selected provider: quotes → daily bars and intraday → eight-step scoring. Candidates and positions have separate counts.",
   "invalid": "Invalid parameters: check bounds and lower/upper ranges.",
   "workspace": "STRATEGY WORKSPACE",
   "heroSubtitle": "Screen at the close. Execute your discipline the next morning.",
-  "sourceBadge": "Tencent Finance · Data source",
+  "sourceBadge": "Market data source",
+  "marketProvider": "Market data provider",
+  "providerTencent": "Tencent Finance",
+  "providerKlineapi": "KLineAPI",
+  "marketKeyHint": "KLineAPI reads its key on the host. Saved changes apply to subsequent requests; historical picks retain their original source.",
+  "marketSwitchFailed": "Could not switch market data provider. Refresh and try again.",
   "pending": "Unsaved changes",
   "synced": "Parameters synced",
   "savedHint": "Saved. The next strategy call uses the updated configuration.",
@@ -451,7 +462,7 @@ window.__ModuleLoader__.load({
   "scoreExtra": "Buy ratio and price",
   "scoreFoot": "Step ④ is a filter only. Scores rank candidates; they are not probabilities.",
   "sourceTitle": "Market and strategy",
-  "sourceBody": "Tencent quotes, adjusted daily bars and intraday data. View recommendations, plans and history on the dashboard.",
+  "sourceBody": "Switch between KLineAPI and Tencent with normalized quotes, daily bars and intraday data. View recommendations, plans and history on the dashboard.",
   "navFilters": "Screening",
   "navDeep": "Eight-step checks",
   "navSizing": "Capital & sizing",
@@ -562,6 +573,7 @@ window.__ModuleLoader__.load({
 };
 
     const FIELD_META = {
+  "market.provider": { "kind": "select", "options": ["klineapi", "tencent"] },
   "capital": {
     "kind": "number",
     "min": 1,
@@ -778,6 +790,7 @@ window.__ModuleLoader__.load({
   }
 ];
     const LABELS = {
+  "market.provider": "marketProvider",
   "capital": "fieldCapital",
   "topN": "fieldTopN",
   "maxPositionPct": "fieldMaxPositionPct",
@@ -852,7 +865,7 @@ window.__ModuleLoader__.load({
 @container (max-width:730px){.oh-layout{grid-template-columns:minmax(0,1fr)}.oh-side{position:static;display:grid;grid-template-columns:1fr 1fr;margin-bottom:20px}.oh-side-foot{grid-column:1/-1}.oh-head{gap:12px}.oh-stat b{font-size:23px}.oh-stat{padding:0 12px}.oh-nav{gap:18px}.oh-source{display:none}.oh-head-meta{max-width:95px;white-space:normal}.oh-status{white-space:nowrap;font-size:10px}}
 @container (max-width:480px){.oh-shell,.oh-compact .oh-shell{padding:20px 16px 0}.oh-heading{gap:11px}.oh-mark{height:39px;width:39px;border-radius:11px}.oh-title{font-size:20px}.oh-sub{font-size:10px}.oh-eyebrow{font-size:8px;letter-spacing:1.5px}.oh-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:16px 0}.oh-stat:nth-child(3){padding-left:0;border:0}.oh-stat b{font-size:23px}.oh-stat small{font-size:9px}.oh-deep-grid,.oh-side{grid-template-columns:minmax(0,1fr)}.oh-deep p{min-height:0}.oh-range{grid-template-columns:minmax(75px,.8fr) minmax(0,1.5fr);gap:10px}.oh-context-fields{gap:12px}.oh-fields{gap:12px}.oh-range-controls{gap:5px}.oh-control input,.oh-control select{padding:7px 8px;font-size:12px}.oh-control.has-unit input{padding-right:30px}.oh-unit{right:7px;font-size:9px}.oh-section-head{padding:16px 15px 12px}.oh-section-body{padding:0 15px 16px}.oh-section h3{font-size:14px}.oh-savebar{gap:10px}.oh-save-actions{gap:6px}.oh-btn{padding:8px 10px;font-size:10px}.oh-btn.primary{min-width:80px}.oh-save-message{font-size:10px}.oh-side-foot{grid-column:auto}}
 @media(prefers-reduced-motion:reduce){.oh-page{scroll-behavior:auto}.oh-page *{transition:none!important}}
-.oh-dashboard-actions{display:flex;gap:8px;align-items:center;flex-shrink:0}.oh-dashboard-context{display:flex;align-items:center;gap:10px;border-top:1px solid var(--oh-line);padding:14px 0;font-size:11px;flex-wrap:wrap}.oh-dashboard-context>.oh-muted{margin-left:auto}.oh-history-nav{display:flex;gap:8px;flex-wrap:wrap}.oh-history-nav button[aria-expanded="true"]{color:var(--oh-accent);border-color:var(--oh-accent);background:var(--oh-soft)}.oh-history-panel{margin-bottom:24px}.oh-history-panel .oh-section{margin-bottom:0}.oh-pnl-heading{font-size:12px;margin:0;padding:15px 22px;border-top:1px solid var(--oh-line)}.oh-muted{color:var(--oh-muted)}.oh-dashboard .oh-stats{margin-bottom:22px}.oh-dashboard-section-head{display:flex;justify-content:space-between;gap:15px;align-items:center;margin:26px 0 15px}.oh-dashboard-section-head h3{font-size:17px;font-weight:600;margin:0}.oh-dashboard-section-head p{font-size:11px;color:var(--oh-muted);margin:6px 0 0}.oh-dashboard-section-actions{display:flex;align-items:center;gap:10px}.oh-recommendations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:24px}.oh-pick{background:var(--oh-panel);border:1px solid var(--oh-line);border-radius:12px;overflow:hidden;min-width:0}.oh-pick-heading{display:flex;align-items:center;justify-content:space-between;padding:19px 19px 12px;gap:10px}.oh-pick-identity{display:flex;gap:10px;align-items:center;min-width:0}.oh-pick-rank{font-size:10px;color:var(--oh-accent);width:25px;height:25px;border:1px solid var(--oh-line);border-radius:6px;display:grid;place-items:center;flex-shrink:0}.oh-pick h3{font-size:15px;font-weight:600;margin:0;overflow-wrap:anywhere}.oh-pick-code{font-size:10px;color:var(--oh-muted);letter-spacing:1px}.oh-pick-score{font-size:24px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--oh-accent);white-space:nowrap}.oh-pick-score small{font-size:9px;color:var(--oh-muted);margin-left:3px}.oh-pick-market{padding:4px 19px 18px;display:flex;align-items:baseline;gap:12px}.oh-pick-market strong{font-size:25px;font-weight:500;letter-spacing:-.7px;font-variant-numeric:tabular-nums}.oh-pick-market>span{font-size:12px;font-weight:500}.oh-pick-factors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:13px 19px;border-top:1px solid var(--oh-line);gap:10px}.oh-pick-factors span{font-size:10px;color:var(--oh-muted)}.oh-pick-factors b{display:block;margin-top:4px;font-size:12px;font-weight:500;color:var(--oh-ink);font-variant-numeric:tabular-nums}.oh-pick-allocation{padding:11px 19px;background:var(--oh-soft);font-size:10px;color:var(--oh-muted)}.oh-pick-allocation>div{display:flex;justify-content:space-between;gap:8px}.oh-pick-allocation b{font-weight:500;color:var(--oh-ink)}.oh-pick-details>summary{padding:12px 19px;cursor:pointer;font-size:10px;color:var(--oh-muted);border-top:1px solid var(--oh-line)}.oh-pick-details .oh-detail-step{padding:10px 19px;border-top:1px solid var(--oh-line)}.oh-detail-step-head{display:flex;align-items:center;gap:7px;font-size:10px}.oh-detail-step-head b{font-weight:500;flex:1}.oh-detail-step p{font-size:10px;line-height:1.7;color:var(--oh-muted);margin:6px 0 0}.oh-step-state{font-weight:600}.oh-step-state.pass{color:var(--oh-green)}.oh-step-state.fail{color:#b26850}.oh-step-state.unknown{color:var(--oh-muted)}.oh-dashboard-empty{border:1px dashed var(--oh-line);border-radius:12px;text-align:center;padding:40px 22px;background:var(--oh-panel);margin-bottom:24px}.oh-dashboard-empty strong{font-size:15px;font-weight:500}.oh-dashboard-empty p{color:var(--oh-muted);font-size:12px;margin:10px auto 0;max-width:440px;line-height:1.8}.oh-dashboard-empty.small{font-size:12px;color:var(--oh-muted);padding:22px;border:0;margin:0}.oh-dashboard-notice{font-size:11px;line-height:1.7;padding:10px 14px;border-left:2px solid var(--oh-accent);background:var(--oh-soft);margin-bottom:10px;border-radius:0 5px 5px 0}.oh-dashboard-notice.error{border-left-color:#b26850;color:#b26850}.oh-table-wrap{overflow-x:auto}.oh-history-table{border-collapse:collapse;width:100%;text-align:left;font-size:11px;white-space:nowrap}.oh-history-table th{color:var(--oh-muted);font-size:10px;font-weight:500;padding:12px 20px;border-bottom:1px solid var(--oh-line);background:var(--oh-paper)}.oh-history-table td{padding:15px 20px;border-bottom:1px solid var(--oh-line);color:var(--oh-ink)}.oh-history-table tr:last-child td{border:0}.oh-history-table tr.selected td{background:var(--oh-soft)}.oh-history-table td b{font-weight:500}.oh-history-table td small{display:block;color:var(--oh-muted);font-size:10px;margin-top:4px}.oh-history-names{display:flex;flex-wrap:wrap;gap:6px;max-width:350px}.oh-history-names span{font-size:10px;border:1px solid var(--oh-line);padding:2px 6px;border-radius:4px}.oh-link-btn{padding:0;border:0;background:none;font:inherit;color:var(--oh-accent);cursor:pointer}.oh-link-btn:hover{text-decoration:underline}.oh-pagination{display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:13px 20px;border-top:1px solid var(--oh-line);font-size:10px;color:var(--oh-muted)}.oh-candidates{border:1px solid var(--oh-line);border-radius:9px;background:var(--oh-panel);margin-bottom:18px;overflow:hidden}.oh-candidates>summary{padding:13px 18px;font-size:11px;cursor:pointer;color:var(--oh-muted)}.oh-data-gaps{padding:0 20px 15px 34px;color:var(--oh-muted);font-size:11px;line-height:1.8}.oh-dashboard-plan{display:grid;grid-template-columns:180px 1fr;gap:25px;border:1px solid var(--oh-line);border-radius:10px;background:var(--oh-soft);padding:20px;margin-bottom:24px}.oh-dashboard-plan h3{font-size:13px;margin:0}.oh-dashboard-plan p{font-size:11px;line-height:1.8;color:var(--oh-muted);margin:5px 0}.oh-dashboard-footer{font-size:10px;color:var(--oh-muted);padding:5px 0 28px}.oh-settings-page{height:100%;min-height:0;display:flex;flex-direction:column}.oh-settings-page>.oh-settings-back{padding:12px 30px;border-bottom:1px solid var(--dsw-alias-border-l3,#dfe5df);background:var(--dsw-alias-bg-layer-1,#f7f9f6)}.oh-settings-page>.oh-page{flex:1;height:auto}.oh-settings-back button{background:none;border:0;padding:0;color:var(--dsw-alias-label-primary,#24302d);font-size:12px;cursor:pointer}.oh-settings-back button:hover{color:#bc792e}
+.oh-dashboard-actions{display:flex;gap:8px;align-items:center;flex-shrink:0}.oh-dashboard-context{display:flex;align-items:center;gap:10px;border-top:1px solid var(--oh-line);padding:14px 0;font-size:11px;flex-wrap:wrap}.oh-dashboard-context>.oh-muted{margin-left:auto}.oh-market-switch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.oh-market-switch label{color:var(--oh-muted)}.oh-market-switch select{background:var(--oh-panel);color:var(--oh-ink);border:1px solid var(--oh-line);border-radius:6px;padding:7px;font:inherit}.oh-history-nav{display:flex;gap:8px;flex-wrap:wrap}.oh-history-nav button[aria-expanded="true"]{color:var(--oh-accent);border-color:var(--oh-accent);background:var(--oh-soft)}.oh-history-panel{margin-bottom:24px}.oh-history-panel .oh-section{margin-bottom:0}.oh-pnl-heading{font-size:12px;margin:0;padding:15px 22px;border-top:1px solid var(--oh-line)}.oh-muted{color:var(--oh-muted)}.oh-dashboard .oh-stats{margin-bottom:22px}.oh-dashboard-section-head{display:flex;justify-content:space-between;gap:15px;align-items:center;margin:26px 0 15px}.oh-dashboard-section-head h3{font-size:17px;font-weight:600;margin:0}.oh-dashboard-section-head p{font-size:11px;color:var(--oh-muted);margin:6px 0 0}.oh-dashboard-section-actions{display:flex;align-items:center;gap:10px}.oh-recommendations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:24px}.oh-pick{background:var(--oh-panel);border:1px solid var(--oh-line);border-radius:12px;overflow:hidden;min-width:0}.oh-pick-heading{display:flex;align-items:center;justify-content:space-between;padding:19px 19px 12px;gap:10px}.oh-pick-identity{display:flex;gap:10px;align-items:center;min-width:0}.oh-pick-rank{font-size:10px;color:var(--oh-accent);width:25px;height:25px;border:1px solid var(--oh-line);border-radius:6px;display:grid;place-items:center;flex-shrink:0}.oh-pick h3{font-size:15px;font-weight:600;margin:0;overflow-wrap:anywhere}.oh-pick-code{font-size:10px;color:var(--oh-muted);letter-spacing:1px}.oh-pick-score{font-size:24px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--oh-accent);white-space:nowrap}.oh-pick-score small{font-size:9px;color:var(--oh-muted);margin-left:3px}.oh-pick-market{padding:4px 19px 18px;display:flex;align-items:baseline;gap:12px}.oh-pick-market strong{font-size:25px;font-weight:500;letter-spacing:-.7px;font-variant-numeric:tabular-nums}.oh-pick-market>span{font-size:12px;font-weight:500}.oh-pick-factors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:13px 19px;border-top:1px solid var(--oh-line);gap:10px}.oh-pick-factors span{font-size:10px;color:var(--oh-muted)}.oh-pick-factors b{display:block;margin-top:4px;font-size:12px;font-weight:500;color:var(--oh-ink);font-variant-numeric:tabular-nums}.oh-pick-allocation{padding:11px 19px;background:var(--oh-soft);font-size:10px;color:var(--oh-muted)}.oh-pick-allocation>div{display:flex;justify-content:space-between;gap:8px}.oh-pick-allocation b{font-weight:500;color:var(--oh-ink)}.oh-pick-details>summary{padding:12px 19px;cursor:pointer;font-size:10px;color:var(--oh-muted);border-top:1px solid var(--oh-line)}.oh-pick-details .oh-detail-step{padding:10px 19px;border-top:1px solid var(--oh-line)}.oh-detail-step-head{display:flex;align-items:center;gap:7px;font-size:10px}.oh-detail-step-head b{font-weight:500;flex:1}.oh-detail-step p{font-size:10px;line-height:1.7;color:var(--oh-muted);margin:6px 0 0}.oh-step-state{font-weight:600}.oh-step-state.pass{color:var(--oh-green)}.oh-step-state.fail{color:#b26850}.oh-step-state.unknown{color:var(--oh-muted)}.oh-dashboard-empty{border:1px dashed var(--oh-line);border-radius:12px;text-align:center;padding:40px 22px;background:var(--oh-panel);margin-bottom:24px}.oh-dashboard-empty strong{font-size:15px;font-weight:500}.oh-dashboard-empty p{color:var(--oh-muted);font-size:12px;margin:10px auto 0;max-width:440px;line-height:1.8}.oh-dashboard-empty.small{font-size:12px;color:var(--oh-muted);padding:22px;border:0;margin:0}.oh-dashboard-notice{font-size:11px;line-height:1.7;padding:10px 14px;border-left:2px solid var(--oh-accent);background:var(--oh-soft);margin-bottom:10px;border-radius:0 5px 5px 0}.oh-dashboard-notice.error{border-left-color:#b26850;color:#b26850}.oh-table-wrap{overflow-x:auto}.oh-history-table{border-collapse:collapse;width:100%;text-align:left;font-size:11px;white-space:nowrap}.oh-history-table th{color:var(--oh-muted);font-size:10px;font-weight:500;padding:12px 20px;border-bottom:1px solid var(--oh-line);background:var(--oh-paper)}.oh-history-table td{padding:15px 20px;border-bottom:1px solid var(--oh-line);color:var(--oh-ink)}.oh-history-table tr:last-child td{border:0}.oh-history-table tr.selected td{background:var(--oh-soft)}.oh-history-table td b{font-weight:500}.oh-history-table td small{display:block;color:var(--oh-muted);font-size:10px;margin-top:4px}.oh-history-names{display:flex;flex-wrap:wrap;gap:6px;max-width:350px}.oh-history-names span{font-size:10px;border:1px solid var(--oh-line);padding:2px 6px;border-radius:4px}.oh-link-btn{padding:0;border:0;background:none;font:inherit;color:var(--oh-accent);cursor:pointer}.oh-link-btn:hover{text-decoration:underline}.oh-pagination{display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:13px 20px;border-top:1px solid var(--oh-line);font-size:10px;color:var(--oh-muted)}.oh-candidates{border:1px solid var(--oh-line);border-radius:9px;background:var(--oh-panel);margin-bottom:18px;overflow:hidden}.oh-candidates>summary{padding:13px 18px;font-size:11px;cursor:pointer;color:var(--oh-muted)}.oh-data-gaps{padding:0 20px 15px 34px;color:var(--oh-muted);font-size:11px;line-height:1.8}.oh-dashboard-plan{display:grid;grid-template-columns:180px 1fr;gap:25px;border:1px solid var(--oh-line);border-radius:10px;background:var(--oh-soft);padding:20px;margin-bottom:24px}.oh-dashboard-plan h3{font-size:13px;margin:0}.oh-dashboard-plan p{font-size:11px;line-height:1.8;color:var(--oh-muted);margin:5px 0}.oh-dashboard-footer{font-size:10px;color:var(--oh-muted);padding:5px 0 28px}.oh-settings-page{height:100%;min-height:0;display:flex;flex-direction:column}.oh-settings-page>.oh-settings-back{padding:12px 30px;border-bottom:1px solid var(--dsw-alias-border-l3,#dfe5df);background:var(--dsw-alias-bg-layer-1,#f7f9f6)}.oh-settings-page>.oh-page{flex:1;height:auto}.oh-settings-back button{background:none;border:0;padding:0;color:var(--dsw-alias-label-primary,#24302d);font-size:12px;cursor:pointer}.oh-settings-back button:hover{color:#bc792e}
 @container(max-width:900px){.oh-recommendations{grid-template-columns:repeat(2,minmax(0,1fr))}.oh-dashboard-context{flex-wrap:wrap}.oh-dashboard-context>.oh-muted{margin-left:0}.oh-pick-heading{padding:16px 15px 11px}.oh-pick-market{padding:4px 15px 15px}.oh-pick-factors{padding:12px 15px}.oh-pick-allocation{padding:11px 15px}}
 @container(max-width:550px){.oh-recommendations{grid-template-columns:minmax(0,1fr)}.oh-dashboard .oh-head{flex-wrap:wrap}.oh-dashboard-actions{width:100%;justify-content:flex-end}.oh-dashboard-context>.oh-muted{width:100%}.oh-dashboard-plan{grid-template-columns:1fr;gap:8px}.oh-history-table th,.oh-history-table td{padding:12px}.oh-dashboard-section-head{align-items:flex-start}.oh-dashboard-section-actions{flex-direction:column;align-items:flex-end;gap:5px}.oh-dashboard-section-head h3{font-size:15px}.oh-dashboard-section-head p{font-size:10px}}
 .oh-pick-trade{border-top:1px solid var(--oh-line);padding:12px 19px;display:flex;justify-content:flex-end}.oh-account{margin-bottom:25px}.oh-account-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0 22px 15px;gap:18px}.oh-account-stats span{display:block;font-size:10px;color:var(--oh-muted)}.oh-account-stats b{display:block;font-size:21px;line-height:1.5;font-weight:500;font-variant-numeric:tabular-nums;margin-top:5px}.oh-account-note{margin:0;padding:0 22px 16px;font-size:10px;line-height:1.7;color:var(--oh-muted)}.oh-account-details{border-top:1px solid var(--oh-line)}.oh-account-details>summary{padding:13px 22px;font-size:11px;cursor:pointer}.oh-modal-backdrop{position:fixed;inset:0;z-index:50;background:#07110c80;display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(3px)}.oh-order-dialog{width:min(480px,100%);max-height:90vh;overflow:auto;background:var(--oh-panel);color:var(--oh-ink);border:1px solid var(--oh-line);border-radius:14px;padding:25px;box-shadow:0 25px 90px #0003}.oh-order-dialog:focus{outline:none}.oh-order-head{display:flex;align-items:center;justify-content:space-between}.oh-order-head h3{font-size:18px;margin:5px 0 0}.oh-order-head>.oh-link-btn{font-size:23px}.oh-simulation-label{margin:18px 0;padding:10px 12px;background:var(--oh-soft);border:1px solid color-mix(in srgb,var(--oh-accent) 22%,var(--oh-line));border-radius:6px;font-size:11px;color:var(--oh-accent)}.oh-order-stock{display:flex;align-items:center;gap:10px;margin-bottom:20px}.oh-order-stock b{font-size:16px;font-weight:600}.oh-order-stock>span{font-size:11px;color:var(--oh-muted)}.oh-order-stock em{margin-left:auto;font-style:normal;font-size:10px;color:var(--oh-green)}.oh-order-review{border-top:1px solid var(--oh-line)}.oh-order-review>div{display:flex;justify-content:space-between;gap:15px;padding:11px 0;border-bottom:1px solid var(--oh-line);font-size:12px}.oh-order-review span{color:var(--oh-muted)}.oh-order-review b{font-weight:500;font-variant-numeric:tabular-nums}.oh-order-dialog input{width:100%;border:1px solid var(--oh-line);background:var(--oh-paper);color:var(--oh-ink);border-radius:6px;padding:10px 12px;outline:none}.oh-order-dialog input:focus{border-color:var(--oh-accent)}.oh-order-actions{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--oh-line);padding-top:18px;margin-top:20px}.oh-requote{display:block;font-size:11px;margin:14px 0 0 auto}.oh-generate-btn{background:var(--oh-green)!important;color:white!important;border-color:var(--oh-green)!important}.oh-link-btn:disabled{opacity:.4;cursor:default}
@@ -892,7 +905,7 @@ window.__ModuleLoader__.load({
       const controlId = "oh-" + id;
       const props = { id: controlId, value, disabled, "aria-label": t(LABELS[id]), "aria-invalid": invalid || undefined,
         onChange: (event) => onChange(event.target.value) };
-      const names = { cyb: "boardCyb", main: "boardMain", all: "boardAll" };
+      const names = { cyb: "boardCyb", main: "boardMain", all: "boardAll", tencent: "providerTencent", klineapi: "providerKlineapi" };
       const unit = UNITS[id];
       return h("div", { className: "oh-control" + (unit ? " has-unit" : "") },
         meta.kind === "select" ? h("select", props, meta.options.map((option) => h("option", { key: option, value: option }, t(names[option]))))
@@ -1062,7 +1075,7 @@ window.__ModuleLoader__.load({
           h("header", { className: "oh-head" }, h("div", { className: "oh-heading" },
             h("div", { className: "oh-mark" }, h(PanelIcon)), h("div", null, h("div", { className: "oh-eyebrow" }, "OVERNIGHT / STRATEGY"),
               h("h2", { className: "oh-title" }, t("title")), h("div", { className: "oh-sub" }, t("heroSubtitle")))),
-            h("div", { className: "oh-head-meta" }, h("span", { className: "oh-source" }, t("sourceBadge")),
+            h("div", { className: "oh-head-meta" }, h("span", { className: "oh-source" }, t(draft["market.provider"] === "tencent" ? "providerTencent" : "providerKlineapi")),
               h("span", { className: "oh-status " + (!writable ? "readonly" : dirty ? "dirty" : "") }, !writable ? t("statusReadonly") : dirty ? t("pending") : t("synced")))),
           h("div", { className: "oh-stats" }, statTiles.map((tile) => h("div", { className: "oh-stat", key: tile.label },
             h("span", { className: "oh-stat-label" }, tile.label), h("b", null, tile.value), h("small", null, tile.foot)))),
@@ -1070,6 +1083,7 @@ window.__ModuleLoader__.load({
             h("a", { key, href: "#oh-section-" + key.toLowerCase() }, h("em", null, "0" + (i + 1)), t("nav" + key)))),
           h("div", { className: "oh-layout" }, h("main", { className: "oh-content" },
             h(Section, { id: "oh-section-filters", number: "01", title: t("filtersTitle"), description: t("scopeDesc"), tag: t("filterTag") },
+              field("market.provider"), h("p", { className: "oh-inline-note" }, t("marketKeyHint")),
               h("div", { className: "oh-context-fields" }, field("params.board"), field("params.top_n")),
               [{ name: "rangePct", index: "01", low: "params.pct_min", high: "params.pct_max" },
                 { name: "rangeVolume", index: "02", low: "params.vr_min" },
@@ -1310,6 +1324,24 @@ window.__ModuleLoader__.load({
           : h("div", { className: "oh-dashboard-empty small" }, t("noValuations")));
     }
 
+    function MarketSourceSwitch({ form, t, disabled }) {
+      const snapshot = useSnapshot(form), [busy, setBusy] = React.useState(false), [error, setError] = React.useState(null);
+      const change = async (event) => {
+        const value = event.target.value;
+        if (!["klineapi", "tencent"].includes(value)) return;
+        setBusy(true); setError(null);
+        try {
+          const accepted = await form.mutate([{ op: "set", path: ["market", "provider"], value }], snapshot.revision);
+          if (!accepted) setError(t("marketSwitchFailed"));
+        } catch { setError(t("marketSwitchFailed")); }
+        finally { setBusy(false); }
+      };
+      return h("div", { className: "oh-market-switch" }, h("label", { htmlFor: "oh-market-source" }, t("marketProvider")),
+        h("select", { id: "oh-market-source", "aria-label": t("marketProvider"), value: snapshot.value?.market?.provider ?? "klineapi", disabled: disabled || busy || snapshot.writable === false || snapshot.status !== "ready", onChange: change },
+          h("option", { value: "klineapi" }, t("providerKlineapi")), h("option", { value: "tencent" }, t("providerTencent"))),
+        error ? h("span", { role: "alert" }, error) : null);
+    }
+
     function DashboardHome({ ctx, t, data, onSettings }) {
       const catalogSource = ctx.sessions?.list ?? ctx.get("sessions")?.list;
       const activeSource = ctx.uiSession?.adapter?.current ?? ctx.get("uiSession")?.adapter?.current;
@@ -1351,6 +1383,7 @@ window.__ModuleLoader__.load({
             [["recommendations", "historyTitle"], ["pnl", "holdingsHistory"]].map(([view, label]) =>
               h("button", { key: view, type: "button", className: "oh-btn", "aria-expanded": historyView === view, "aria-controls": "oh-history-panel",
                 onClick: () => setHistoryView(historyView === view ? null : view) }, t(label)))),
+          h(MarketSourceSwitch, { form, t, disabled: dashboard.busy || Boolean(orderDraft) }),
           h("span", { className: "oh-muted" }, dashboard.status === "loading" ? t("readingRecords") : screen ? screen.tradeDate + " · " + timeText(screen.generatedAt) : t("waitingForScreen"))),
         historyView ? h("div", { id: "oh-history-panel", className: "oh-history-panel" }, historyView === "recommendations"
           ? h(RecommendationHistory, { records: dashboard.records, selectedId: selected?.record.id, onSelect: (id) => { void data.select(id); setHistoryView(null); }, t })
