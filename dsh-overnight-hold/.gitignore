@@ -1,0 +1,4 @@
+# 运行期状态：筛选快照、建仓计划与交易日志
+.overnight-hold/
+node_modules/
+*.tgz

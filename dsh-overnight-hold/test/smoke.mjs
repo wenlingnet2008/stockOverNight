@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { candidates as rows, indexes, marketFetch, tradeDate } from "./fixtures/strategy-data.mjs";
+import { effectiveConfig, plainConfig } from "../lib/config.js";
+import { apply, Config, inject, name } from "../index.js";
+
+
+const stateDir = mkdtempSync(join(tmpdir(), "overnight-smoke-"));
+
+assert.equal(name, "overnight-hold");
+assert.deepEqual(inject, ["tools", "systemPrompt"]);
+
+// Config 必须补齐全部默认值，Loader 才能把部分配置交给 apply
+const config = Config({ stateDir, topN: 2, capital: 200000 });
+assert.equal(config.stateDir, stateDir);
+assert.equal(config.topN.get(), 2);
+assert.equal(config.params.get().pct_min, 2.5);
+assert.equal(config.params.get().top_n, 10);
+
+const sections = [];
+const tools = new Map();
+const ctx = {
+  systemPrompt: {
+    section(section) {
+      sections.push(section);
+      return () => {};
+    },
+  },
+  get: () => undefined,
+  tools: {
+    register(definition) {
+      tools.set(definition.name, definition);
+      return () => {};
+    },
+  },
+};
+
+apply(ctx, config);
+
+// 1. 段落与工具注册
+assert.equal(sections.length, 1);
+assert.equal(sections[0].name, "overnight-hold:method");
+assert.ok(sections[0].order > 0);
+assert.ok(sections[0].text.includes("隔夜持股"));
+assert.deepEqual([...tools.keys()].sort(), [
+  "overnight_fetch",
+  "overnight_journal",
+  "overnight_plan",
+  "overnight_screen",
+  "overnight_strategy",
+]);
+
+// 2. 每个工具都要满足注册契约：output.schema + output.render
+for (const [toolName, definition] of tools) {
+  assert.equal(definition.name, toolName);
+  assert.equal(typeof definition.execute, "function");
+  assert.ok(definition.description.length > 10);
+  assert.ok(definition.output && definition.output.schema, `${toolName} 缺少 output.schema`);
+  assert.equal(typeof definition.output.render, "function", `${toolName} 缺少 output.render`);
+  const rendered = definition.output.render({}, { ok: true });
+  assert.equal(rendered[0].type, "text");
+}
+
+const call = (toolName, args) => tools.get(toolName).execute(args);
+
+// 3. 策略自述
+const summary = await call("overnight_strategy", {});
+assert.equal(summary.plugin, "dsh-overnight-hold");
+assert.equal(summary.pipeline.length, 5);
+assert.equal(summary.config.topN, 2);
+assert.ok(summary.fields.code.includes("代码"));
+
+// 4. 筛选 → 快照落盘
+const screen = await call("overnight_screen", { candidates: rows, tradeDate: "2026-12-10", indexData: indexes });
+assert.equal(screen.accepted, 3);
+assert.equal(screen.top.length, 3);
+assert.ok(screen.snapshot.endsWith("2026-12-10.json"));
+
+// 5. 快照 → 计划
+const plan = await call("overnight_plan", { tradeDate: "2026-12-10" });
+assert.equal(plan.tradeDate, "2026-12-10");
+assert.ok(plan.allocation.length > 0);
+assert.ok(plan.saved.endsWith("2026-12-10.json"));
+
+// 6. 日志记录、回看、汇总
+const recorded = await call("overnight_journal", {
+  action: "record",
+  entries: [
+    { tradeDate: "2026-12-10", code: plan.allocation[0].code, name: plan.allocation[0].name, action: "buy", price: plan.allocation[0].price, shares: plan.allocation[0].shares },
+    { tradeDate: "2026-12-11", code: plan.allocation[0].code, name: plan.allocation[0].name, action: "sell", price: plan.allocation[0].price * 1.03, shares: plan.allocation[0].shares },
+  ],
+});
+assert.equal(recorded.recorded, 2);
+const listed = await call("overnight_journal", { action: "list", limit: 5 });
+assert.equal(listed.total, 2);
+const stats = await call("overnight_journal", { action: "stats" });
+assert.equal(stats.closedTrades, 1);
+assert.equal(stats.winRatePct, 100);
+assert.ok(stats.totalRealizedPnl > 0);
+
+// 7. 失败路径可读
+await assert.rejects(() => call("overnight_screen", { candidates: [] }), /candidates 为空/);
+await assert.rejects(
+  () => call("overnight_journal", { action: "record", entries: [] }),
+  /非空 entries/,
+);
+
+console.log("smoke.mjs: 插件加载、五个工具与失败路径全部通过");
+// 自动腾讯取数入口，所有请求经fixture替身，验证快照与策略的完整接线。
+const originalFetch = globalThis.fetch; globalThis.fetch = marketFetch();
+try {
+  const fetched = await call("overnight_fetch", { codes: ["300001"] }); assert.equal(fetched.stocks.length, 1);
+  const automatic = await call("overnight_screen", { codes: ["300001"], tradeDate });
+  assert.equal(automatic.top[0].score, 100); assert.ok(automatic.quoteSnapshotFile); assert.ok(automatic.snapshot);
+  assert.equal(automatic.quoteSnapshot, undefined, "完整快照通过文件路径返回，避免重复巨量工具输出");
+  await assert.rejects(() => call("overnight_screen", { tradeDate: "../bad" }), /tradeDate/);
+  await assert.rejects(() => call("overnight_plan", { tradeDate: "2026-12-09" }), /没有可用/);
+  const empty = await call("overnight_plan", { picks: [], tradeDate, persist: false }); assert.equal(empty.allocation.length, 0);
+} finally { globalThis.fetch = originalFetch; }
+console.log("smoke.mjs: 腾讯取数、原始快照保存、离线/自动筛选与空仓计划通过");
+
+// 真实Host只投影volatile字段：缺少标记会导致整个配置命名空间不可用。
+for (const key of ["capital", "topN", "maxPositionPct", "cashBufferPct", "params", "plan", "fees"]) assert.equal((Config.dict ?? Config.meta.dict)[key].meta.volatile, true, key);
+assert.notEqual((Config.dict ?? Config.meta.dict).stateDir.meta.volatile, true, "状态目录不应成为热编辑字段");
+config.params[Symbol.for("cosmokit.volatile.write")]({ ...config.params.get(), pct_min: 5.5 });
+assert.equal((await call("overnight_strategy", {})).config.params.pct_min, 5.5);
+const changedScreen = await call("overnight_screen", { candidates: rows, indexData: indexes, tradeDate, persist: false });
+assert.equal(changedScreen.accepted, 1, "参数修改应立即影响已注册工具，而无需重挂插件");
+config.capital[Symbol.for("cosmokit.volatile.write")](150000);
+assert.equal((await call("overnight_plan", { picks: [{ code: "300002", price: 20 }], tradeDate, persist: false })).capital, 150000);
+assert.equal(effectiveConfig(config).params.pct_min, 5.5);
+console.log("smoke.mjs: volatile配置投影与运行中参数热更新通过");
+
+// 回归真实 Volatile 形态：没有watch()，金额仍须解包为有效正数。
+assert.equal(config.capital.watch, undefined);
+assert.equal(effectiveConfig(config).capital, 150000);
+assert.equal(plainConfig(config).topN, 2);
+assert.equal(plainConfig(config).params.top_n, 10);
+const invalidCapital = { ...config, capital: { get: () => 0, [Symbol.for("cosmokit.volatile.write")]: () => {} } };
+assert.throws(() => effectiveConfig(invalidCapital), /capital 必须是正数/, "真实无效资金仍然应拒绝");
+console.log("smoke.mjs: 真实Volatile协议无watch，资金解包与无效资金回归通过");

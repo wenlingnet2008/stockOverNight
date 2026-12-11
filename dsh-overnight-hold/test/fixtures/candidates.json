@@ -1,0 +1,112 @@
+[
+  {
+    "code": "600519",
+    "name": "贵州茅台",
+    "price": 1500,
+    "pctChange": 3.2,
+    "volumeRatio": 1.8,
+    "turnoverRate": 2.5,
+    "amount": 3200000000,
+    "momentum5": 4,
+    "sectorStrength": 2
+  },
+  {
+    "代码": "000001",
+    "名称": "平安银行",
+    "现价": 11.2,
+    "涨跌幅": "2.1%",
+    "量比": 1.4,
+    "换手率": "3.1%",
+    "成交额": 900000000,
+    "5日涨幅": 1.5,
+    "板块强度": 1
+  },
+  {
+    "code": "300750",
+    "name": "宁德时代",
+    "price": 250,
+    "pctChange": 5.6,
+    "volumeRatio": 2.4,
+    "turnoverRate": 6.2,
+    "amount": 5000000000,
+    "momentum5": 9,
+    "sectorStrength": 4
+  },
+  {
+    "code": "688981",
+    "name": "中芯国际",
+    "price": 88,
+    "pctChange": 6.8,
+    "volumeRatio": 3.1,
+    "turnoverRate": 8,
+    "amount": 4000000000,
+    "momentum5": 12,
+    "sectorStrength": 6
+  },
+  {
+    "code": "300059",
+    "name": "东方财富",
+    "price": 18.5,
+    "pctChange": 4,
+    "amount": 1800000000,
+    "momentum5": 3,
+    "sectorStrength": 0
+  },
+  {
+    "code": "000002",
+    "name": "ST万科A",
+    "price": 8.1,
+    "pctChange": 3,
+    "volumeRatio": 1.5,
+    "turnoverRate": 3.2,
+    "amount": 1200000000,
+    "momentum5": 1,
+    "sectorStrength": 0
+  },
+  {
+    "code": "600111",
+    "name": "北方稀土",
+    "price": 24.6,
+    "pctChange": 10,
+    "volumeRatio": 4.2,
+    "turnoverRate": 12,
+    "amount": 6000000000,
+    "momentum5": 15,
+    "sectorStrength": 5
+  },
+  {
+    "code": "002594",
+    "name": "比亚迪",
+    "price": 268,
+    "pctChange": 4.5,
+    "volumeRatio": 1.9,
+    "turnoverRate": 2.2,
+    "amount": 20000000,
+    "momentum5": 3,
+    "sectorStrength": 2
+  },
+  {
+    "code": "601127",
+    "name": "赛力斯",
+    "price": 92,
+    "pctChange": 5.1,
+    "volumeRatio": 2.2,
+    "turnoverRate": 5,
+    "amount": 3000000000,
+    "momentum5": 6,
+    "sectorStrength": 3,
+    "suspended": true
+  },
+  {
+    "code": "830799",
+    "name": "艾融软件",
+    "price": 21,
+    "pctChange": 4.2,
+    "volumeRatio": 1.7,
+    "turnoverRate": 4,
+    "amount": 800000000,
+    "momentum5": 5,
+    "sectorStrength": 2,
+    "listedDays": 40
+  }
+]

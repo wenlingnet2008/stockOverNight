@@ -1,0 +1,6 @@
+# bundle 层：安装到 profile 后由 dsh plugin add / Plugins > Add plugin 启用。
+# 策略参数默认取自 lib/config.js 的 Config 默认值，这里不写 config，
+# 避免安装或升级时用补丁值整体覆盖用户在 profile 里改过的参数。
+- insert:
+    - id: overnight-hold
+      name: dsh-overnight-hold

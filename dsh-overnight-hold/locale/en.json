@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Overnight hold strategy",
+    "description": "Eight-step overnight strategy with Tencent quotes, daily and intraday checks, 100-point ranking, lot sizing and trade review.",
+    "detail": "docs/DETAIL.md"
+  }
+}

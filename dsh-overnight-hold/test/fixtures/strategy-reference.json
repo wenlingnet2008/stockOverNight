@@ -1,0 +1,751 @@
+[
+  {
+    "name": "full",
+    "stock": {},
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "low-percent",
+    "stock": {
+      "pct": 2.5
+    },
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 2,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "high-percent",
+    "stock": {
+      "pct": 6
+    },
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 2,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "ratio-half",
+    "stock": {
+      "vol_ratio": 2.8
+    },
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 5,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "ratio-too-high",
+    "stock": {
+      "vol_ratio": 3.1
+    },
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 0,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "turnover-low",
+    "stock": {
+      "turnover": 3
+    },
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 0,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "turnover-half",
+    "stock": {
+      "turnover": 9
+    },
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 6,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "buy-half",
+    "stock": {
+      "buy_ratio": 1.2
+    },
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 5,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "buy-low",
+    "stock": {
+      "buy_ratio": 1.1
+    },
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "x1": {
+        "pass": false,
+        "score": 0,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "below-open",
+    "stock": {
+      "open": 21
+    },
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "x2": {
+        "pass": false,
+        "score": 0,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "flat-bars",
+    "stock": {},
+    "flatBars": true,
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": false,
+        "score": 3,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "no-tail",
+    "stock": {},
+    "noTail": true,
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": null,
+        "score": 0,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  },
+  {
+    "name": "low-last",
+    "stock": {},
+    "lowLast": true,
+    "expected": {
+      "s1": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      },
+      "s2": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s3": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "s4": {
+        "pass": true,
+        "score": 0,
+        "max": 0
+      },
+      "s5": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s6": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s7": {
+        "pass": true,
+        "score": 15,
+        "max": 15
+      },
+      "s8": {
+        "pass": false,
+        "score": 8,
+        "max": 15
+      },
+      "x1": {
+        "pass": true,
+        "score": 10,
+        "max": 10
+      },
+      "x2": {
+        "pass": true,
+        "score": 5,
+        "max": 5
+      }
+    }
+  }
+]
