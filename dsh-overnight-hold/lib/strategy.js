@@ -232,7 +232,7 @@ export function screenCandidates(rows, config, options = {}) {
   const top = kept.slice(0, topN).map((s, i) => ({ ...s, rank: i + 1 }));
   const quoteTime = rows.reduce((t, s) => String(s.quote_time ?? s.quoteTime ?? "") > t ? String(s.quote_time ?? s.quoteTime) : t, "");
   if (quoteTime && normDate(quoteTime) !== normDate(tradeDate)) warnings.push(`行情日期 ${normDate(quoteTime)} 与请求交易日 ${tradeDate} 不一致`);
-  return { tradeDate, generatedAt: new Date().toISOString(), engine: "overnight-hold/0.2.2", board: p.board, board_name: BOARD_CONFIG[p.board].name,
+  return { tradeDate, generatedAt: new Date().toISOString(), engine: "overnight-hold/0.3.0", board: p.board, board_name: BOARD_CONFIG[p.board].name,
     total: rows.length, accepted: kept.length, evaluated: candidates.length, rejected, top, dataGaps, warnings,
     market: { board_name: BOARD_CONFIG[p.board].name, total: rows.length, up: rows.filter((s) => number(s.pct ?? s.pctChange) > 0).length,
       down: rows.filter((s) => number(s.pct ?? s.pctChange) < 0).length, quote_time: quoteTime },

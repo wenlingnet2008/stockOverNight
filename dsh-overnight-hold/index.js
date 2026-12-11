@@ -3,7 +3,7 @@
  *
  * 宿主插件契约：导出 name / inject / Config / apply(ctx, config)。
  * 策略计算在 lib/strategy.js 与 lib/engine.js，日志与统计在 lib/journal.js，方法段落注入在 lib/prompt.js；
- * 本文件只负责接线路由：系统提示一段 + 五个工具，新增信号或数据源时不必改这里。
+ * 本文件只负责接线路由：系统提示一段 + 六个工具，新增信号或数据源时不必改这里。
  */
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { isAbsolute, join } from "node:path";
@@ -12,6 +12,8 @@ import { BOARD_CONFIG, STEP_NAMES } from "./lib/strategy.js";
 import { Config, effectiveConfig } from "./lib/config.js";
 import { buildPlan, FIELD_ALIASES, screenCandidates } from "./lib/engine.js";
 import { listEntries, recordEntries, summarizeJournal } from "./lib/journal.js";
+import { withDatabase } from "./lib/database.js";
+import { archiveRecommendation, archiveRecommendationPlan, importRecommendationFiles } from "./lib/recommendations.js";
 import { METHODOLOGY } from "./lib/prompt.js";
 import { ensureDir, readJson, writeJsonAtomic } from "./lib/store.js";
 
@@ -19,7 +21,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt"];
 export { Config };
 
-const VERSION = "0.2.2";
+const VERSION = "0.3.0";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;
@@ -36,7 +38,7 @@ function shanghaiDate(date = new Date()) {
 }
 
 /**
- * 挂载插件：注入策略方法段落，注册行情、策略自述、筛选、计划与日志五个工具。
+ * 挂载插件：注入策略方法段落，注册行情、策略自述、筛选、计划与日志六个工具。
  * @param {import("@deepseek-ai/cordis").Context} ctx 已注入 tools / systemPrompt 的上下文
  * @param {object} config Loader 用 Config 校验后的插件行配置
  */
@@ -45,6 +47,11 @@ export function apply(ctx, config) {
   currentParams(); // 在挂载时校验；以后每个工具调用各自捕获一次当前参数。
   ctx.inject?.(["settings"], (child) => {
     if (typeof child.settings?.configure === "function") child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
+  });
+
+  ctx.inject?.(["sessions", "workingDirectory", "typert"], async (child) => {
+    const { OvernightTradingService } = await import("./lib/trading-service.js");
+    new OvernightTradingService(child, currentParams);
   });
 
   /**
@@ -120,14 +127,15 @@ export function apply(ctx, config) {
     const { quoteSnapshot, ...screen } = result;
     if (persist === false) return { ...screen, snapshot: null, quoteSnapshotFile: null };
     const { screensDir } = pathsFor(exec);
-    const file = writeJsonAtomic(join(ensureDir(screensDir), `${checkedDate(result.tradeDate)}.json`), {
-      ...screen, paramsForPlan: { capital: params.capital, topN: params.topN, maxPositionPct: params.maxPositionPct, cashBufferPct: params.cashBufferPct },
+    const archived = archiveRecommendation(pathsFor(exec).stateDir, {
+      ...screen, paramsForPlan: { capital: params.capital, topN: params.topN, maxPositionPct: params.maxPositionPct, cashBufferPct: params.cashBufferPct, plan: params.plan, fees: params.fees },
     });
+    const file = writeJsonAtomic(join(ensureDir(screensDir), `${checkedDate(result.tradeDate)}.json`), archived);
     let quoteSnapshotFile = null;
     if (quoteSnapshot) quoteSnapshotFile = writeJsonAtomic(join(ensureDir(join(pathsFor(exec).stateDir, "quotes")), `${result.board}-${result.tradeDate}.json`), {
       board: result.board, tradeDate: result.tradeDate, stocks: quoteSnapshot, quote_fetch: result.market.quote_fetch,
     });
-    return { ...screen, snapshot: file, quoteSnapshotFile };
+    return { ...archived, snapshot: file, quoteSnapshotFile };
   };
 
   register({
@@ -202,6 +210,7 @@ export function apply(ctx, config) {
       const params = currentParams();
       const { screensDir, plansDir } = pathsFor(exec);
       let picks = args.picks;
+      let sourceScreen = null;
       let tradeDate = checkedDate(args.tradeDate);
       let source = "传入的 picks";
       if (picks !== undefined && !Array.isArray(picks)) throw new Error("picks 必须是数组");
@@ -212,18 +221,53 @@ export function apply(ctx, config) {
           throw new Error("没有可用的筛选快照：先调用 overnight_screen，或直接传入 picks（历史复盘请显式指定 tradeDate）");
         }
         picks = snapshot.top;
+        sourceScreen = snapshot;
         tradeDate = args.tradeDate ?? snapshot.tradeDate ?? tradeDate;
         source = file;
       }
       const capital = Number(args.capital ?? params.capital);
       if (!Number.isFinite(capital) || capital <= 0) throw new Error("capital 必须是正数（元）");
       const effective = args.topN === undefined ? params : { ...params, topN: args.topN };
-      const plan = buildPlan({ picks, params: effective, capital, tradeDate });
+      const plan = { ...buildPlan({ picks, params: effective, capital, tradeDate }),
+        ...(sourceScreen?.recommendationId ? { recommendationId: sourceScreen.recommendationId, screenGeneratedAt: sourceScreen.generatedAt } : {}) };
+
       let saved = null;
       if (args.persist !== false) {
         saved = writeJsonAtomic(join(ensureDir(plansDir), `${tradeDate}.json`), { ...plan, source });
+        archiveRecommendationPlan(pathsFor(exec).stateDir, { ...plan, source }, sourceScreen);
       }
       return { ...plan, source, saved };
+    },
+  });
+
+  register({
+    name: "overnight_simulation",
+    description: "模拟账户：读取现金、持仓、订单与盈亏；prepare生成待用户确认的模拟订单，cancel取消待确认订单。确认成交只能由用户在工作台完成。不会发送真实交易订单。",
+    parameters: {
+      action: { type: "string", enum: ["account", "prepare", "cancel"], required: true, description: "account看模拟账户；prepare准备订单；cancel取消未成交订单" },
+      recommendationId: { type: "string", description: "模拟买入对应的推荐记录id" },
+      code: { type: "string", description: "六位股票代码" }, side: { type: "string", enum: ["buy", "sell"], description: "模拟买入或卖出" },
+      shares: { type: "integer", description: "100股整手；下单前在工作台复核" },
+      orderId: { type: "string", description: "取消订单id" },
+    },
+    output: { schema: { type: "json" }, render: (_args, value) => asJsonResult(value) },
+    async execute(args, exec) {
+      const params = currentParams(), { stateDir } = pathsFor(exec);
+      if (args.action === "account") return withDatabase(stateDir, (db) => db.summary(params.capital));
+      if (args.action === "cancel") return withDatabase(stateDir, (db) => db.cancelOrder(args.orderId));
+      if (args.action !== "prepare") throw new Error("模拟账户action无效");
+      if (!/^\d{6}$/.test(args.code ?? "")) throw new Error("需要六位股票代码");
+      const quotes = await fetchBoardSnapshot("all", { codes: [args.code] });
+      const quote = quotes.stocks[0];
+      if (!quote) throw new Error("未获取有效行情");
+      const day = quote.quote_time.slice(0,8), tradeDate = day.slice(0,4) + "-" + day.slice(4,6) + "-" + day.slice(6);
+      if (tradeDate !== shanghaiDate()) throw new Error("行情不是当前交易日，不能准备模拟订单");
+      const prepared = withDatabase(stateDir, (db) => {
+        importRecommendationFiles(stateDir, db);
+        return db.prepareOrder(args, params, { code: args.code, name: quote.name, price: quote.price, quoteTime: quote.quote_time, tradeDate });
+      });
+      // 模型看不到确认凭证；用户通过工作台复核报价后确认。
+      return { order: prepared.order, nextStep: "请用户打开隔夜持股工作台，在待确认模拟订单中复核并确认或取消" };
     },
   });
 

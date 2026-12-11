@@ -85,7 +85,7 @@ export function buildPlan({ picks, params, capital, tradeDate }) {
   return {
     tradeDate,
     generatedAt: new Date().toISOString(),
-    engine: "overnight-hold/0.2.2",
+    engine: "overnight-hold/0.3.0",
     capital,
     budget: round(budget, 2),
     slots,

@@ -9,7 +9,7 @@ const num = (value, description, min = 0, max) => {
 };
 const p = DEFAULT_PARAMS.params, plan = DEFAULT_PARAMS.plan, fees = DEFAULT_PARAMS.fees;
 export const Config = Schema.object({
-  stateDir: Schema.string().default(".overnight-hold").description("状态目录，相对调用会话工作目录"),
+  stateDir: Schema.string().default(".overnight-hold").description("状态目录，相对调用会话工作目录").volatile(),
   promptOrder: num(6100, "策略提示排序"), capital: num(100000, "单日可用资金（元）", 1).volatile(),
   topN: num(3, "实际持股数量上限，与候选榜数量分开", 1, 10).volatile(),
   maxPositionPct: num(35, "单票市值上限（%）", 5, 100).volatile(), cashBufferPct: num(20, "现金缓冲（%）", 0, 90).volatile(),

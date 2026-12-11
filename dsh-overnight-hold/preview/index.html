@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>隔夜持股 · 新界面预览</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#edf1ed;color:#53635a;font-family:"PingFang SC",sans-serif}body{--dsw-alias-label-primary:#25352d;--dsw-alias-label-secondary:#526259;--dsw-alias-label-tertiary:#7b887f;--dsw-alias-bg-layer-1:#f7f9f6;--dsw-alias-bg-layer-2:#fff;--dsw-alias-border-l3:#e1e7df;--dsw-alias-brand-primary:#b9843f;--dsw-alias-state-success-primary:#32715c}.preview-bar{box-sizing:border-box;height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:10px;letter-spacing:.2px;border-bottom:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-2)}.preview-bar a{color:inherit;text-decoration:none;margin-left:12px}#preview-root{box-sizing:border-box;height:calc(100vh - 32px);width:100%;margin:0 auto;border-left:1px solid var(--dsw-alias-border-l3);border-right:1px solid var(--dsw-alias-border-l3)}body.dark{background:#0d1511;--dsw-alias-label-primary:#e3eae4;--dsw-alias-label-secondary:#aab9af;--dsw-alias-label-tertiary:#86998c;--dsw-alias-bg-layer-1:#141d17;--dsw-alias-bg-layer-2:#1b251e;--dsw-alias-border-l3:#303e33;--dsw-alias-brand-primary:#d1a064;--dsw-alias-state-success-primary:#69ac87;color:#aab9af}</style>
-<div class="preview-bar"><span>默认参数 · 本地交互预览</span><span><a href="?">宽屏</a><a href="?width=390">窄屏</a><a href="?theme=dark">深色</a></span></div><div id="preview-root"></div>
+<div class="preview-bar"><span>演示数据 · 独立模拟账户 · SQLite</span><span><a href="?">宽屏</a><a href="?width=390">窄屏</a><a href="?theme=dark">深色</a></span></div><div id="preview-root"></div>
 <script>const query=new URLSearchParams(location.search);if(query.get('theme')==='dark')document.body.classList.add('dark');if(query.has('width'))document.getElementById('preview-root').style.maxWidth=Math.max(320,Number(query.get('width')))+'px';</script>
 <script>
 const state = new Map(), effects = new Map();
@@ -15,9 +15,10 @@ const form = { getSnapshot:snapshot, subscribe(fn){listeners.add(fn);return()=>l
  revision++;for(const fn of listeners)fn();return true;
 }};
 const invalidate=()=>{if(schedule)return;schedule=true;queueMicrotask(()=>{schedule=false;draw()})};
-const React={createElement(type,props,...children){return{type,props:{...props,children:children.flat()}}},useState(initial){const key=currentPath+':'+cursor++;if(!state.has(key))state.set(key,typeof initial==='function'?initial():initial);return[state.get(key),next=>{state.set(key,typeof next==='function'?next(state.get(key)):next);invalidate()}]},useEffect(fn,deps){const key=currentPath+':'+cursor++;const prev=effects.get(key);if(!prev||deps.some((v,i)=>!Object.is(v,prev.deps[i]))){prev?.off?.();const record={deps,off:null};effects.set(key,record);queueMicrotask(()=>{record.off=fn()})}},useMemo(fn){return fn()}};
+const React={createElement(type,props,...children){return{type,props:{...props,children:children.flat()}}},useState(initial){const key=currentPath+':'+cursor++;if(!state.has(key))state.set(key,typeof initial==='function'?initial():initial);return[state.get(key),next=>{state.set(key,typeof next==='function'?next(state.get(key)):next);invalidate()}]},useEffect(fn,deps){const key=currentPath+':'+cursor++;const prev=effects.get(key);if(prev)prev.seen=true;if(!prev||deps.some((v,i)=>!Object.is(v,prev.deps[i]))){prev?.off?.();const record={deps,off:null,seen:true};effects.set(key,record);queueMicrotask(()=>{record.off=fn()})}},useMemo(fn){return fn()}};
+const catalog={ids:['preview-session'],byId:{'preview-session':{id:'preview-session',displayTitle:'示例策略工作区',cwd:'/preview',retainedBy:{mainView:1}}}},active={key:'preview-session'};
 const registrations=[];let dictionaries;
-const ctx={effect(fn){return fn()},locale:{register(ns,dict){dictionaries=dict},bind(){return key=>dictionaries.zh[key]??key}},configForms:{get(){return form},describe(){return{getSnapshot(){return{view:{namespaces:[{ns:'overnight-hold'}]}}}}}},get(){return this.configForms},slots:{inject(name,fn){fn()},register(options,component){registrations.push({options,component});return()=>{}}}};
+const ctx={effect(fn){return fn()},locale:{register(ns,dict){dictionaries=dict},bind(){return key=>dictionaries.zh[key]??key}},configForms:{get(){return form},describe(){return{getSnapshot(){return{view:{namespaces:[{ns:'overnight-hold'}]}}}}}},get(name){return this[name]??this.services?.get(name)},services:new Map(),reflect:{provide(name,service){ctx.services.set(name,service);return()=>ctx.services.delete(name)}},sessions:{list:{getSnapshot:()=>catalog,subscribe:()=>()=>{}}},uiSession:{adapter:{current:{getSnapshot:()=>active,subscribe:()=>()=>{}}}},connection:{rpc:{async call(channel,endpoint,payload,signal){try{const response=await fetch('/preview-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:endpoint.split('/')[1],request:payload.args.request}),signal});return await response.json()}catch(error){return{ok:false,error:{message:error.message}}}}}},slots:{inject(name,fn){fn()},register(options,component){registrations.push({options,component});return()=>{}}}};
 window.__ModuleLoader__={load(def){factory=def.factory(id=>{if(id==='react')return React;throw new Error(id)})}};
 function render(node,path){
  if(node==null||typeof node==='boolean')return document.createTextNode('');
@@ -33,7 +34,7 @@ function render(node,path){
   if(key==='htmlFor'){el.setAttribute('for',v);continue}
   if(key==='style'){Object.assign(el.style,v);continue}
   if(key==='dangerouslySetInnerHTML'){el.innerHTML=v.__html;continue}
-  if(key==='onChange'){el.addEventListener('change',v);continue}
+  if(key==='onChange'){el.addEventListener(type==='input'&&props.type!=='checkbox'?'input':'change',v);continue}
   if(key==='onClick'){el.addEventListener('click',v);continue}
   if(key==='value'||key==='checked'||key==='disabled'||key==='open'){el[key]=v;continue}
   if(key.startsWith('aria-')){el.setAttribute(key,String(v));continue}
@@ -44,9 +45,13 @@ function render(node,path){
 }
 function draw(){
  if(!mounted)return;
+ for(const key of effects.keys())effects.get(key).seen=false;
  const component=registrations.find(r=>r.options.name==='main').component;
  const root=document.getElementById('preview-root');const scroller=root.querySelector('.oh-page');const scroll=scroller?.scrollTop??0;
+ const focused=document.activeElement,focusId=focused?.id,selection=focused?.selectionStart;
  root.replaceChildren(render(component({}),'root'));root.querySelector('.oh-page').scrollTop=scroll;
+ if(focusId){const next=document.getElementById(focusId);next?.focus({preventScroll:true});if(next?.type==='text'&&selection!=null)next.setSelectionRange(selection,selection)}
+ for(const [key,effect]of effects){if(!effect.seen){effect.off?.();effects.delete(key)}}
 }
 function mount(){factory.apply(ctx);mounted=true;draw()}
 </script><script>/**
@@ -202,13 +207,114 @@ window.__ModuleLoader__.load({
   "scoreExtra": "外内比与现价",
   "scoreFoot": "④流通市值仅过滤。分数用于排序，不代表上涨概率。",
   "sourceTitle": "行情与策略",
-  "sourceBody": "腾讯快照、前复权日 K 与当日分时。筛选结果与建仓计划在对话中查看。",
+  "sourceBody": "腾讯快照、前复权日 K 与当日分时。在工作台查看推荐、建仓计划与历史记录。",
   "navFilters": "筛选范围",
   "navDeep": "八步条件",
   "navSizing": "资金仓位",
   "navPlan": "交易纪律",
   "unitBillion": "亿",
-  "unitYuan": "元"
+  "unitYuan": "元",
+  "dashboardTitle": "隔夜持股工作台",
+  "dashboardSubtitle": "查看最新推荐与历史记录，跟踪每一次尾盘决策。",
+  "settingsTitle": "参数设置",
+  "recommendTitle": "推荐持股",
+  "recommendHint": "推荐按八步评分排序，仓位以建仓计划为准。",
+  "recommendCount": "推荐数量",
+  "highestScore": "最高评分",
+  "planAmount": "计划投入",
+  "historyTitle": "历史推荐",
+  "refreshRecords": "刷新记录",
+  "holdingsHistory": "持股盈亏历史",
+  "valuationHistory": "持仓估值历史",
+  "valuationTime": "估值时间",
+  "noValuations": "暂无估值记录，点击「更新估值」后留档。",
+  "historyNavigation": "历史记录",
+  "noSession": "暂无工作会话",
+  "readingRecords": "读取推荐记录…",
+  "waitingForScreen": "等待筛选结果",
+  "latestRecord": "最新记录",
+  "historicalRecord": "历史记录",
+  "backToLatest": "返回最新",
+  "historicalNotice": "正在查看历史推荐，交易日：",
+  "screenedLabel": "扫描股票 ",
+  "noRecommendations": "还没有推荐记录",
+  "noRecommendationsHint": "先在对话中运行尾盘筛选。结果保存后，工作台会自动读取推荐与历史记录。",
+  "emptyPosition": "本次空仓",
+  "emptyPositionHint": "没有股票通过当前筛选条件。空仓也是策略结果，历史记录会保留这次筛选。",
+  "noHistory": "暂无历史推荐",
+  "volumeShort": "量比",
+  "turnoverShort": "换手率",
+  "passedSteps": "通过步骤",
+  "plannedShares": "计划股数",
+  "noAllocation": "尚未生成对应建仓计划",
+  "stepDetails": "查看八步评分与推荐理由",
+  "noStepData": "这份历史记录没有逐步评分数据",
+  "historyDate": "交易日 / 时间",
+  "historyPicks": "推荐股票",
+  "historyCount": "候选数",
+  "historyBoard": "市场",
+  "historyAction": "详情",
+  "recordsUnit": "条记录",
+  "viewDetails": "查看详情",
+  "viewing": "正在查看",
+  "previousPage": "上一页",
+  "nextPage": "下一页",
+  "allCandidates": "全部推荐候选",
+  "stockName": "股票",
+  "stockPrice": "参考价",
+  "stockChange": "涨幅",
+  "stockScore": "评分",
+  "dataGapsLabel": "数据缺口",
+  "planSummary": "对应建仓计划",
+  "cashRemaining": "剩余现金",
+  "readFailed": "读取失败：",
+  "dashboardFoot": "推荐价格为筛选时的行情快照；历史推荐不代表实际成交，盈亏以成交记录为准。",
+  "backDashboard": "← 返回工作台",
+  "simAccount": "模拟账户",
+  "simulationOnly": "模拟交易 · 不会发送真实股票订单",
+  "buySimulation": "模拟买入",
+  "sellSimulation": "模拟卖出",
+  "prepareSimOrder": "准备模拟订单",
+  "confirmSimOrder": "确认模拟下单",
+  "orderShares": "股数（100股整手）",
+  "orderAmount": "成交金额",
+  "orderFees": "预计费用",
+  "cashImpact": "模拟现金变动",
+  "quoteTime": "报价时间",
+  "quoteExpires": "确认截止",
+  "preparePriceNotice": "下一步获取腾讯行情并生成待确认订单，账户资金暂不变动。",
+  "confirmPriceNotice": "按这里展示的参考报价模拟即时成交，不保证真实市场成交。报价有效期2分钟，只有确认后才改变模拟账户。",
+  "cancelOrder": "取消该订单",
+  "cancelAction": "取消",
+  "reviewLiveQuote": "获取报价并复核",
+  "processingOrder": "处理中…",
+  "requote": "更新报价，重新复核",
+  "closeDialog": "关闭确认窗口",
+  "simCash": "可用现金",
+  "simEquity": "账户权益",
+  "unrealizedPnl": "浮动盈亏（元）",
+  "realizedPnl": "已实现盈亏（元）",
+  "accountNotice": "买卖须手动确认，退出时间仅作提示。模拟账户执行T+1可卖规则，费用计入盈亏。初始资金固定，修改策略资金不会重置账户。",
+  "initialCapital": "初始资金：",
+  "refreshPnl": "更新估值",
+  "positionShares": "持仓股数",
+  "availableShares": "可卖股数",
+  "costPrice": "含费成本",
+  "markPrice": "估值价格 / 时间",
+  "fillPriceFallback": "尚无行情估值，按模拟成交价",
+  "noPositions": "当前没有模拟持仓",
+  "orderRecords": "模拟订单记录",
+  "orderSide": "方向",
+  "orderStatus": "状态",
+  "order_pending": "待用户确认",
+  "order_filled": "模拟已成交",
+  "order_cancelled": "已取消",
+  "order_expired": "报价已过期",
+  "reviewOrder": "复核订单",
+  "noOrders": "暂无模拟订单",
+  "pnlRecords": "已实现盈亏记录",
+  "noRealizedPnl": "尚无已平仓模拟交易",
+  "generatePicks": "生成最新推荐"
 };
 
     const en = {
@@ -345,13 +451,114 @@ window.__ModuleLoader__.load({
   "scoreExtra": "Buy ratio and price",
   "scoreFoot": "Step ④ is a filter only. Scores rank candidates; they are not probabilities.",
   "sourceTitle": "Market and strategy",
-  "sourceBody": "Tencent quotes, adjusted daily bars and intraday data. View screens and plans in the conversation.",
+  "sourceBody": "Tencent quotes, adjusted daily bars and intraday data. View recommendations, plans and history on the dashboard.",
   "navFilters": "Screening",
   "navDeep": "Eight-step checks",
   "navSizing": "Capital & sizing",
   "navPlan": "Trade discipline",
   "unitBillion": "100M",
-  "unitYuan": "CNY"
+  "unitYuan": "CNY",
+  "dashboardTitle": "Overnight holdings desk",
+  "dashboardSubtitle": "Review the latest picks and every recorded late-session decision.",
+  "settingsTitle": "Settings",
+  "recommendTitle": "Recommended holdings",
+  "recommendHint": "Ranked by eight-step scores. Position sizes come from the plan.",
+  "recommendCount": "Recommended",
+  "highestScore": "Highest score",
+  "planAmount": "Planned investment",
+  "historyTitle": "Recommendation history",
+  "refreshRecords": "Refresh records",
+  "holdingsHistory": "Holdings P&L history",
+  "valuationHistory": "Position valuation history",
+  "valuationTime": "Valued at",
+  "noValuations": "No valuation snapshots yet. Update valuation to save one.",
+  "historyNavigation": "History navigation",
+  "noSession": "No sessions available",
+  "readingRecords": "Reading recommendations…",
+  "waitingForScreen": "Waiting for a screen",
+  "latestRecord": "Latest record",
+  "historicalRecord": "Historical record",
+  "backToLatest": "Back to latest",
+  "historicalNotice": "Viewing historical recommendations for ",
+  "screenedLabel": "Scanned: ",
+  "noRecommendations": "No recommendations yet",
+  "noRecommendationsHint": "Run the late-session screen in the conversation. Saved picks and history appear here automatically.",
+  "emptyPosition": "Stay in cash",
+  "emptyPositionHint": "No stocks passed this screen. A cash-only result is also recorded in history.",
+  "noHistory": "No history yet",
+  "volumeShort": "Volume ratio",
+  "turnoverShort": "Turnover",
+  "passedSteps": "Passed steps",
+  "plannedShares": "Planned shares",
+  "noAllocation": "No matching position plan yet",
+  "stepDetails": "Eight-step scores and rationale",
+  "noStepData": "This historical record has no step details",
+  "historyDate": "Trade date / time",
+  "historyPicks": "Picks",
+  "historyCount": "Candidates",
+  "historyBoard": "Market",
+  "historyAction": "Details",
+  "recordsUnit": "records",
+  "viewDetails": "View details",
+  "viewing": "Selected",
+  "previousPage": "Previous",
+  "nextPage": "Next",
+  "allCandidates": "All candidates",
+  "stockName": "Stock",
+  "stockPrice": "Reference price",
+  "stockChange": "Change",
+  "stockScore": "Score",
+  "dataGapsLabel": "Data gaps",
+  "planSummary": "Matching position plan",
+  "cashRemaining": "Cash remaining",
+  "readFailed": "Read failed: ",
+  "dashboardFoot": "Prices are snapshots from the screen. Recommendations are not fills; realized returns come from trade records.",
+  "backDashboard": "← Back to dashboard",
+  "simAccount": "Paper account",
+  "simulationOnly": "Paper trading · No real stock orders are sent",
+  "buySimulation": "Paper buy",
+  "sellSimulation": "Paper sell",
+  "prepareSimOrder": "Prepare paper order",
+  "confirmSimOrder": "Confirm paper order",
+  "orderShares": "Shares (lots of 100)",
+  "orderAmount": "Trade value",
+  "orderFees": "Estimated fees",
+  "cashImpact": "Paper cash change",
+  "quoteTime": "Quote time",
+  "quoteExpires": "Confirm before",
+  "preparePriceNotice": "The next step fetches a quote and prepares an order. Account cash is unchanged.",
+  "confirmPriceNotice": "Simulated instant fill at the reviewed reference quote; this does not guarantee an actual market fill. Confirm within two minutes.",
+  "cancelOrder": "Cancel this order",
+  "cancelAction": "Cancel",
+  "reviewLiveQuote": "Get quote and review",
+  "processingOrder": "Processing…",
+  "requote": "Refresh quote and review again",
+  "closeDialog": "Close order dialog",
+  "simCash": "Available cash",
+  "simEquity": "Account equity",
+  "unrealizedPnl": "Unrealized P&L (CNY)",
+  "realizedPnl": "Realized P&L (CNY)",
+  "accountNotice": "Paper trades require your confirmation; exit times are reminders. T+1 availability and fees apply. Initial funding is fixed; strategy capital changes do not reset it.",
+  "initialCapital": "Initial capital: ",
+  "refreshPnl": "Update valuation",
+  "positionShares": "Held shares",
+  "availableShares": "Sellable shares",
+  "costPrice": "Cost incl. fees",
+  "markPrice": "Mark price / time",
+  "fillPriceFallback": "No market mark yet; using fill price",
+  "noPositions": "No paper positions",
+  "orderRecords": "Paper order history",
+  "orderSide": "Side",
+  "orderStatus": "Status",
+  "order_pending": "Awaiting user confirmation",
+  "order_filled": "Paper fill completed",
+  "order_cancelled": "Cancelled",
+  "order_expired": "Quote expired",
+  "reviewOrder": "Review order",
+  "noOrders": "No paper orders yet",
+  "pnlRecords": "Realized P&L records",
+  "noRealizedPnl": "No closed paper trades yet",
+  "generatePicks": "Generate latest picks"
 };
 
     const FIELD_META = {
@@ -645,6 +852,11 @@ window.__ModuleLoader__.load({
 @container (max-width:730px){.oh-layout{grid-template-columns:minmax(0,1fr)}.oh-side{position:static;display:grid;grid-template-columns:1fr 1fr;margin-bottom:20px}.oh-side-foot{grid-column:1/-1}.oh-head{gap:12px}.oh-stat b{font-size:23px}.oh-stat{padding:0 12px}.oh-nav{gap:18px}.oh-source{display:none}.oh-head-meta{max-width:95px;white-space:normal}.oh-status{white-space:nowrap;font-size:10px}}
 @container (max-width:480px){.oh-shell,.oh-compact .oh-shell{padding:20px 16px 0}.oh-heading{gap:11px}.oh-mark{height:39px;width:39px;border-radius:11px}.oh-title{font-size:20px}.oh-sub{font-size:10px}.oh-eyebrow{font-size:8px;letter-spacing:1.5px}.oh-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:16px 0}.oh-stat:nth-child(3){padding-left:0;border:0}.oh-stat b{font-size:23px}.oh-stat small{font-size:9px}.oh-deep-grid,.oh-side{grid-template-columns:minmax(0,1fr)}.oh-deep p{min-height:0}.oh-range{grid-template-columns:minmax(75px,.8fr) minmax(0,1.5fr);gap:10px}.oh-context-fields{gap:12px}.oh-fields{gap:12px}.oh-range-controls{gap:5px}.oh-control input,.oh-control select{padding:7px 8px;font-size:12px}.oh-control.has-unit input{padding-right:30px}.oh-unit{right:7px;font-size:9px}.oh-section-head{padding:16px 15px 12px}.oh-section-body{padding:0 15px 16px}.oh-section h3{font-size:14px}.oh-savebar{gap:10px}.oh-save-actions{gap:6px}.oh-btn{padding:8px 10px;font-size:10px}.oh-btn.primary{min-width:80px}.oh-save-message{font-size:10px}.oh-side-foot{grid-column:auto}}
 @media(prefers-reduced-motion:reduce){.oh-page{scroll-behavior:auto}.oh-page *{transition:none!important}}
+.oh-dashboard-actions{display:flex;gap:8px;align-items:center;flex-shrink:0}.oh-dashboard-context{display:flex;align-items:center;gap:10px;border-top:1px solid var(--oh-line);padding:14px 0;font-size:11px;flex-wrap:wrap}.oh-dashboard-context>.oh-muted{margin-left:auto}.oh-history-nav{display:flex;gap:8px;flex-wrap:wrap}.oh-history-nav button[aria-expanded="true"]{color:var(--oh-accent);border-color:var(--oh-accent);background:var(--oh-soft)}.oh-history-panel{margin-bottom:24px}.oh-history-panel .oh-section{margin-bottom:0}.oh-pnl-heading{font-size:12px;margin:0;padding:15px 22px;border-top:1px solid var(--oh-line)}.oh-muted{color:var(--oh-muted)}.oh-dashboard .oh-stats{margin-bottom:22px}.oh-dashboard-section-head{display:flex;justify-content:space-between;gap:15px;align-items:center;margin:26px 0 15px}.oh-dashboard-section-head h3{font-size:17px;font-weight:600;margin:0}.oh-dashboard-section-head p{font-size:11px;color:var(--oh-muted);margin:6px 0 0}.oh-dashboard-section-actions{display:flex;align-items:center;gap:10px}.oh-recommendations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:24px}.oh-pick{background:var(--oh-panel);border:1px solid var(--oh-line);border-radius:12px;overflow:hidden;min-width:0}.oh-pick-heading{display:flex;align-items:center;justify-content:space-between;padding:19px 19px 12px;gap:10px}.oh-pick-identity{display:flex;gap:10px;align-items:center;min-width:0}.oh-pick-rank{font-size:10px;color:var(--oh-accent);width:25px;height:25px;border:1px solid var(--oh-line);border-radius:6px;display:grid;place-items:center;flex-shrink:0}.oh-pick h3{font-size:15px;font-weight:600;margin:0;overflow-wrap:anywhere}.oh-pick-code{font-size:10px;color:var(--oh-muted);letter-spacing:1px}.oh-pick-score{font-size:24px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--oh-accent);white-space:nowrap}.oh-pick-score small{font-size:9px;color:var(--oh-muted);margin-left:3px}.oh-pick-market{padding:4px 19px 18px;display:flex;align-items:baseline;gap:12px}.oh-pick-market strong{font-size:25px;font-weight:500;letter-spacing:-.7px;font-variant-numeric:tabular-nums}.oh-pick-market>span{font-size:12px;font-weight:500}.oh-pick-factors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:13px 19px;border-top:1px solid var(--oh-line);gap:10px}.oh-pick-factors span{font-size:10px;color:var(--oh-muted)}.oh-pick-factors b{display:block;margin-top:4px;font-size:12px;font-weight:500;color:var(--oh-ink);font-variant-numeric:tabular-nums}.oh-pick-allocation{padding:11px 19px;background:var(--oh-soft);font-size:10px;color:var(--oh-muted)}.oh-pick-allocation>div{display:flex;justify-content:space-between;gap:8px}.oh-pick-allocation b{font-weight:500;color:var(--oh-ink)}.oh-pick-details>summary{padding:12px 19px;cursor:pointer;font-size:10px;color:var(--oh-muted);border-top:1px solid var(--oh-line)}.oh-pick-details .oh-detail-step{padding:10px 19px;border-top:1px solid var(--oh-line)}.oh-detail-step-head{display:flex;align-items:center;gap:7px;font-size:10px}.oh-detail-step-head b{font-weight:500;flex:1}.oh-detail-step p{font-size:10px;line-height:1.7;color:var(--oh-muted);margin:6px 0 0}.oh-step-state{font-weight:600}.oh-step-state.pass{color:var(--oh-green)}.oh-step-state.fail{color:#b26850}.oh-step-state.unknown{color:var(--oh-muted)}.oh-dashboard-empty{border:1px dashed var(--oh-line);border-radius:12px;text-align:center;padding:40px 22px;background:var(--oh-panel);margin-bottom:24px}.oh-dashboard-empty strong{font-size:15px;font-weight:500}.oh-dashboard-empty p{color:var(--oh-muted);font-size:12px;margin:10px auto 0;max-width:440px;line-height:1.8}.oh-dashboard-empty.small{font-size:12px;color:var(--oh-muted);padding:22px;border:0;margin:0}.oh-dashboard-notice{font-size:11px;line-height:1.7;padding:10px 14px;border-left:2px solid var(--oh-accent);background:var(--oh-soft);margin-bottom:10px;border-radius:0 5px 5px 0}.oh-dashboard-notice.error{border-left-color:#b26850;color:#b26850}.oh-table-wrap{overflow-x:auto}.oh-history-table{border-collapse:collapse;width:100%;text-align:left;font-size:11px;white-space:nowrap}.oh-history-table th{color:var(--oh-muted);font-size:10px;font-weight:500;padding:12px 20px;border-bottom:1px solid var(--oh-line);background:var(--oh-paper)}.oh-history-table td{padding:15px 20px;border-bottom:1px solid var(--oh-line);color:var(--oh-ink)}.oh-history-table tr:last-child td{border:0}.oh-history-table tr.selected td{background:var(--oh-soft)}.oh-history-table td b{font-weight:500}.oh-history-table td small{display:block;color:var(--oh-muted);font-size:10px;margin-top:4px}.oh-history-names{display:flex;flex-wrap:wrap;gap:6px;max-width:350px}.oh-history-names span{font-size:10px;border:1px solid var(--oh-line);padding:2px 6px;border-radius:4px}.oh-link-btn{padding:0;border:0;background:none;font:inherit;color:var(--oh-accent);cursor:pointer}.oh-link-btn:hover{text-decoration:underline}.oh-pagination{display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:13px 20px;border-top:1px solid var(--oh-line);font-size:10px;color:var(--oh-muted)}.oh-candidates{border:1px solid var(--oh-line);border-radius:9px;background:var(--oh-panel);margin-bottom:18px;overflow:hidden}.oh-candidates>summary{padding:13px 18px;font-size:11px;cursor:pointer;color:var(--oh-muted)}.oh-data-gaps{padding:0 20px 15px 34px;color:var(--oh-muted);font-size:11px;line-height:1.8}.oh-dashboard-plan{display:grid;grid-template-columns:180px 1fr;gap:25px;border:1px solid var(--oh-line);border-radius:10px;background:var(--oh-soft);padding:20px;margin-bottom:24px}.oh-dashboard-plan h3{font-size:13px;margin:0}.oh-dashboard-plan p{font-size:11px;line-height:1.8;color:var(--oh-muted);margin:5px 0}.oh-dashboard-footer{font-size:10px;color:var(--oh-muted);padding:5px 0 28px}.oh-settings-page{height:100%;min-height:0;display:flex;flex-direction:column}.oh-settings-page>.oh-settings-back{padding:12px 30px;border-bottom:1px solid var(--dsw-alias-border-l3,#dfe5df);background:var(--dsw-alias-bg-layer-1,#f7f9f6)}.oh-settings-page>.oh-page{flex:1;height:auto}.oh-settings-back button{background:none;border:0;padding:0;color:var(--dsw-alias-label-primary,#24302d);font-size:12px;cursor:pointer}.oh-settings-back button:hover{color:#bc792e}
+@container(max-width:900px){.oh-recommendations{grid-template-columns:repeat(2,minmax(0,1fr))}.oh-dashboard-context{flex-wrap:wrap}.oh-dashboard-context>.oh-muted{margin-left:0}.oh-pick-heading{padding:16px 15px 11px}.oh-pick-market{padding:4px 15px 15px}.oh-pick-factors{padding:12px 15px}.oh-pick-allocation{padding:11px 15px}}
+@container(max-width:550px){.oh-recommendations{grid-template-columns:minmax(0,1fr)}.oh-dashboard .oh-head{flex-wrap:wrap}.oh-dashboard-actions{width:100%;justify-content:flex-end}.oh-dashboard-context>.oh-muted{width:100%}.oh-dashboard-plan{grid-template-columns:1fr;gap:8px}.oh-history-table th,.oh-history-table td{padding:12px}.oh-dashboard-section-head{align-items:flex-start}.oh-dashboard-section-actions{flex-direction:column;align-items:flex-end;gap:5px}.oh-dashboard-section-head h3{font-size:15px}.oh-dashboard-section-head p{font-size:10px}}
+.oh-pick-trade{border-top:1px solid var(--oh-line);padding:12px 19px;display:flex;justify-content:flex-end}.oh-account{margin-bottom:25px}.oh-account-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0 22px 15px;gap:18px}.oh-account-stats span{display:block;font-size:10px;color:var(--oh-muted)}.oh-account-stats b{display:block;font-size:21px;line-height:1.5;font-weight:500;font-variant-numeric:tabular-nums;margin-top:5px}.oh-account-note{margin:0;padding:0 22px 16px;font-size:10px;line-height:1.7;color:var(--oh-muted)}.oh-account-details{border-top:1px solid var(--oh-line)}.oh-account-details>summary{padding:13px 22px;font-size:11px;cursor:pointer}.oh-modal-backdrop{position:fixed;inset:0;z-index:50;background:#07110c80;display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(3px)}.oh-order-dialog{width:min(480px,100%);max-height:90vh;overflow:auto;background:var(--oh-panel);color:var(--oh-ink);border:1px solid var(--oh-line);border-radius:14px;padding:25px;box-shadow:0 25px 90px #0003}.oh-order-dialog:focus{outline:none}.oh-order-head{display:flex;align-items:center;justify-content:space-between}.oh-order-head h3{font-size:18px;margin:5px 0 0}.oh-order-head>.oh-link-btn{font-size:23px}.oh-simulation-label{margin:18px 0;padding:10px 12px;background:var(--oh-soft);border:1px solid color-mix(in srgb,var(--oh-accent) 22%,var(--oh-line));border-radius:6px;font-size:11px;color:var(--oh-accent)}.oh-order-stock{display:flex;align-items:center;gap:10px;margin-bottom:20px}.oh-order-stock b{font-size:16px;font-weight:600}.oh-order-stock>span{font-size:11px;color:var(--oh-muted)}.oh-order-stock em{margin-left:auto;font-style:normal;font-size:10px;color:var(--oh-green)}.oh-order-review{border-top:1px solid var(--oh-line)}.oh-order-review>div{display:flex;justify-content:space-between;gap:15px;padding:11px 0;border-bottom:1px solid var(--oh-line);font-size:12px}.oh-order-review span{color:var(--oh-muted)}.oh-order-review b{font-weight:500;font-variant-numeric:tabular-nums}.oh-order-dialog input{width:100%;border:1px solid var(--oh-line);background:var(--oh-paper);color:var(--oh-ink);border-radius:6px;padding:10px 12px;outline:none}.oh-order-dialog input:focus{border-color:var(--oh-accent)}.oh-order-actions{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--oh-line);padding-top:18px;margin-top:20px}.oh-requote{display:block;font-size:11px;margin:14px 0 0 auto}.oh-generate-btn{background:var(--oh-green)!important;color:white!important;border-color:var(--oh-green)!important}.oh-link-btn:disabled{opacity:.4;cursor:default}
+@container(max-width:700px){.oh-account-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.oh-dashboard-actions{flex-wrap:wrap}.oh-account-stats b{font-size:19px}.oh-order-dialog{padding:20px}.oh-modal-backdrop{padding:12px}}
 `;
     const StyleTag = () => h("style", { "data-oh": "styles", dangerouslySetInnerHTML: { __html: CSS } });
 
@@ -912,14 +1124,271 @@ window.__ModuleLoader__.load({
     }
 
     /** Page registered into the root main keyed slot, selected by the sidebar entry. */
-    function StrategyPage({ ctx, t }) {
-      const service = configService(ctx);
-      if (!service) {
-        return h("div", { className: "oh-page" }, h(StyleTag), h("div", { className: "oh-empty" }, t("noServiceHint")));
+    /** 通过宿主既有 Connection RPC 访问插件服务，兼容桌面IPC和Web认证。 */
+    function createDashboardData(ctx) {
+      let snapshot = { status: "idle", records: [], selected: null, latestId: null, error: null, warnings: [], account: null, busy: false };
+      let generation = 0, controller = null, lastInput = null, mutation = false;
+      const listeners = new Set();
+      const publish = (next) => { snapshot = { ...snapshot, ...next }; for (const fn of listeners) fn(); };
+      const call = async (method, request, signal) => {
+        const connection = ctx.connection ?? ctx.get("connection");
+        if (!connection?.rpc?.call) throw new Error("宿主连接不可用，请重载插件");
+        const result = await connection.rpc.call("/api", "overnightTrading/" + method, { args: { request } }, signal);
+        if (!result.ok) { const error = new Error(result.error?.message ?? "模拟交易服务调用失败"); error.code = result.error?.code; throw error; }
+        return result.value;
+      };
+      const load = async (input, recommendationId) => {
+        if (mutation) return;
+        const seq = ++generation; controller?.abort(); controller = new AbortController();
+        const signal = controller.signal, changed = input?.sessionId !== lastInput?.sessionId; lastInput = input;
+        if (!input?.sessionId) { publish({ status: "empty", records: [], selected: null, account: null, error: null, latestId: null }); return; }
+        publish({ status: "loading", error: null, ...(changed ? { selected: null, records: [], account: null } : {}) });
+        try {
+          const value = await call("dashboard", { sessionId: input.sessionId, ...(recommendationId ? { recommendationId } : {}) }, signal);
+          if (seq === generation) publish({ ...value, status: "ready", error: null });
+        } catch (error) { if (!signal.aborted && seq === generation) publish({ status: "failed", error: error.message }); }
+      };
+      const mutate = async (method, args) => {
+        if (mutation) throw new Error("操作正在处理中，请勿重复提交");
+        if (!lastInput?.sessionId) throw new Error("请先选择工作会话");
+        mutation = true; publish({ busy: true, error: null });
+        const scopeId = lastInput.sessionId;
+        try {
+          const value = await call(method, { ...args, sessionId: scopeId });
+          mutation = false;
+          if (lastInput.sessionId === scopeId) await load(lastInput, value.recommendationId ?? snapshot.selected?.record.id);
+          if (value.warnings?.length) publish({ warnings: value.warnings });
+          return value;
+        } catch (error) { publish({ error: error.message }); throw error; }
+        finally { mutation = false; publish({ busy: false }); }
+      };
+      return { getSnapshot: () => snapshot, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }, load,
+        refresh() { return load(lastInput, snapshot.selected?.record.id); }, select(id) { return load(lastInput, id); }, latest() { return load(lastInput); },
+        prepare(args) { return mutate("prepareOrder", args); }, review(orderId) { return mutate("reviewOrder", { orderId }); },
+        confirm(orderId, confirmationToken) { return mutate("confirmOrder", { orderId, confirmationToken, userConfirmed: true }); },
+        cancel(orderId) { return mutate("cancelOrder", { orderId }); }, refreshPnl() { return mutate("refreshPnl", {}); },
+        generate() { return mutate("generateRecommendations", {}); },
+        dispose() { generation++; controller?.abort(); listeners.clear(); } };
+    }
+
+    const numberText = (value, digits = 2) => value === null || value === undefined || !Number.isFinite(Number(value)) ? "—" : Number(value).toFixed(digits);
+    const pctText = (value) => value === null || value === undefined || !Number.isFinite(Number(value)) ? "—" : (Number(value) > 0 ? "+" : "") + Number(value).toFixed(2) + "%";
+    const timeText = (value) => {
+      if (!value) return "—";
+      const date = new Date(value);
+      return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit" }).format(date) : value;
+    };
+    function RecommendationCard({ pick, allocation, t, onOrder, canTrade, busy }) {
+      const steps = Object.entries(pick.steps ?? {});
+      return h("article", { className: "oh-pick" },
+        h("div", { className: "oh-pick-heading" }, h("div", { className: "oh-pick-identity" }, h("span", { className: "oh-pick-rank" }, String(pick.rank ?? 1).padStart(2, "0")),
+          h("div", null, h("h3", null, pick.name || pick.code), h("span", { className: "oh-pick-code" }, pick.code))),
+          h("div", { className: "oh-pick-score" }, numberText(pick.score ?? pick.quant_score, 0), h("small", null, "/ 100"))),
+        h("div", { className: "oh-pick-market" }, h("strong", null, "¥" + numberText(pick.price)),
+          h("span", { className: Number(pick.pct ?? pick.pctChange) >= 0 ? "oh-positive" : "oh-negative" }, pctText(pick.pct ?? pick.pctChange))),
+        h("div", { className: "oh-pick-factors" },
+          h("span", null, t("volumeShort"), h("b", null, numberText(pick.vol_ratio ?? pick.volumeRatio))),
+          h("span", null, t("turnoverShort"), h("b", null, numberText(pick.turnover ?? pick.turnoverRate) + "%")),
+          h("span", null, t("passedSteps"), h("b", null, (pick.passed_count ?? "—") + " / 8"))),
+        h("div", { className: "oh-pick-allocation" }, allocation
+          ? h(React.Fragment ?? "div", null, h("span", null, t("plannedShares") + " " + allocation.shares), h("b", null, fmtMoney(allocation.cost)))
+          : h("span", null, t("noAllocation"))),
+        h("div", { className: "oh-pick-trade" }, h("button", { type: "button", className: "oh-btn", disabled: !canTrade || busy, onClick: () => onOrder({ code: pick.code, name: pick.name, side: "buy", shares: allocation?.shares ?? 100 }) }, t("buySimulation"))),
+        h("details", { className: "oh-pick-details" }, h("summary", null, t("stepDetails")),
+          steps.length ? steps.map(([key, step]) => h("div", { className: "oh-detail-step", key },
+            h("div", { className: "oh-detail-step-head" }, h("span", { className: "oh-step-state " + (step.pass === true ? "pass" : step.pass === false ? "fail" : "unknown") }, step.pass === true ? "✓" : step.pass === false ? "×" : "—"),
+              h("b", null, step.name), h("span", null, `${step.score} / ${step.max}`)), h("p", null, step.desc))) : h("p", null, t("noStepData"))));
+    }
+    function RecommendationHistory({ records, selectedId, onSelect, t }) {
+      const [page, setPage] = React.useState(0), pageSize = 10;
+      const pages = Math.max(1, Math.ceil(records.length / pageSize));
+      const current = Math.min(page, pages - 1), rows = records.slice(current * pageSize, (current + 1) * pageSize);
+      return h("section", { className: "oh-section oh-history", "aria-labelledby": "oh-history-title" },
+        h("div", { className: "oh-section-head" }, h("div", { className: "oh-section-title" }, h("span", { className: "oh-section-num" }, "HISTORY"),
+          h("h3", { id: "oh-history-title" }, t("historyTitle"))), h("span", { className: "oh-section-tag" }, records.length + " " + t("recordsUnit"))),
+        rows.length ? h("div", { className: "oh-table-wrap" }, h("table", { className: "oh-history-table" },
+          h("thead", null, h("tr", null, ["historyDate", "historyPicks", "historyCount", "historyBoard", "historyAction"].map((key) => h("th", { key, scope: "col" }, t(key))))),
+          h("tbody", null, rows.map((row) => h("tr", { key: row.id, className: row.id === selectedId ? "selected" : "" },
+            h("td", null, h("b", null, row.tradeDate), h("small", null, timeText(row.generatedAt))),
+            h("td", null, row.picks?.length ? h("div", { className: "oh-history-names" }, row.picks.map((pick) => h("span", { key: pick.code }, pick.name || pick.code))) : h("span", { className: "oh-muted" }, t("emptyPosition"))),
+            h("td", null, row.count), h("td", null, row.boardName || "—"),
+            h("td", null, h("button", { type: "button", className: "oh-link-btn", onClick: () => onSelect(row.id) }, row.id === selectedId ? t("viewing") : t("viewDetails"))))))))
+          : h("div", { className: "oh-dashboard-empty small" }, t("noHistory")),
+        pages > 1 ? h("div", { className: "oh-pagination" }, h("button", { type: "button", className: "oh-btn", disabled: current === 0, onClick: () => setPage(current - 1) }, t("previousPage")),
+          h("span", null, `${current + 1} / ${pages}`), h("button", { type: "button", className: "oh-btn", disabled: current + 1 >= pages, onClick: () => setPage(current + 1) }, t("nextPage"))) : null);
+    }
+    function OrderDialog({ draft, data, t, onClose, onReviewed }) {
+      const [shares, setShares] = React.useState(String(draft.review?.order.shares ?? draft.shares ?? 100));
+      const [review, setReview] = React.useState(draft.review ?? null), [error, setError] = React.useState(null), [busy, setBusy] = React.useState(false);
+      const order = review?.order;
+      const run = async (fn) => { setBusy(true); setError(null); try { await fn(); } catch (error) { setError(error.message); } finally { setBusy(false); } };
+      const prepare = () => run(async () => {
+        const value = draft.orderId ? await data.review(draft.orderId) : await data.prepare({ code: draft.code, side: draft.side, shares: Number(shares), ...(draft.recommendationId ? { recommendationId: draft.recommendationId } : {}) });
+        setReview(value); onReviewed?.(value.order);
+      });
+      const confirm = () => run(async () => { await data.confirm(order.id, review.confirmationToken); onClose(); });
+      const cancel = () => run(async () => { const id = order?.id ?? draft.orderId; if (id) await data.cancel(id); onClose(); });
+      React.useEffect(() => {
+        const prior = document.activeElement;
+        const dialog = document.getElementById("oh-sim-dialog"); dialog?.focus();
+        const trap = (event) => {
+          if (event.key === "Escape") { if (!busy) onClose(); return; }
+          if (event.key !== "Tab") return;
+          const focusable = [...(dialog?.querySelectorAll("button:not(:disabled),input:not(:disabled)") ?? [])];
+          const first=focusable[0],last=focusable.at(-1);
+          if(event.shiftKey && (document.activeElement===first || document.activeElement===dialog)){event.preventDefault();last?.focus();}
+          else if(!event.shiftKey && document.activeElement===last){event.preventDefault();first?.focus();}
+        };
+        dialog?.addEventListener("keydown",trap);
+        return () => { dialog?.removeEventListener("keydown",trap);prior?.focus?.(); };
+      }, [busy,onClose]);
+      return h("div", { className: "oh-modal-backdrop" }, h("section", { id: "oh-sim-dialog", className: "oh-order-dialog", role: "dialog", "aria-modal": true, "aria-labelledby": "oh-order-title", tabIndex: -1 },
+        h("div", { className: "oh-order-head" }, h("div", null, h("div", { className: "oh-eyebrow" }, "PAPER TRADING / CONFIRMATION"),
+          h("h3", { id: "oh-order-title" }, t(order ? "confirmSimOrder" : "prepareSimOrder"))), h("button", { type: "button", className: "oh-link-btn", disabled: busy, "aria-label": t("closeDialog"), onClick: onClose }, "×")),
+        h("div", { className: "oh-simulation-label" }, t("simulationOnly")),
+        h("div", { className: "oh-order-stock" }, h("b", null, order?.name ?? draft.name), h("span", null, order?.code ?? draft.code),
+          h("em", null, t((order?.side ?? draft.side) === "sell" ? "sellSimulation" : "buySimulation"))),
+        order ? h("div", { className: "oh-order-review" },
+          [["stockPrice", "¥" + numberText(order.price)], ["orderShares", order.shares], ["orderAmount", fmtMoney(order.amount)], ["orderFees", "¥" + numberText(order.fee)],
+            ["cashImpact", "¥" + numberText(order.cashChange)], ["quoteTime", order.quoteTime], ["quoteExpires", timeText(order.expiresAt)]].map(([key,value]) => h("div", { key }, h("span", null, t(key)), h("b", null, String(value)))))
+          : h("div", { className: "oh-field" }, h("label", { htmlFor: "oh-order-shares" }, t("orderShares")), h("input", { id: "oh-order-shares", type: "number", min: 100, step: 100, value: shares, disabled: busy || Boolean(draft.orderId), onChange: (event) => setShares(event.target.value) })),
+        h("p", { className: "oh-inline-note" }, t(order ? "confirmPriceNotice" : "preparePriceNotice")),
+        error ? h("div", { className: "oh-dashboard-notice error", role: "alert" }, error) : null,
+        h("div", { className: "oh-order-actions" }, h("button", { type: "button", className: "oh-btn", disabled: busy, onClick: order || draft.orderId ? cancel : onClose }, t(order || draft.orderId ? "cancelOrder" : "cancelAction")),
+          h("button", { type: "button", className: "oh-btn primary", disabled: busy, onClick: order ? confirm : prepare }, t(busy ? "processingOrder" : order ? "confirmSimOrder" : "reviewLiveQuote"))),
+        order ? h("button", { type: "button", className: "oh-link-btn oh-requote", disabled: busy, onClick: () => run(async () => setReview(await data.review(order.id))) }, t("requote")) : null));
+    }
+    function SimulationAccount({ account, data, onOrder, t, busy }) {
+      if (!account) return null;
+      const entries = [["simCash",fmtMoney(account.cash)], ["simEquity",fmtMoney(account.equity)], ["unrealizedPnl",numberText(account.unrealizedPnl)], ["realizedPnl",numberText(account.realizedPnl)]];
+      return h("section", { className: "oh-section oh-account", "aria-label": t("simAccount") },
+        h("div", { className: "oh-section-head" }, h("div", { className: "oh-section-title" }, h("span", { className: "oh-section-num" }, "PAPER ACCOUNT"), h("h3", null, t("simAccount"))),
+          h("button", { type: "button", className: "oh-btn", disabled: busy, onClick: () => { void data.refreshPnl().catch(() => {}); } }, t("refreshPnl"))),
+        h("div", { className: "oh-account-stats" }, entries.map(([key,value]) => h("div", { key }, h("span", null, t(key)), h("b", null, value)))),
+        h("p", { className: "oh-account-note" }, t("accountNotice") + " " + t("initialCapital") + fmtMoney(account.initialCapital)),
+        account.positions.length ? h("div", { className: "oh-table-wrap" }, h("table", { className: "oh-history-table" }, h("thead", null, h("tr", null,
+          ["stockName","positionShares","availableShares","costPrice","markPrice","unrealizedPnl","historyAction"].map((key) => h("th", { key }, t(key))))),
+          h("tbody", null, account.positions.map((p) => h("tr", { key: p.code }, h("td", null, h("b", null, p.name || p.code), h("small", null, p.code)),
+            h("td", null, p.shares), h("td", null, p.availableShares), h("td", null, numberText(p.averageCost)), h("td", null, numberText(p.price), h("small", null, p.quoteTime || t("fillPriceFallback"))),
+            h("td", { className: p.unrealizedPnl >= 0 ? "oh-positive" : "oh-negative" }, numberText(p.unrealizedPnl)), h("td", null, h("button", { type: "button", className: "oh-link-btn", disabled: busy || p.availableShares < 100,
+              onClick: () => onOrder({ code:p.code,name:p.name,side:"sell",shares:Math.floor(p.availableShares/100)*100 }) }, t("sellSimulation"))))))))
+          : h("div", { className: "oh-dashboard-empty small" }, t("noPositions")),
+        h("details", { className: "oh-account-details", open: account.orders.some((o) => o.status === "pending") }, h("summary", null, t("orderRecords") + ` (${account.orders.length})`),
+          account.orders.length ? h("div", { className: "oh-table-wrap" }, h("table", { className: "oh-history-table" }, h("thead", null, h("tr", null,
+            ["historyDate","stockName","orderSide","orderShares","stockPrice","orderStatus","historyAction"].map((key)=>h("th",{key},t(key))))),
+            h("tbody",null,account.orders.map((o)=>h("tr",{key:o.id},h("td",null,o.tradeDate),h("td",null,o.name||o.code),h("td",null,t(o.side==="buy"?"buySimulation":"sellSimulation")),
+              h("td",null,o.shares),h("td",null,numberText(o.price)),h("td",null,t("order_"+o.status)),h("td",null,["pending","expired"].includes(o.status)?h("button",{type:"button",className:"oh-link-btn",disabled:busy,
+                onClick:()=>onOrder({orderId:o.id,code:o.code,name:o.name,side:o.side,shares:o.shares})},t("reviewOrder")):"—")))))) : h("div",{className:"oh-dashboard-empty small"},t("noOrders"))),
+        null);
+    }
+
+    function HoldingsHistory({ account, t }) {
+      const records = account?.pnlRecords ?? [], valuations = account?.valuations ?? [];
+      const seen = new Set(), valuationRows = [];
+      for (const v of valuations) for (const p of v.positions ?? []) {
+        const key = JSON.stringify([p.code, p.shares, p.cost, p.price, p.quoteTime, p.unrealizedPnl]);
+        if (seen.has(key)) continue;
+        seen.add(key); valuationRows.push({ ...p, snapshotTime: v.valuedAt, key });
       }
-      const picked = pickForm(service);
-      const form = picked.form;
-      return h(ConfigEditor, { form, t, served: picked.served });
+      const timestamp = (value) => value ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(value)) : "—";
+      return h("section", { className: "oh-section", "aria-labelledby": "oh-holdings-history-title" },
+        h("div", { className: "oh-section-head" }, h("div", { className: "oh-section-title" }, h("span", { className: "oh-section-num" }, "P&L HISTORY"),
+          h("h3", { id: "oh-holdings-history-title" }, t("holdingsHistory")))),
+        h("h4", { className: "oh-pnl-heading" }, t("pnlRecords")),
+        records.length ? h("div", { className: "oh-table-wrap" }, h("table", { className: "oh-history-table" },
+          h("thead", null, h("tr", null, ["historyDate", "stockName", "orderShares", "realizedPnl"].map((key) => h("th", { key, scope: "col" }, t(key))))),
+          h("tbody", null, records.map((p) => h("tr", { key: p.id }, h("td", null, p.tradeDate), h("td", null, h("b", null, p.name || p.code), h("small", null, p.code)),
+            h("td", null, p.shares), h("td", { className: p.pnl >= 0 ? "oh-positive" : "oh-negative" }, numberText(p.pnl)))))))
+          : h("div", { className: "oh-dashboard-empty small" }, t("noRealizedPnl")),
+        h("h4", { className: "oh-pnl-heading" }, t("valuationHistory")),
+        valuationRows.length ? h("div", { className: "oh-table-wrap" }, h("table", { className: "oh-history-table" },
+          h("thead", null, h("tr", null, ["valuationTime", "stockName", "positionShares", "markPrice", "unrealizedPnl"].map((key) => h("th", { key, scope: "col" }, t(key))))),
+          h("tbody", null, valuationRows.map((p) => h("tr", { key: p.key },
+            h("td", null, timestamp(p.snapshotTime)), h("td", null, h("b", null, p.name || p.code), h("small", null, p.code)), h("td", null, p.shares),
+            h("td", null, numberText(p.price), h("small", null, p.quoteTime)), h("td", { className: p.unrealizedPnl >= 0 ? "oh-positive" : "oh-negative" }, numberText(p.unrealizedPnl))))
+          )))
+          : h("div", { className: "oh-dashboard-empty small" }, t("noValuations")));
+    }
+
+    function DashboardHome({ ctx, t, data, onSettings }) {
+      const catalogSource = ctx.sessions?.list ?? ctx.get("sessions")?.list;
+      const activeSource = ctx.uiSession?.adapter?.current ?? ctx.get("uiSession")?.adapter?.current;
+      const fallback = React.useMemo(() => ({ getSnapshot: () => ({ ids: [], byId: {} }), subscribe: () => () => {} }), []);
+      const catalog = useSnapshot(catalogSource ?? fallback), active = useSnapshot(activeSource ?? fallback);
+      const available = (catalog.ids ?? []).map((id) => catalog.byId[id]).filter((row) => row && row.origin !== "subagent");
+      const selectedSession = available.find((row) => row.id === active.key)
+        ?? available.find((row) => (row.retainedBy?.mainView ?? 0) > 0)
+        ?? available[0];
+      const form = pickForm(configService(ctx)).form;
+      const configSnapshot = useSnapshot(form), config = configSnapshot.value ?? {};
+      const dashboard = useSnapshot(data);
+      const [orderDraft, setOrderDraft] = React.useState(null);
+      const [historyView, setHistoryView] = React.useState(null);
+      React.useEffect(() => {
+        const input = { sessionId: selectedSession?.id, cwd: selectedSession?.cwd, stateDir: config.stateDir ?? ".overnight-hold" };
+        void data.load(input);
+        const timer = setInterval(() => { void data.refresh(); }, 30000);
+        return () => clearInterval(timer);
+      }, [selectedSession?.id, selectedSession?.cwd, config.stateDir, data]);
+      const selected = dashboard.selected, screen = selected?.screen, plan = selected?.plan;
+      const isLatest = selected?.record.id === dashboard.latestId;
+      const top = screen?.top ?? [], positions = Math.max(1, Number(screen?.paramsForPlan?.topN ?? config.topN ?? 3));
+      const recommendations = top.slice(0, positions);
+      const allocations = new Map((plan?.allocation ?? []).map((item) => [item.code, item]));
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" }).format(new Date());
+      const stale = screen && screen.tradeDate !== today;
+      const openOrder = (draft) => setOrderDraft({ ...draft, sessionId: selectedSession?.id, recommendationId: draft.side === "buy" ? selected?.record.id : undefined });
+      React.useEffect(() => { setOrderDraft(null); }, [selectedSession?.id]);
+      const stats = [{ label: "recommendCount", value: recommendations.length }, { label: "highestScore", value: top.length ? numberText(top[0].score ?? top[0].quant_score, 0) : "—" },
+        { label: "planAmount", value: plan ? fmtMoney(plan.deployed) : "—" }, { label: "historyTitle", value: dashboard.records.length }];
+      return h("div", { className: "oh-page oh-dashboard" }, h(StyleTag), h("div", { className: "oh-shell" },
+        h("header", { className: "oh-head" }, h("div", { className: "oh-heading" }, h("div", { className: "oh-mark" }, h(PanelIcon)),
+          h("div", null, h("div", { className: "oh-eyebrow" }, "OVERNIGHT / HOLDINGS"), h("h2", { className: "oh-title" }, t("dashboardTitle")), h("div", { className: "oh-sub" }, t("dashboardSubtitle")))),
+          h("div", { className: "oh-dashboard-actions" }, h("button", { type: "button", className: "oh-btn oh-generate-btn", disabled: dashboard.busy || !selectedSession, onClick: () => { void data.generate().catch(() => {}); } }, t(dashboard.busy ? "processingOrder" : "generatePicks")), h("button", { type: "button", className: "oh-btn", disabled: dashboard.status === "loading" || dashboard.busy, onClick: () => data.refresh() }, t("refreshRecords")),
+            h("button", { type: "button", className: "oh-btn primary", onClick: onSettings }, t("settingsTitle")))),
+        h("div", { className: "oh-dashboard-context" },
+          h("nav", { className: "oh-history-nav", "aria-label": t("historyNavigation") },
+            [["recommendations", "historyTitle"], ["pnl", "holdingsHistory"]].map(([view, label]) =>
+              h("button", { key: view, type: "button", className: "oh-btn", "aria-expanded": historyView === view, "aria-controls": "oh-history-panel",
+                onClick: () => setHistoryView(historyView === view ? null : view) }, t(label)))),
+          h("span", { className: "oh-muted" }, dashboard.status === "loading" ? t("readingRecords") : screen ? screen.tradeDate + " · " + timeText(screen.generatedAt) : t("waitingForScreen"))),
+        historyView ? h("div", { id: "oh-history-panel", className: "oh-history-panel" }, historyView === "recommendations"
+          ? h(RecommendationHistory, { records: dashboard.records, selectedId: selected?.record.id, onSelect: (id) => { void data.select(id); setHistoryView(null); }, t })
+          : h(HoldingsHistory, { account: dashboard.account, t })) : null,
+        h("div", { className: "oh-stats" }, stats.map((stat) => h("div", { className: "oh-stat", key: stat.label }, h("span", { className: "oh-stat-label" }, t(stat.label)), h("b", null, stat.value)))),
+        dashboard.error ? h("div", { className: "oh-dashboard-notice error", role: "alert" }, t("readFailed") + dashboard.error) : null,
+        stale ? h("div", { className: "oh-dashboard-notice" }, t("historicalNotice") + screen.tradeDate) : null,
+        [...(dashboard.warnings ?? []), ...(screen?.warnings ?? [])].map((warning, i) => h("div", { className: "oh-dashboard-notice", key: i }, warning)),
+        h("div", { className: "oh-dashboard-section-head" }, h("div", null, h("h3", null, t("recommendTitle")),
+          h("p", null, screen ? `${screen.board_name ?? ""} · ${screen.source ?? ""} · ` + t("screenedLabel") + (screen.total ?? 0) : t("recommendHint"))),
+          h("div", { className: "oh-dashboard-section-actions" }, selected ? h("span", { className: "oh-section-tag" }, t(isLatest ? "latestRecord" : "historicalRecord")) : null,
+            selected && !isLatest ? h("button", { type: "button", className: "oh-link-btn", onClick: () => data.latest() }, t("backToLatest")) : null)),
+        recommendations.length ? h("div", { className: "oh-recommendations" }, recommendations.map((pick) => h(RecommendationCard, { key: pick.code, pick, allocation: allocations.get(pick.code), t, onOrder: openOrder, canTrade: !stale && isLatest, busy: dashboard.busy })))
+          : h("div", { className: "oh-dashboard-empty" }, h("strong", null, screen ? t("emptyPosition") : t("noRecommendations")),
+            h("p", null, screen ? t("emptyPositionHint") : t("noRecommendationsHint"))),
+        screen && top.length > recommendations.length ? h("details", { className: "oh-candidates" }, h("summary", null, t("allCandidates") + ` (${top.length})`),
+          h("div", { className: "oh-table-wrap" }, h("table", { className: "oh-history-table" }, h("thead", null, h("tr", null, ["stockName", "stockPrice", "stockChange", "stockScore", "volumeShort", "turnoverShort"].map((key) => h("th", { key }, t(key))))),
+            h("tbody", null, top.map((pick) => h("tr", { key: pick.code }, h("td", null, h("b", null, pick.name || pick.code), h("small", null, pick.code)),
+              h("td", null, numberText(pick.price)), h("td", null, pctText(pick.pct ?? pick.pctChange)), h("td", null, numberText(pick.score, 0)),
+              h("td", null, numberText(pick.vol_ratio ?? pick.volumeRatio)), h("td", null, numberText(pick.turnover ?? pick.turnoverRate) + "%"))))))) : null,
+        screen?.dataGaps?.length ? h("details", { className: "oh-candidates" }, h("summary", null, t("dataGapsLabel") + ` (${screen.dataGaps.length})`), h("ul", { className: "oh-data-gaps" }, screen.dataGaps.map((gap, i) => h("li", { key: i }, gap)))) : null,
+        plan ? h("section", { className: "oh-dashboard-plan" }, h("div", null, h("h3", null, t("planSummary")), h("p", null, t("cashRemaining") + " " + fmtMoney(plan.cashLeft))),
+          h("div", null, (plan.rules ?? []).map((rule, i) => h("p", { key: i }, rule)))) : null,
+        h(SimulationAccount, { account: dashboard.account, data, onOrder: openOrder, t, busy: dashboard.busy }),
+        h("footer", { className: "oh-dashboard-footer" }, t("dashboardFoot")),
+        orderDraft && orderDraft.sessionId === selectedSession?.id ? h(OrderDialog, { key: orderDraft.orderId ?? orderDraft.code + orderDraft.side, draft: orderDraft, data, t, onClose: () => setOrderDraft(null) }) : null));
+    }
+
+    function StrategyPage({ ctx, t, data }) {
+      const [page, setPage] = React.useState("home");
+      if (page === "settings") {
+        const service = configService(ctx);
+        if (!service) return h("div", { className: "oh-page" }, h(StyleTag), h("div", { className: "oh-empty" }, t("noServiceHint")));
+        const picked = pickForm(service);
+        return h("div", { className: "oh-settings-page" }, h("div", { className: "oh-settings-back" },
+          h("button", { type: "button", onClick: () => setPage("home") }, t("backDashboard"))), h(ConfigEditor, { form: picked.form, t, served: picked.served }));
+      }
+      return h(DashboardHome, { ctx, t, data, onSettings: () => setPage("settings") });
     }
 
     /** Registration into plugins.row.config, keyed by bundle package and row id. */
@@ -941,13 +1410,18 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ["slots", "locale", "configForms"],
+      inject: ["slots", "locale", "configForms", "sessions", "uiSession", "connection"],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-overnight-hold: dictionaries");
         const t = ctx.locale.bind(NS);
+        const data = createDashboardData(ctx);
+        ctx.effect(() => {
+          const dispose = ctx.reflect.provide("overnightHoldData", data);
+          return () => { data.dispose(); void dispose(); };
+        }, "overnight-hold: dashboard data");
 
         ctx.slots.inject("main", () =>
-          ctx.slots.register({ name: "main", key: PANEL_ID, locale: NS }, () => h(StrategyPage, { ctx, t })),
+          ctx.slots.register({ name: "main", key: PANEL_ID, locale: NS }, () => h(StrategyPage, { ctx, t, data })),
         );
 
         ctx.slots.inject("sidebar.panellist", () =>
@@ -966,4 +1440,5 @@ window.__ModuleLoader__.load({
       },
     };
   },
-});</script><script>mount()</script></html>
+});
+</script><script>mount()</script></html>

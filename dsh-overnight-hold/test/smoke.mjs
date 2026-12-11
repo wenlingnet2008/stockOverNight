@@ -14,7 +14,7 @@ assert.deepEqual(inject, ["tools", "systemPrompt"]);
 
 // Config 必须补齐全部默认值，Loader 才能把部分配置交给 apply
 const config = Config({ stateDir, topN: 2, capital: 200000 });
-assert.equal(config.stateDir, stateDir);
+assert.equal(config.stateDir.get(), stateDir);
 assert.equal(config.topN.get(), 2);
 assert.equal(config.params.get().pct_min, 2.5);
 assert.equal(config.params.get().top_n, 10);
@@ -49,6 +49,7 @@ assert.deepEqual([...tools.keys()].sort(), [
   "overnight_journal",
   "overnight_plan",
   "overnight_screen",
+  "overnight_simulation",
   "overnight_strategy",
 ]);
 
@@ -107,7 +108,7 @@ await assert.rejects(
   /非空 entries/,
 );
 
-console.log("smoke.mjs: 插件加载、五个工具与失败路径全部通过");
+console.log("smoke.mjs: 插件加载、六个工具与失败路径全部通过");
 // 自动腾讯取数入口，所有请求经fixture替身，验证快照与策略的完整接线。
 const originalFetch = globalThis.fetch; globalThis.fetch = marketFetch();
 try {
@@ -123,7 +124,7 @@ console.log("smoke.mjs: 腾讯取数、原始快照保存、离线/自动筛选�
 
 // 真实Host只投影volatile字段：缺少标记会导致整个配置命名空间不可用。
 for (const key of ["capital", "topN", "maxPositionPct", "cashBufferPct", "params", "plan", "fees"]) assert.equal((Config.dict ?? Config.meta.dict)[key].meta.volatile, true, key);
-assert.notEqual((Config.dict ?? Config.meta.dict).stateDir.meta.volatile, true, "状态目录不应成为热编辑字段");
+assert.equal((Config.dict ?? Config.meta.dict).stateDir.meta.volatile, true, "工作台需通过配置投影定位状态目录，界面不提供编辑控件");
 config.params[Symbol.for("cosmokit.volatile.write")]({ ...config.params.get(), pct_min: 5.5 });
 assert.equal((await call("overnight_strategy", {})).config.params.pct_min, 5.5);
 const changedScreen = await call("overnight_screen", { candidates: rows, indexData: indexes, tradeDate, persist: false });
@@ -141,3 +142,9 @@ assert.equal(plainConfig(config).params.top_n, 10);
 const invalidCapital = { ...config, capital: { get: () => 0, [Symbol.for("cosmokit.volatile.write")]: () => {} } };
 assert.throws(() => effectiveConfig(invalidCapital), /capital 必须是正数/, "真实无效资金仍然应拒绝");
 console.log("smoke.mjs: 真实Volatile协议无watch，资金解包与无效资金回归通过");
+
+const sim = tools.get("overnight_simulation");
+assert.deepEqual(sim.parameters.action.enum, ["account","prepare","cancel"]);
+assert.equal((await call("overnight_simulation", { action: "account" })).simulation, true);
+await assert.rejects(() => call("overnight_simulation", { action: "confirm", orderId: "anything" }), /action无效/);
+console.log("smoke.mjs: 模拟账户工具不暴露用户确认凭证及成交动作通过");

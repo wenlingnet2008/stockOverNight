@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "隔夜持股量化策略",
-    "description": "尾盘八步法：腾讯实时行情、快照初筛、日K与分时深度校验、100分排名、整手建仓及成交复盘。",
+    "description": "尾盘八步法：推荐持股与历史、用户确认模拟交易、SQLite持仓及盈亏记录。",
     "detail": "docs/DETAIL.md"
   }
 }
