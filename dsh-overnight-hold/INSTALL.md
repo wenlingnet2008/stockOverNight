@@ -1,0 +1,51 @@
+# 隔夜持股插件安装说明
+
+本包是 DeepSeek Harness 插件，需要先安装对应操作系统的 Harness。插件版本以 `package.json` 为准。ZIP 在 Windows、macOS、Linux 上使用同一套代码，无需编译、Python、Git 或手动安装 npm 依赖。
+
+## 1. 解压并安装
+
+1. 将 `dsh-overnight-hold-0.4.1.zip` 完整解压到长期保留的目录，例如 Windows 的 `C:\HarnessPlugins`，或 macOS / Linux 的 `~/HarnessPlugins`。
+2. 解压后得到 `dsh-overnight-hold` 文件夹，其中包含 `package.json`、`index.js`、`client.js`、`lib`、`locale` 和 `cordis.patch.yml`。
+3. 打开 Harness → **Plugins → Add plugin**，选择或填写这个文件夹的绝对路径，例如 `C:\HarnessPlugins\dsh-overnight-hold` 或 `/Users/你的用户名/HarnessPlugins/dsh-overnight-hold`。Linux 示例为 `/home/你的用户名/HarnessPlugins/dsh-overnight-hold`。
+4. 完成安装后启用「隔夜持股」。如侧边栏未出现，重启插件或 Harness。
+5. 打开 **侧边栏 → 隔夜持股 → 参数设置**，核对资金、仓位、筛选条件和行情接口并保存。顶部选择工作区后即可使用。
+
+应选择包含 `package.json` 的目录，不要选择 ZIP 文件或外层的 `HarnessPlugins`。Harness 安装会链接这个目录，安装后请保留目录；移动或删除后需要重新添加插件。
+
+聊天模拟下单还需要宿主启用 `userQuestions` 服务，工作台需要会话及远程调用服务。插件的生产依赖由 Harness 提供，不要用普通浏览器直接打开 `client.js`。
+
+## 2. 行情接口
+
+默认使用 KLineAPI，每台电脑需要单独配置密钥。没有密钥时，在 **参数设置 → 行情接口** 选择「腾讯财经」并保存即可；腾讯接口不需要 API Key。获取行情需要联网。
+
+使用 KLineAPI 时，优先在**启动 Harness 的环境**中设置 `KLINEAPI_KEY`。也可以设置 `KLINEAPI_KEY_FILE`，指向一个内容为 `KLINEAPI_KEY=你的密钥` 的本地文件，再重启 Harness。macOS / Linux 还可以使用 `~/.config/klineapi/.env`。实际路径请使用新电脑上的路径。
+
+安装包不携带任何人的密钥、资金记录、模拟账户或历史推荐。参数属于当前 Harness profile，新电脑安装后请重新配置。
+
+## 3. 运行环境与自检（可选）
+
+宿主运行时需要支持 `node:sqlite`：Node.js **22.19+（22 系列）或 24+**。系统终端中的 Node.js 与 Harness 内部运行时可能不同；系统自检通过不能保证旧版 Harness 的内部运行时兼容。
+
+如果电脑已安装兼容的 Node.js，在解压目录打开终端执行：
+
+```sh
+node scripts/verify-install.mjs
+```
+
+该命令检查必要文件、JavaScript 语法，并创建内存 SQLite 数据库验证运行时；不会读取 API Key、联网或修改交易记录。自检通过后，仍需在 Harness 中启用插件并确认侧边栏正常显示。
+
+如提示找不到 `@deepseek-ai/*` 模块，应通过 Harness 的 **Add plugin** 安装并加载，不要直接执行 `node index.js`。如提示 `node:sqlite` 不存在或运行时版本过低，请升级到带兼容运行时的 Harness。
+
+## 4. 更新和数据迁移
+
+更新前停用插件，再将新版解压到原插件目录，随后重新启用或重启 Harness。插件参数通过设置面板保存，不要修改安装补丁覆盖参数。
+
+安装代码不会迁移历史记录。需要迁移时，先停用旧电脑插件，将所选工作区下完整的 `.overnight-hold` 状态目录复制到新电脑对应工作区；保留其中可能存在的 SQLite WAL 等文件。若曾设置绝对 `stateDir`，请在新电脑参数中调整路径。新电脑选择该工作区后读取迁移记录。
+
+## 5. 标准 npm 包与校验
+
+同目录下的 `dsh-overnight-hold-0.4.1.tgz` 是标准 npm 包，适合归档或命令行使用。需要目录安装时可执行 `tar -xzf dsh-overnight-hold-0.4.1.tgz`，得到 `package` 目录，再通过 Harness 添加该目录。一般用户直接使用 ZIP。
+
+`SHA256SUMS.txt` 记录 ZIP 与 TGZ 的 SHA-256。需要校验时，可使用 macOS 的 `shasum -a 256 文件名`、Linux 的 `sha256sum 文件名`，或 Windows PowerShell 的 `Get-FileHash 文件名 -Algorithm SHA256`，将结果与校验文件比较。
+
+这是模拟交易插件，不连接券商。使用方式、策略边界和确认流程见 [README.md](./README.md)。

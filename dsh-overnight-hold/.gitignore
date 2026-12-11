@@ -2,3 +2,4 @@
 .overnight-hold/
 node_modules/
 *.tgz
+dist/

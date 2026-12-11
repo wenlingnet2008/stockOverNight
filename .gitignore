@@ -10,3 +10,4 @@ data/cache/
 .overnight-hold/
 node_modules/
 *.tgz
+dist/

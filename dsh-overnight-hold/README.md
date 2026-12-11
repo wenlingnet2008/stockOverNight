@@ -4,6 +4,10 @@ DeepSeek Harness 隔夜持股插件，v0.4.1。按用户提供的 `strategy.py` 
 
 ## 安装与更新
 
+其他电脑安装请使用 `dist/dsh-overnight-hold-0.4.1.zip`，解压后按 [INSTALL.md](./INSTALL.md) 在 Harness 中添加插件目录。Windows、macOS、Linux 使用同一份插件代码（需要对应系统的 Harness 和兼容运行时）。安装不需要克隆仓库、编译或安装 Python；宿主提供生产依赖。
+
+开发目录执行 `npm run package` 可重新生成 ZIP、标准 npm `.tgz` 包和 `SHA256SUMS.txt`。打包使用 `package.json` 的文件白名单，排除本机状态、密钥、`node_modules`、测试和预览文件。`npm run verify` 可在解压目录检查文件、JavaScript 语法和当前 Node.js 的 SQLite 支持；它不替代宿主加载验证。
+
 在 Harness **Plugins → Add plugin** 中选择本目录的绝对路径。安装器将包链接到当前 profile 的 `node_modules`，包内 `cordis.patch.yml` 按包名插入 `overnight-hold` 行。它不改变 loader 的解析目录；未安装时直接用 `--patch` 加载源码，需要在覆盖层中写 `index.js` 的绝对路径。
 
 已链接安装的插件修改源码后，在 Plugins 面板重启该插件或重启 Harness，让宿主和客户端都加载新代码。资金与策略参数通过 **侧边栏 → 隔夜持股 → 参数设置** 或 **Plugins → 隔夜持股 → Configure** 修改，保存由 ui-settings 的 `configForms` 写入当前 profile 的行配置，带 revision 校验。不要改包内安装 patch 来覆盖用户参数。

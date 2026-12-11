@@ -23,7 +23,10 @@
     "docs",
     "icon.svg",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "INSTALL.md",
+    "scripts/verify-install.mjs",
+    "scripts/package.mjs"
   ],
   "dsh": {
     "bundle": {
@@ -42,6 +45,8 @@
     }
   },
   "scripts": {
+    "package": "node scripts/package.mjs",
+    "verify": "node scripts/verify-install.mjs",
     "preview": "node scripts/preview.mjs",
     "preview:build": "node scripts/build-preview.mjs",
     "check": "node --check index.js && node --check client.js && node --check lib/config.js && node --check lib/engine.js && node --check lib/journal.js && node --check lib/market.js && node --check lib/prompt.js && node --check lib/store.js && node --check lib/strategy.js && node --check lib/recommendations.js && node --check lib/database.js && node --check lib/trading-service.js && node --check lib/market-tencent.js && node --check lib/market-klineapi.js && node --check lib/chat-trading.js",
