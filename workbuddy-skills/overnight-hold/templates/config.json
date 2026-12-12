@@ -1,0 +1,44 @@
+{
+  "stateDir": ".overnight-hold",
+  "market": {
+    "provider": "tencent"
+  },
+  "capital": 100000,
+  "topN": 3,
+  "maxPositionPct": 35,
+  "cashBufferPct": 20,
+  "params": {
+    "board": "cyb",
+    "pct_min": 2.5,
+    "pct_max": 6,
+    "vr_min": 1.5,
+    "turnover_min": 3,
+    "turnover_max": 10,
+    "mv_min": 50,
+    "mv_max": 200,
+    "amp_min": 3,
+    "amp_max": 9,
+    "buy_ratio_min": 1.1,
+    "exclude_st": true,
+    "s5_required": false,
+    "s6_required": false,
+    "s7_required": false,
+    "s8_required": false,
+    "s7_ratio": 80,
+    "top_n": 10
+  },
+  "plan": {
+    "entryWindow": "14:30-14:55",
+    "exitWindow": "09:30-10:00",
+    "forceExitTime": "10:00",
+    "takeProfitGapPct": 3,
+    "stopLossGapPct": 2,
+    "maxHoldDays": 1
+  },
+  "fees": {
+    "commissionRate": 0.00025,
+    "minCommission": 5,
+    "stampDutyRate": 0.0005,
+    "transferFeeRate": 0.00001
+  }
+}

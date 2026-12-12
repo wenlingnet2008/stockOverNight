@@ -1,0 +1,7 @@
+{
+  "name": "workbuddy-overnight-hold-runtime",
+  "version": "1.0.2",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "^22.19.0 || >=24.0.0" }
+}
