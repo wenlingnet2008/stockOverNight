@@ -1,14 +1,14 @@
 # 隔夜持股插件安装说明
 
-本包是 DeepSeek Harness 插件，需要先安装对应操作系统的 Harness。插件版本以 `package.json` 为准。ZIP 在 Windows、macOS、Linux 上使用同一套代码，无需编译、Python、Git 或手动安装 npm 依赖。
+本包是包含六页工作台前端与业务后端的 DeepSeek Harness 完整组合插件，需要先安装对应操作系统的 Harness。插件版本以 `package.json` 为准。ZIP 在 Windows、macOS、Linux 上使用同一套代码，无需编译、Python、Git 或手动安装 npm 依赖。
 
 ## 1. 解压并安装
 
-1. 将 `dsh-overnight-hold-0.4.1.zip` 完整解压到长期保留的目录，例如 Windows 的 `C:\HarnessPlugins`，或 macOS / Linux 的 `~/HarnessPlugins`。
+1. 将 `dsh-overnight-hold-0.5.1.zip` 完整解压到长期保留的目录，例如 Windows 的 `C:\HarnessPlugins`，或 macOS / Linux 的 `~/HarnessPlugins`。
 2. 解压后得到 `dsh-overnight-hold` 文件夹，其中包含 `package.json`、`index.js`、`client.js`、`lib`、`locale` 和 `cordis.patch.yml`。
 3. 打开 Harness → **Plugins → Add plugin**，选择或填写这个文件夹的绝对路径，例如 `C:\HarnessPlugins\dsh-overnight-hold` 或 `/Users/你的用户名/HarnessPlugins/dsh-overnight-hold`。Linux 示例为 `/home/你的用户名/HarnessPlugins/dsh-overnight-hold`。
 4. 完成安装后启用「隔夜持股」。如侧边栏未出现，重启插件或 Harness。
-5. 打开 **侧边栏 → 隔夜持股 → 参数设置**，核对资金、仓位、筛选条件和行情接口并保存。顶部选择工作区后即可使用。
+5. 打开 **侧边栏 → 隔夜持股 → 策略设置**，核对资金、仓位、筛选条件和行情接口并保存。顶部选择工作区后即可使用。
 
 应选择包含 `package.json` 的目录，不要选择 ZIP 文件或外层的 `HarnessPlugins`。Harness 安装会链接这个目录，安装后请保留目录；移动或删除后需要重新添加插件。
 
@@ -38,13 +38,13 @@ node scripts/verify-install.mjs
 
 ## 4. 更新和数据迁移
 
-更新前停用插件，再将新版解压到原插件目录，随后重新启用或重启 Harness。插件参数通过设置面板保存，不要修改安装补丁覆盖参数。
+更新前停用「隔夜持股」，完整解压新版组合包后通过原插件目录更新，随后重新启用或重启 Harness。前端与后端必须来自同一版本；仅刷新工作台不会重新加载后端接口。插件参数通过设置面板保存，不要修改安装补丁覆盖参数。
 
 安装代码不会迁移历史记录。需要迁移时，先停用旧电脑插件，将所选工作区下完整的 `.overnight-hold` 状态目录复制到新电脑对应工作区；保留其中可能存在的 SQLite WAL 等文件。若曾设置绝对 `stateDir`，请在新电脑参数中调整路径。新电脑选择该工作区后读取迁移记录。
 
 ## 5. 标准 npm 包与校验
 
-同目录下的 `dsh-overnight-hold-0.4.1.tgz` 是标准 npm 包，适合归档或命令行使用。需要目录安装时可执行 `tar -xzf dsh-overnight-hold-0.4.1.tgz`，得到 `package` 目录，再通过 Harness 添加该目录。一般用户直接使用 ZIP。
+同目录下的 `dsh-overnight-hold-0.5.1.tgz` 是标准 npm 包，适合归档或命令行使用。需要目录安装时可执行 `tar -xzf dsh-overnight-hold-0.5.1.tgz`，得到 `package` 目录，再通过 Harness 添加该目录。一般用户直接使用 ZIP，前端与后端在同一插件目录中安装。
 
 `SHA256SUMS.txt` 记录 ZIP 与 TGZ 的 SHA-256。需要校验时，可使用 macOS 的 `shasum -a 256 文件名`、Linux 的 `sha256sum 文件名`，或 Windows PowerShell 的 `Get-FileHash 文件名 -Algorithm SHA256`，将结果与校验文件比较。
 
