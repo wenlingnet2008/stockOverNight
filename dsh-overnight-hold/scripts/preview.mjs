@@ -1,15 +1,19 @@
 /** 本机开发预览，样例数据与真实会话账户完全隔离。 */
 import './build-preview.mjs';
 import { createServer } from 'node:http';
-import { readFileSync,mkdtempSync } from 'node:fs';
+import { readFileSync,mkdtempSync,writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';import{join}from'node:path';
 import { TradingDatabase } from '../lib/database.js';
 import { DEFAULT_PARAMS,screenCandidates,buildPlan } from '../lib/engine.js';
 import {stock,indexes}from'../test/fixtures/strategy-data.mjs';
 import {shanghaiDate}from'../lib/strategy.js';
 import {recommendationSummary}from'../lib/recommendations.js';
+import {executeBacktest,getBacktest,listBacktests}from'../lib/backtest-service.js';
+import {backtestDataset}from'../test/fixtures/backtest-data.mjs';
 const params={...DEFAULT_PARAMS,capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
-const db=new TradingDatabase(mkdtempSync(join(tmpdir(),'overnight-preview-db-'))),today=shanghaiDate();
+const previewDir=mkdtempSync(join(tmpdir(),'overnight-preview-db-')),stateDir=join(previewDir,'.overnight-hold');
+const db=new TradingDatabase(stateDir),today=shanghaiDate();
+writeFileSync(join(previewDir,'backtest-example.json'),JSON.stringify(backtestDataset()));
 const names=['样例科技','示例股份','演示电子'];
 function createPicks(day=today){
  const samples=names.map((name,i)=>({...structuredClone(stock),code:'30000'+(i+1),full_code:'sz30000'+(i+1),name,price:20+i*2,pct:4+i*.3,quote_time:day.replaceAll('-','')+'144000'}));
@@ -27,6 +31,9 @@ db.confirmOrder(buy.order.id,buy.confirmationToken,params,'2026-12-07T06:40:01.0
 const sell=db.prepareOrder({code:'300001',side:'sell',shares:100},params,{...quote('300001','sell'),tradeDate:'2026-12-08'},'2026-12-08T01:40:00.000Z');
 db.confirmOrder(sell.order.id,sell.confirmationToken,params,'2026-12-08T01:40:01.000Z');
 async function dispatch(method,r){
+ if(method==='backtestRun')return executeBacktest({workspace:previewDir,stateDir,params,request:r});
+ if(method==='backtestList')return listBacktests(stateDir,r.limit);
+ if(method==='backtestGet')return getBacktest(stateDir,r);
  if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(recommendationSummary),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);return{status:'ready',records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),warnings:[],database:'SQLite',simulation:true}}
  if(method==='prepareOrder')return db.prepareOrder(r,params,quote(r.code,r.side));
  if(method==='reviewOrder'){const o=db.getOrder(r.orderId);return db.reviewOrder(r.orderId,params,quote(o.code,o.side))}
@@ -46,5 +53,6 @@ const server=createServer(async(req,res)=>{
  if(req.url==='/favicon.ico'){res.writeHead(204);res.end();return}
  res.setHeader('Content-Type','text/html; charset=utf-8');res.end(readFileSync(new URL('../preview/index.html',import.meta.url)));
 });
-server.listen(8767,'127.0.0.1',()=>console.log('Preview: http://127.0.0.1:8767/ (isolated demo database)'));
+const previewPort=Number(process.env.OVERNIGHT_PREVIEW_PORT??8767);
+server.listen(previewPort,'127.0.0.1',()=>console.log(`Preview: http://127.0.0.1:${previewPort}/ (isolated demo database; backtest-example.json)`));
 process.on('SIGINT',()=>{server.close();db.close();process.exit(0)});

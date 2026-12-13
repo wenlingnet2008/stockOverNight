@@ -30,7 +30,7 @@
 
 对话工具包括 `overnight_strategy`、`overnight_fetch`、`overnight_screen`、`overnight_plan`、`overnight_simulation` 和 `overnight_journal`。模拟工具支持account/prepare/review/confirm/cancel。confirm在当前chat展示订单确认卡片，用户明确选择后才成交，无需切到工作台；报价过期、拒绝、取消或失联不会成交，确认凭证留在服务端。需要宿主userQuestions服务及有效主会话，子代理不能代用户确认。实际成交后的手工日志 `overnight_journal` 与模拟账本独立。
 
-默认资金10万元、实际持股上限3只、候选榜10名、单票上限35%、现金缓冲20%。仓位预算包含费用，按100股整手取整。所选接口缺数据或部分失败会显式报告，历史行情按实际日期标注；尚无回测、交易日历和自适应调参。
+默认资金10万元、实际持股上限3只、候选榜10名、单票上限35%、现金缓冲20%。仓位预算包含费用，按100股整手取整。所选接口缺数据或部分失败会显式报告，历史行情按实际日期标注；支持完整历史JSON回测，工作台提供收益曲线、交易明细及JSON/CSV导出；历史交易日历由输入提供，不自动获取或自适应调参。详细格式见[历史回测说明](BACKTEST.md)。
 
 ## 行情源切换
 

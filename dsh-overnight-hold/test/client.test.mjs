@@ -1,12 +1,14 @@
 /** 工作台真实数据读取、首页/设置导航、历史选择与设置保存契约。 */
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync } from "node:fs";
+import { readFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_PARAMS, screenCandidates, buildPlan } from "../lib/engine.js";
 import { stock, indexes } from "./fixtures/strategy-data.mjs";
 import { withDatabase } from "../lib/database.js";
 import { recommendationSummary, archiveRecommendation, archiveRecommendationPlan } from "../lib/recommendations.js";
+import { executeBacktest, getBacktest, listBacktests } from "../lib/backtest-service.js";
+import { backtestDataset } from "./fixtures/backtest-data.mjs";
 const hookState = new Map(); let hookPath = "root", hookIndex = 0;
 const React = {
   createElement(type, props, ...children) { return { type, props: { ...(props ?? {}), children: children.flat() }, children: children.flat() }; },
@@ -40,6 +42,14 @@ const ctx = {
   connection: { rpc: { async call(channel,endpoint,payload) {
     calls.push({channel,endpoint,request:payload.args.request});
     if(!["session-stock", "session-other"].includes(payload.args.request.sessionId))return {ok:false,error:{code:"remote-access/denied",message:"读取未获授权"}};
+    const backtestMethod = endpoint.split("/")[1], request = payload.args.request, scope = request.sessionId === "session-other" ? otherDir : dir;
+    if (backtestMethod.startsWith("backtest")) {
+      try {
+        const value = backtestMethod === "backtestRun" ? await executeBacktest({workspace:scope,stateDir:scope,params:config,request})
+          : backtestMethod === "backtestList" ? listBacktests(scope,request.limit) : getBacktest(scope,request);
+        return {ok:true,value};
+      } catch(error) { return {ok:false,error:{message:error.message}}; }
+    }
     return withDatabase(payload.args.request.sessionId === "session-other" ? otherDir : dir,(db)=>{
       const request=payload.args.request,method=endpoint.split("/")[1];
       const quote={code:request.code,name:"Today pick",price:20,tradeDate:"2026-12-11",quoteTime:"20261211144000"};
@@ -164,3 +174,23 @@ assert.equal(data.getSnapshot().status,"failed");assert.equal(data.getSnapshot()
 await data.load({});assert.equal(data.getSnapshot().status,"empty");assert.equal(data.getSnapshot().records.length,0);
 data.dispose();
 console.log("client.test.mjs: 推荐历史、会话隔离、设置保存、用户确认及过期订单取消通过");
+
+// 同份工作台组件通过真实回测服务运行、读取、导出，并保留失败前的结果。
+writeFileSync(join(dir,"history.json"),JSON.stringify(backtestDataset()));
+hookState.clear();home=draw();
+nodes(home,(n)=>n.type==="button"&&text(n)==="历史回测")[0].props.onClick();
+home=draw();assert.ok(text(home).includes("回放尾盘决策"));
+nodes(home,(n)=>n.props.id==="oh-backtest-inputFile")[0].props.onChange({target:{value:"history.json"}});
+home=draw();
+await nodes(home,(n)=>n.type==="form")[0].props.onSubmit({preventDefault(){}});
+home=draw();
+for(const label of ["权益曲线","逐日回放","已平仓交易","期末权益","虚构回测样例"])assert.ok(text(home).includes(label),label);
+assert.ok(nodes(home,(n)=>n.type==="path"&&n.props.d).length,"回测曲线应有实际数据路径");
+assert.ok(calls.some((call)=>call.endpoint==="overnightTrading/backtestRun"&&call.request.inputFile==="history.json"&&call.request.sessionId==="session-stock"));
+const downloads=[];globalThis.document={body:{append(){}},createElement(){return{click(){downloads.push(this.download)},remove(){}}}};
+await nodes(home,(n)=>n.type==="button"&&text(n)==="导出 已平仓交易 CSV")[0].props.onClick();
+assert.ok(downloads[0].endsWith("-trades.csv"));delete globalThis.document;
+nodes(home,(n)=>n.props.id==="oh-backtest-inputFile")[0].props.onChange({target:{value:"missing.json"}});home=draw();
+await nodes(home,(n)=>n.type==="form")[0].props.onSubmit({preventDefault(){}});home=draw();
+assert.ok(text(home).includes("无法读取历史文件"));assert.ok(text(home).includes("权益曲线"));
+console.log("client.test.mjs: 回测入口、运行、曲线、认证RPC、CSV下载及失败保留结果通过");

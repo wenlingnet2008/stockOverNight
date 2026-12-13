@@ -7,11 +7,12 @@ import { fetchStocks, screenLive, marketOptions } from "./market.js";
 import { fullCode, shanghaiDate } from "./strategy.js";
 import { buildPlan } from "./engine.js";
 import { ensureDir, writeJsonAtomic } from "./store.js";
+import { executeBacktest, getBacktest, listBacktests } from "./backtest-service.js";
 export class OvernightTradingService extends TypertRemoteService {
   constructor(ctx, currentParams) {
     super(ctx,"overnightTrading");this.currentParams=currentParams;
     // JavaScript 包使用标准 Remote 装饰器的初始化协议，无需编译生成新的客户端命名空间。
-    for(const name of ["dashboard","prepareOrder","reviewOrder","confirmOrder","cancelOrder","refreshPnl","generateRecommendations"]){
+    for(const name of ["dashboard","prepareOrder","reviewOrder","confirmOrder","cancelOrder","refreshPnl","generateRecommendations","backtestRun","backtestList","backtestGet"]){
       const initializers=[];
       Remote(name)(this[name],{kind:"method",name,private:false,static:false,addInitializer:(fn)=>initializers.push(fn)});
       for(const initialize of initializers)initialize.call(this);
@@ -26,7 +27,7 @@ export class OvernightTradingService extends TypertRemoteService {
     if(!header)throw new Error("工作会话不存在");
     const directory=live?this.ctx.workingDirectory.get(live):header.cwd??this.ctx.workingDirectory.defaultDirectory;
     const params=this.currentParams();
-    return {stateDir:isAbsolute(params.stateDir)?params.stateDir:join(directory,params.stateDir),params};
+    return {workspace:directory,stateDir:isAbsolute(params.stateDir)?params.stateDir:join(directory,params.stateDir),params};
   }
   async quote(code, params) {
     const full=fullCode(code),result=await fetchStocks([full],marketOptions(params));
@@ -83,4 +84,7 @@ export class OvernightTradingService extends TypertRemoteService {
     writeJsonAtomic(join(ensureDir(join(stateDir,"plans")),plan.tradeDate+".json"),plan);
     return {recommendationId:saved.recommendationId,count:saved.top.length,simulation:false};
   }
+  async backtestRun(request) { const scope=await this.scope(request);return executeBacktest({...scope,request}); }
+  async backtestList(request) { const {stateDir}=await this.scope(request);return listBacktests(stateDir,request.limit); }
+  async backtestGet(request) { const {stateDir}=await this.scope(request);return getBacktest(stateDir,request); }
 }

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "隔夜持股量化策略",
-    "description": "可切换KLineAPI／腾讯行情，尾盘八步法：推荐持股与历史、用户确认模拟交易、SQLite持仓及盈亏记录。",
+    "description": "可切换KLineAPI／腾讯行情，尾盘八步法：完整历史JSON回测、推荐历史、用户确认模拟交易、SQLite持仓及盈亏记录。",
     "detail": "docs/DETAIL.md"
   }
 }

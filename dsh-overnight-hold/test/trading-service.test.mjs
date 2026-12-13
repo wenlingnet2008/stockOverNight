@@ -27,7 +27,7 @@ await assert.rejects(()=>service.confirmOrder({sessionId:"session-test",orderId:
 ctx.invocation.peer.principal.kind="owner";
 await assert.rejects(()=>service.dashboard({sessionId:"bad-session"}),/不存在/);
 const metadata=Object.getPrototypeOf(service)['@deepseek-ai/dsh-typert-protocol/remote-methods'];
-assert.deepEqual(metadata.methods.map((m)=>m.method),['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations']);
+assert.deepEqual(metadata.methods.map((m)=>m.method),['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','backtestRun','backtestList','backtestGet']);
 // 模拟下单复核与估值都跟随当前行情源；不会仅切换选股接口。
 service.quote=Object.getPrototypeOf(service).quote;
 const originalFetch=globalThis.fetch, originalKey=process.env.KLINEAPI_KEY, hosts=[];

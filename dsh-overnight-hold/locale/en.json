@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Overnight hold strategy",
-    "description": "Switchable KLineAPI/Tencent data, eight-step picks and history, user-confirmed paper trades, and SQLite positions and P&L records.",
+    "description": "KLineAPI/Tencent data, historical JSON backtests, eight-step picks, user-confirmed paper trades, and SQLite positions and P&L.",
     "detail": "docs/DETAIL.md"
   }
 }

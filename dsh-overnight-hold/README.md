@@ -1,10 +1,10 @@
 # dsh-overnight-hold
 
-DeepSeek Harness 隔夜持股插件，v0.4.1。按用户提供的 `strategy.py` / `market.py` 实现尾盘八步法：**可切换行情源 → 快照初筛 → 日K与分时深度校验 → 100分排名 → 整手建仓 → 用户确认模拟交易 → 盈亏复盘**。Node 原生实现，无需 Python或requests。KLineAPI需要API Key，腾讯接口不需要。
+DeepSeek Harness 隔夜持股插件，v0.5.0。按用户提供的 `strategy.py` / `market.py` 实现尾盘八步法：**可切换行情源 → 快照初筛 → 日K与分时深度校验 → 100分排名 → 整手建仓 → 用户确认模拟交易 → 盈亏复盘**。Node 原生实现，无需 Python或requests。KLineAPI需要API Key，腾讯接口不需要。
 
 ## 安装与更新
 
-其他电脑安装请使用 `dist/dsh-overnight-hold-0.4.1.zip`，解压后按 [INSTALL.md](./INSTALL.md) 在 Harness 中添加插件目录。Windows、macOS、Linux 使用同一份插件代码（需要对应系统的 Harness 和兼容运行时）。安装不需要克隆仓库、编译或安装 Python；宿主提供生产依赖。
+其他电脑安装请使用 `dist/dsh-overnight-hold-0.5.0.zip`，解压后按 [INSTALL.md](./INSTALL.md) 在 Harness 中添加插件目录。Windows、macOS、Linux 使用同一份插件代码（需要对应系统的 Harness 和兼容运行时）。安装不需要克隆仓库、编译或安装 Python；宿主提供生产依赖。
 
 开发目录执行 `npm run package` 可重新生成 ZIP、标准 npm `.tgz` 包和 `SHA256SUMS.txt`。打包使用 `package.json` 的文件白名单，排除本机状态、密钥、`node_modules`、测试和预览文件。`npm run verify` 可在解压目录检查文件、JavaScript 语法和当前 Node.js 的 SQLite 支持；它不替代宿主加载验证。
 
@@ -103,6 +103,7 @@ v0.1 的 `filters` 与 `weights` 已由 `params` 和固定八步评分替代，�
 
 | 工具 | 用法 |
 |---|---|
+| `overnight_backtest` | run读取完整历史JSON并回放；list/get查询回测历史、分页明细和导出 |
 | `overnight_strategy` | 查看参数、固定评分、板块与流水线；`section` 支持 all/params/plan/fees/fields |
 | `overnight_fetch` | `action` 为 snapshot（默认）、kline、minutes、indexes；快照支持 `board` 与可选 `codes`，日K/分时需要 `code` |
 | `overnight_screen` | **不传 candidates 自动扫描配置板块并取日K/分时**；也可传带数据的 candidates 做离线筛选。`topN` 只覆盖本次候选榜数量 |
@@ -154,10 +155,16 @@ KLineAPI快照若只有时分秒，不用响应时间推断交易日。初筛后
 
 `indexData` 按 `sh000001` / `sz399001` / `sz399006` 索引，元素含 `name`、`prev_close`、`minutes`。缺日K/分时会返回未评估步骤；不开 required 时仍可按已得分排名。
 
+## 历史回测
+
+在工作台点击“历史回测”，选择工作区并填写完整历史 JSON 路径，可运行八步法回放、查看收益曲线及逐日评分/成交，并导出 JSON/CSV。也可在对话调用 `overnight_backtest { action: "run", inputFile: "data/backtest.json" }`；`list/get` 查询独立回测历史。默认14:50选股、下一分钟买入，次日开盘涨跌幅相对昨收触发退出，否则10:00退出，滑点双边各5基点。
+
+回测记录单独保存在 `.overnight-hold/backtests/`，不改动模拟账户、推荐或真实日志。腾讯历史日 K 不能单独还原历史尾盘快照和分时成交。输入格式、交易模型、安装包内的虚构样例及操作说明见 [历史回测说明](docs/BACKTEST.md)。
+
 ## 边界与验证
 
-休市时接口通常返回最后交易日行情；自动模式使用实际行情日期并提示，不冒充今天信号。建仓默认拒绝使用其他日期的旧快照。插件没有券商自动交易、交易日历、回测或自适应参数。
+休市时接口通常返回最后交易日行情；自动模式使用实际行情日期并提示，不冒充今天信号。建仓默认拒绝使用其他日期的旧快照。插件不连接券商、不自动获取历史交易日历或自适应调参。历史回测使用输入数据提供的交易日历。
 
 测试覆盖13组由原Python代码生成的评分基准、参数边界、未知数据、GBK解码、单位转换、重试和部分失败、配置保存revision、自动取数与离线筛选、整手预算、部分成交佣金分摊、SQLite重启持久化、历史迁移、用户确认前不扣款、重复确认防重、过期取消、跨日拒绝、资金竞争回滚、T+1及模拟盈亏核算。费用是估算值，日志使用真实成交价格与股数。
 
-主要代码：`lib/strategy.js` 八步纯函数；`lib/market.js` 行情适配层；`lib/market-tencent.js` / `lib/market-klineapi.js` 两个数据源；`lib/engine.js` 仓位费用；`index.js` 六工具路由；`client.js` 工作台与设置；`lib/trading-service.js` 认证RPC；`lib/database.js` 模拟账本；`lib/chat-trading.js` 聊天确认；`lib/recommendations.js` 历史归档及迁移。
+主要代码：`lib/strategy.js` 八步纯函数；`lib/market.js` 行情适配层；`lib/market-tencent.js` / `lib/market-klineapi.js` 两个数据源；`lib/engine.js` 仓位费用；`index.js` 七工具路由；`client.js` 工作台与设置；`lib/trading-service.js` 认证RPC；`lib/database.js` 模拟账本；`lib/chat-trading.js` 聊天确认；`lib/recommendations.js` 历史归档及迁移。

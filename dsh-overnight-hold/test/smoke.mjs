@@ -47,6 +47,7 @@ assert.equal(sections[0].name, "overnight-hold:method");
 assert.ok(sections[0].order > 0);
 assert.ok(sections[0].text.includes("隔夜持股"));
 assert.deepEqual([...tools.keys()].sort(), [
+  "overnight_backtest",
   "overnight_fetch",
   "overnight_journal",
   "overnight_plan",
@@ -110,7 +111,7 @@ await assert.rejects(
   /非空 entries/,
 );
 
-console.log("smoke.mjs: 插件加载、六个工具与失败路径全部通过");
+console.log("smoke.mjs: 插件加载、七个工具与失败路径全部通过");
 // 自动腾讯取数入口，所有请求经fixture替身，验证快照与策略的完整接线。
 const originalFetch = globalThis.fetch; globalThis.fetch = marketFetch();
 try {

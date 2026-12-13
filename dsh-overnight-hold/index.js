@@ -3,7 +3,7 @@
  *
  * 宿主插件契约：导出 name / inject / Config / apply(ctx, config)。
  * 策略计算在 lib/strategy.js 与 lib/engine.js，日志与统计在 lib/journal.js，方法段落注入在 lib/prompt.js；
- * 本文件只负责接线路由：系统提示一段 + 六个工具，新增信号或数据源时不必改这里。
+ * 本文件只负责接线路由：系统提示一段 + 七个工具，新增信号或数据源时不必改这里。
  */
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { isAbsolute, join } from "node:path";
@@ -17,12 +17,13 @@ import { confirmChatOrder } from "./lib/chat-trading.js";
 import { archiveRecommendation, archiveRecommendationPlan, importRecommendationFiles } from "./lib/recommendations.js";
 import { METHODOLOGY } from "./lib/prompt.js";
 import { ensureDir, readJson, writeJsonAtomic } from "./lib/store.js";
+import { executeBacktest, getBacktest, listBacktests } from "./lib/backtest-service.js";
 
 export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
-const VERSION = "0.4.1";
+const VERSION = "0.5.0";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;
@@ -39,7 +40,7 @@ function shanghaiDate(date = new Date()) {
 }
 
 /**
- * 挂载插件：注入策略方法段落，注册行情、策略自述、筛选、计划与日志六个工具。
+ * 挂载插件：注入策略方法段落，注册行情、策略自述、筛选、计划与日志七个工具。
  * @param {import("@deepseek-ai/cordis").Context} ctx 已注入 tools / systemPrompt 的上下文
  * @param {object} config Loader 用 Config 校验后的插件行配置
  */
@@ -66,7 +67,7 @@ export function apply(ctx, config) {
     const session = exec?.agent?.session;
     const base = workingDirectory && session ? workingDirectory.get(session) : process.cwd();
     const stateDir = isAbsolute(params.stateDir) ? params.stateDir : join(base, params.stateDir);
-    return { stateDir, screensDir: join(stateDir, "screens"), plansDir: join(stateDir, "plans") };
+    return { workspace: base, stateDir, screensDir: join(stateDir, "screens"), plansDir: join(stateDir, "plans") };
   };
 
   ctx.systemPrompt.section({
@@ -107,7 +108,9 @@ export function apply(ctx, config) {
         ],
         scoring: { maxScore: 100, steps: STEP_NAMES, rubric: "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" },
         boards: BOARD_CONFIG,
-        extensions: ["回测：复用八步法纯函数，历史快照、日K与同期分时由调用方提供"],
+        backtest: { tool: "overnight_backtest", input: "工作区内历史JSON，schemaVersion=1", signalTime: "14:50", slippageBps: 5,
+          exitRule: "次日开盘涨跌幅相对昨收触发退出，否则按配置清仓时间退出", isolatedLedger: true },
+        extensions: ["历史回测通过 overnight_backtest 运行；腾讯历史日K不能单独还原历史尾盘快照与分时"],
         config: {
           market: params.market,
           capital: params.capital,
@@ -139,6 +142,37 @@ export function apply(ctx, config) {
     });
     return { ...archived, snapshot: file, quoteSnapshotFile };
   };
+
+  register({
+    name: "overnight_backtest",
+    description: "历史八步法回测：run读取工作区历史JSON并独立模拟资金及次日退出；list/get查历史及分页明细。默认14:50选股、14:51分钟价加滑点成交。不改动模拟账户或真实日志。仅历史日K不足以回测。",
+    parameters: {
+      action: { type: "string", enum: ["run", "list", "get"], required: true, description: "run运行；list查历史；get查结果或导出" },
+      inputFile: { type: "string", description: "run必填，当前会话工作区内schemaVersion=1的历史JSON路径" },
+      startDate: { type: "string", description: "YYYY-MM-DD；默认输入第一个交易日" },
+      endDate: { type: "string", description: "YYYY-MM-DD；默认输入最后交易日，期末未平仓按收盘估值" },
+      capital: { type: "number", description: "覆盖本次初始资金（元）" },
+      topN: { type: "integer", description: "本次最多持股数量1–10，与候选榜数量分开" },
+      signalTime: { type: "string", description: "默认14:50；选股和下一分钟成交都须在买入窗口内" },
+      slippageBps: { type: "number", description: "双边滑点，默认5基点，范围0–100" },
+      persist: { type: "boolean", description: "默认保存独立回测；false完整返回且不写文件" },
+      runId: { type: "string", description: "get必填的回测ID" },
+      section: { type: "string", enum: ["summary", "daily", "trades", "positions"], description: "get默认summary；daily/trades/positions分页" },
+      offset: { type: "integer", description: "分页偏移，默认0" },
+      limit: { type: "integer", description: "list默认20，get默认100；范围1–1000" },
+      format: { type: "string", enum: ["json", "csv"], description: "get导出JSON或trades/daily CSV；省略返回结构化数据" },
+    },
+    timeoutMs: 180000,
+    isConcurrencySafe: (args) => args.action !== "run",
+    output: { schema: { type: "json" }, render: (_args, value) => asJsonResult(value) },
+    async execute(args, exec) {
+      const params = currentParams(), paths = pathsFor(exec);
+      if (args.action === "run") return executeBacktest({ ...paths, params, request: args });
+      if (args.action === "list") return listBacktests(paths.stateDir, args.limit);
+      if (args.action === "get") return getBacktest(paths.stateDir, args);
+      throw new Error("回测action必须是run/list/get");
+    },
+  });
 
   register({
     name: "overnight_fetch",

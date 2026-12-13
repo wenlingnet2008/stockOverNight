@@ -26,7 +26,7 @@ function render(node,path){
  if(typeof node==='string'||typeof node==='number')return document.createTextNode(String(node));
  if(Array.isArray(node)){const fragment=document.createDocumentFragment();node.forEach((child,i)=>fragment.append(render(child,path+'/'+i)));return fragment}
  const {type,props}=node;
- if(typeof type==='function'){const oldPath=currentPath,oldCursor=cursor;currentPath=path;cursor=0;const output=type(props);currentPath=oldPath;cursor=oldCursor;return render(output,path+'/component')}
+ if(typeof type==='function'){const oldPath=currentPath,oldCursor=cursor;currentPath=path+'/'+type.name;cursor=0;const output=type(props);currentPath=oldPath;cursor=oldCursor;return render(output,path+'/component/'+type.name)}
  const svg=type==='svg'||['path','circle','rect','line'].includes(type);
  const el=svg?document.createElementNS('http://www.w3.org/2000/svg',type):document.createElement(type);
  for(const [key,v]of Object.entries(props??{})){
@@ -37,7 +37,8 @@ function render(node,path){
   if(key==='dangerouslySetInnerHTML'){el.innerHTML=v.__html;continue}
   if(key==='onChange'){el.addEventListener(type==='input'&&props.type!=='checkbox'?'input':'change',v);continue}
   if(key==='onClick'){el.addEventListener('click',v);continue}
-  if(key==='value'||key==='checked'||key==='disabled'||key==='open'){el[key]=v;continue}
+  if(key==='onSubmit'){el.addEventListener('submit',v);continue}
+  if(key==='value'||key==='checked'||key==='disabled'||key==='open'){if(key==='value'&&type==='input')el.setAttribute('value',String(v));el[key]=v;continue}
   if(key.startsWith('aria-')){el.setAttribute(key,String(v));continue}
   if(typeof v!=='function')el.setAttribute(key,String(v));
  }

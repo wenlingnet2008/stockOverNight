@@ -29,12 +29,12 @@ try {
   rmSync(cache, { recursive: true, force: true });
 }
 
-const allowed = /^(?:package\.json|README\.md|INSTALL\.md|index\.js|client\.js|icon\.svg|cordis\.patch\.yml|lib\/[^/]+\.js|locale\/[^/]+\.json|docs\/[^/]+\.md|scripts\/(?:verify-install|package)\.mjs)$/;
+const allowed = /^(?:package\.json|README\.md|INSTALL\.md|index\.js|client\.js|icon\.svg|cordis\.patch\.yml|lib\/[^/]+\.js|locale\/[^/]+\.json|docs\/[^/]+\.(?:md|json)|scripts\/(?:verify-install|package)\.mjs)$/;
 for (const file of packed.files) {
   assert.ok(allowed.test(file.path), `意外的分发文件：${file.path}`);
 }
 for (const required of ['package.json', 'index.js', 'client.js', 'cordis.patch.yml', 'INSTALL.md',
-  'lib/database.js', 'lib/chat-trading.js', 'lib/trading-service.js', 'scripts/verify-install.mjs']) {
+  'lib/backtest.js', 'lib/backtest-service.js', 'docs/BACKTEST.md', 'docs/backtest-example.json', 'lib/database.js', 'lib/chat-trading.js', 'lib/trading-service.js', 'scripts/verify-install.mjs']) {
   assert.ok(packed.files.some(file => file.path === required), `安装包缺少 ${required}`);
 }
 

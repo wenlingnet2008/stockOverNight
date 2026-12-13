@@ -521,6 +521,25 @@ window.__ModuleLoader__.load({
   "generatePicks": "Generate latest picks"
 };
 
+    Object.assign(zh, {
+      backtestTitle: "历史回测", backtestSubtitle: "回放尾盘决策，查看扣费后的资金变化。", backtestInput: "历史数据文件", backtestStart: "开始日期", backtestEnd: "结束日期",
+      backtestCapital: "初始资金（元）", backtestTopN: "最多持股", backtestSignal: "选股时间", backtestSlippage: "双边滑点（基点）", backtestRun: "运行回测", backtestRunning: "正在回测…",
+      backtestHint: "使用当前工作区的完整历史行情。腾讯历史日 K 可辅助准备数据，但不能单独还原尾盘快照与次日分时成交。",
+      backtestRule: "默认14:50选股、下一分钟买入；次日开盘涨跌幅相对昨收判断，否则按配置清仓时间卖出。", backtestHistory: "回测记录", backtestEmpty: "尚无回测结果",
+      backtestReturn: "总收益率", backtestDrawdown: "最大回撤", backtestWinRate: "已平仓胜率", backtestEquity: "期末权益", backtestCurve: "权益曲线", backtestDaily: "逐日回放",
+      backtestTrades: "已平仓交易", backtestOpen: "期末未平仓", backtestExport: "导出", backtestDate: "交易日", backtestCash: "现金", backtestNetPnl: "净盈亏", backtestBuy: "买入", backtestSell: "卖出",
+      backtestReason: "退出原因", backtestPrevious: "上一页", backtestNext: "下一页", backtestNoTrades: "没有已平仓交易", backtestSource: "来源", backtestSkipped: "未成交", backtestWarnings: "数据缺口与纪律",
+    });
+    Object.assign(en, {
+      backtestTitle: "Historical backtest", backtestSubtitle: "Replay late-session decisions and review returns after costs.", backtestInput: "Historical data file", backtestStart: "Start date", backtestEnd: "End date",
+      backtestCapital: "Initial capital (CNY)", backtestTopN: "Position limit", backtestSignal: "Signal time", backtestSlippage: "Slippage per side (bps)", backtestRun: "Run backtest", backtestRunning: "Running backtest…",
+      backtestHint: "Use complete historical data in this workspace. Tencent daily bars alone cannot reconstruct historical snapshots or next-day intraday fills.",
+      backtestRule: "Default signal at 14:50, fill next minute; exit on the next open's change versus previous close, otherwise at the configured exit time.", backtestHistory: "Backtest history", backtestEmpty: "No backtest results yet",
+      backtestReturn: "Total return", backtestDrawdown: "Max drawdown", backtestWinRate: "Closed-trade win rate", backtestEquity: "Final equity", backtestCurve: "Equity curve", backtestDaily: "Daily replay",
+      backtestTrades: "Closed trades", backtestOpen: "Open positions at end", backtestExport: "Export", backtestDate: "Trading date", backtestCash: "Cash", backtestNetPnl: "Net P&L", backtestBuy: "Buy", backtestSell: "Sell",
+      backtestReason: "Exit reason", backtestPrevious: "Previous", backtestNext: "Next", backtestNoTrades: "No closed trades", backtestSource: "Source", backtestSkipped: "Unfilled", backtestWarnings: "Data and discipline",
+    });
+
     const FIELD_META = {
   "market.provider": { "kind": "select", "options": ["klineapi", "tencent"] },
   "capital": {
@@ -821,7 +840,8 @@ window.__ModuleLoader__.load({
 .oh-pick-trade{border-top:1px solid var(--oh-line);padding:12px 19px;display:flex;justify-content:flex-end}.oh-account{margin-bottom:25px}.oh-account-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0 22px 15px;gap:18px}.oh-account-stats span{display:block;font-size:10px;color:var(--oh-muted)}.oh-account-stats b{display:block;font-size:21px;line-height:1.5;font-weight:500;font-variant-numeric:tabular-nums;margin-top:5px}.oh-account-note{margin:0;padding:0 22px 16px;font-size:10px;line-height:1.7;color:var(--oh-muted)}.oh-account-details{border-top:1px solid var(--oh-line)}.oh-account-details>summary{padding:13px 22px;font-size:11px;cursor:pointer}.oh-modal-backdrop{position:fixed;inset:0;z-index:50;background:#07110c80;display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(3px)}.oh-order-dialog{width:min(480px,100%);max-height:90vh;overflow:auto;background:var(--oh-panel);color:var(--oh-ink);border:1px solid var(--oh-line);border-radius:14px;padding:25px;box-shadow:0 25px 90px #0003}.oh-order-dialog:focus{outline:none}.oh-order-head{display:flex;align-items:center;justify-content:space-between}.oh-order-head h3{font-size:18px;margin:5px 0 0}.oh-order-head>.oh-link-btn{font-size:23px}.oh-simulation-label{margin:18px 0;padding:10px 12px;background:var(--oh-soft);border:1px solid color-mix(in srgb,var(--oh-accent) 22%,var(--oh-line));border-radius:6px;font-size:11px;color:var(--oh-accent)}.oh-order-stock{display:flex;align-items:center;gap:10px;margin-bottom:20px}.oh-order-stock b{font-size:16px;font-weight:600}.oh-order-stock>span{font-size:11px;color:var(--oh-muted)}.oh-order-stock em{margin-left:auto;font-style:normal;font-size:10px;color:var(--oh-green)}.oh-order-review{border-top:1px solid var(--oh-line)}.oh-order-review>div{display:flex;justify-content:space-between;gap:15px;padding:11px 0;border-bottom:1px solid var(--oh-line);font-size:12px}.oh-order-review span{color:var(--oh-muted)}.oh-order-review b{font-weight:500;font-variant-numeric:tabular-nums}.oh-order-dialog input{width:100%;border:1px solid var(--oh-line);background:var(--oh-paper);color:var(--oh-ink);border-radius:6px;padding:10px 12px;outline:none}.oh-order-dialog input:focus{border-color:var(--oh-accent)}.oh-order-actions{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--oh-line);padding-top:18px;margin-top:20px}.oh-requote{display:block;font-size:11px;margin:14px 0 0 auto}.oh-generate-btn{background:var(--oh-green)!important;color:white!important;border-color:var(--oh-green)!important}.oh-link-btn:disabled{opacity:.4;cursor:default}
 @container(max-width:700px){.oh-account-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.oh-dashboard-actions{flex-wrap:wrap}.oh-account-stats b{font-size:19px}.oh-order-dialog{padding:20px}.oh-modal-backdrop{padding:12px}}
 `;
-    const StyleTag = () => h("style", { "data-oh": "styles", dangerouslySetInnerHTML: { __html: CSS } });
+    const BACKTEST_CSS = `.oh-backtest-form{padding:0 22px 22px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.oh-backtest-form label{display:block;font-size:11px;color:var(--oh-muted)}.oh-backtest-form label.wide{grid-column:1/-1}.oh-backtest-form input{width:100%;margin-top:6px;padding:9px 11px;border:1px solid var(--oh-line);border-radius:6px;background:var(--oh-paper);color:var(--oh-ink);min-width:0}.oh-backtest-form input:focus-visible{outline:2px solid var(--oh-accent);outline-offset:2px}.oh-backtest-form .oh-inline-note{grid-column:1/-1;margin:0}.oh-backtest-history{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:20px 0}.oh-backtest-history select{max-width:100%;padding:8px;border:1px solid var(--oh-line);border-radius:6px;background:var(--oh-panel);color:var(--oh-ink)}.oh-backtest-chart{padding:5px 22px 20px}.oh-backtest-chart svg{width:100%;height:auto;display:block;color:var(--oh-accent)}.oh-backtest-axis{display:flex;justify-content:space-between;color:var(--oh-muted);font-size:10px;margin-top:8px}.oh-backtest .oh-head{flex-wrap:wrap}.oh-backtest .oh-dashboard-context{margin-bottom:20px}.oh-backtest .oh-dashboard-section-actions{flex-wrap:wrap}.oh-backtest-empty{padding:65px 20px;text-align:center;color:var(--oh-muted)}@container(max-width:650px){.oh-backtest-form{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 15px 18px}.oh-backtest .oh-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.oh-backtest .oh-stat:nth-child(3){border-left:0;padding-left:0}}`;
+    const StyleTag = () => h("style", { "data-oh": "styles", dangerouslySetInnerHTML: { __html: CSS + BACKTEST_CSS } });
 
     const PanelIcon = () =>
       h(
@@ -1132,6 +1152,9 @@ window.__ModuleLoader__.load({
         confirm(orderId, confirmationToken) { return mutate("confirmOrder", { orderId, confirmationToken, userConfirmed: true }); },
         cancel(orderId) { return mutate("cancelOrder", { orderId }); }, refreshPnl() { return mutate("refreshPnl", {}); },
         generate() { return mutate("generateRecommendations", {}); },
+        backtestRun(args) { return call("backtestRun", args); },
+        backtestList(args, signal) { return call("backtestList", args, signal); },
+        backtestGet(args, signal) { return call("backtestGet", args, signal); },
         dispose() { generation++; controller?.abort(); listeners.clear(); } };
     }
 
@@ -1274,7 +1297,7 @@ window.__ModuleLoader__.load({
           : h("div", { className: "oh-dashboard-empty small" }, t("noValuations")));
     }
 
-    function DashboardHome({ ctx, t, data, onSettings, workspaceChoice, onWorkspaceChange }) {
+    function DashboardHome({ ctx, t, data, onSettings, onBacktest, workspaceChoice, onWorkspaceChange }) {
       const catalogSource = ctx.sessions?.list ?? ctx.get("sessions")?.list;
       const activeSource = ctx.uiSession?.adapter?.current ?? ctx.get("uiSession")?.adapter?.current;
       const fallback = React.useMemo(() => ({ getSnapshot: () => ({ ids: [], byId: {} }), subscribe: () => () => {} }), []);
@@ -1318,6 +1341,7 @@ window.__ModuleLoader__.load({
         h("header", { className: "oh-head" }, h("div", { className: "oh-heading" }, h("div", { className: "oh-mark" }, h(PanelIcon)),
           h("div", null, h("div", { className: "oh-eyebrow" }, "OVERNIGHT / HOLDINGS"), h("h2", { className: "oh-title" }, t("dashboardTitle")), h("div", { className: "oh-sub" }, t("dashboardSubtitle")))),
           h("div", { className: "oh-dashboard-actions" }, h("button", { type: "button", className: "oh-btn oh-generate-btn", disabled: dashboard.busy || !selectedSession, onClick: () => { void data.generate().catch(() => {}); } }, t(dashboard.busy ? "processingOrder" : "generatePicks")), h("button", { type: "button", className: "oh-btn", disabled: dashboard.status === "loading" || dashboard.busy, onClick: () => data.refresh() }, t("refreshRecords")),
+            h("button", { type: "button", className: "oh-btn", disabled: dashboard.busy || Boolean(orderDraft), onClick: onBacktest }, t("backtestTitle")),
             h("button", { type: "button", className: "oh-btn primary", onClick: onSettings }, t("settingsTitle")))),
         h("div", { className: "oh-dashboard-context" },
           h("div", { className: "oh-workspace-select" }, h("label", { htmlFor: "oh-workspace" }, t("workspaceLabel")),
@@ -1363,9 +1387,134 @@ window.__ModuleLoader__.load({
         orderDraft && orderDraft.sessionId === selectedSession?.id ? h(OrderDialog, { key: orderDraft.orderId ?? orderDraft.code + orderDraft.side, draft: orderDraft, data, t, onClose: () => setOrderDraft(null) }) : null));
     }
 
+    function BacktestPage({ ctx, t, data, workspaceChoice, onWorkspaceChange, onBack }) {
+      const fallback = React.useMemo(() => ({ getSnapshot: () => ({ ids: [], byId: {} }), subscribe: () => () => {} }), []);
+      const catalog = useSnapshot(ctx.sessions?.list ?? fallback), active = useSnapshot(ctx.uiSession?.adapter?.current ?? fallback);
+      const byDirectory = new Map();
+      for (const id of catalog.ids ?? []) {
+        const row = catalog.byId[id];
+        if (!row || row.origin === "subagent" || typeof row.cwd !== "string" || !row.cwd.trim()) continue;
+        const key = row.cwd.replace(/\/+$/, "") || "/", prior = byDirectory.get(key);
+        if (!prior || id === active.key || prior.id !== active.key && (row.retainedBy?.mainView ?? 0) > 0) byDirectory.set(key, { ...row, key });
+      }
+      const workspaces = [...byDirectory.values()], session = workspaces.find((s) => s.key === workspaceChoice) ?? workspaces.find((s) => s.id === active.key) ?? workspaces.find((s) => s.retainedBy?.mainView) ?? workspaces[0];
+      const config = useSnapshot(pickForm(configService(ctx)).form).value ?? {};
+      const [form, setForm] = React.useState(() => ({ inputFile: "", startDate: "", endDate: "", capital: String(config.capital ?? 100000), topN: String(config.topN ?? 3), signalTime: "14:50", slippageBps: "5" }));
+      const [state, setState] = React.useState({ busy: false, error: null, records: [], result: null, daily: [], trades: [], tradeTotal: 0, tradeOffset: 0, historyWarnings: [] });
+      const [dayPage, setDayPage] = React.useState(0);
+      const request = (args) => ({ ...args, sessionId: session?.id });
+      const readResult = async (runId, signal) => {
+        const [result, curve, trades] = await Promise.all([
+          data.backtestGet(request({ runId }), signal), data.backtestGet(request({ runId, section: "daily", limit: 1000 }), signal), data.backtestGet(request({ runId, section: "trades", limit: 100 }), signal),
+        ]);
+        const daily = [...curve.rows];
+        for (let offset = daily.length; offset < curve.total; offset += 1000) daily.push(...(await data.backtestGet(request({ runId, section: "daily", offset, limit: 1000 }), signal)).rows);
+        return { result, daily, trades: trades.rows, tradeTotal: trades.total, tradeOffset: 0 };
+      };
+      React.useEffect(() => {
+        const controller = new AbortController();
+        setState({ busy: Boolean(session?.id), error: null, records: [], result: null, daily: [], trades: [], tradeTotal: 0, tradeOffset: 0, historyWarnings: [] }); setDayPage(0);
+        if (session?.id) void data.backtestList(request({ limit: 1000 }), controller.signal).then(async (history) => {
+          const selected = history.records[0] ? await readResult(history.records[0].runId, controller.signal) : {};
+          if (!controller.signal.aborted) setState((s) => ({ ...s, ...selected, records: history.records, historyWarnings: history.warnings, busy: false }));
+        }).catch((error) => { if (!controller.signal.aborted) setState((s) => ({ ...s, busy: false, error: error.message })); });
+        return () => controller.abort();
+      }, [session?.id, data]);
+      const run = async (event) => {
+        event.preventDefault();
+        if (state.busy || !session) return;
+        setState((s) => ({ ...s, busy: true, error: null }));
+        try {
+          const args = { inputFile: form.inputFile, capital: Number(form.capital), topN: Number(form.topN), signalTime: form.signalTime, slippageBps: Number(form.slippageBps),
+            ...(form.startDate ? { startDate: form.startDate } : {}), ...(form.endDate ? { endDate: form.endDate } : {}) };
+          const result = await data.backtestRun(request(args));
+          const [selected, history] = await Promise.all([readResult(result.runId), data.backtestList(request({ limit: 1000 }))]);
+          setState((s) => ({ ...s, ...selected, records: history.records, historyWarnings: history.warnings, busy: false })); setDayPage(0);
+        } catch (error) { setState((s) => ({ ...s, busy: false, error: error.message })); }
+      };
+      const select = async (runId) => {
+        setState((s) => ({ ...s, busy: true, error: null }));
+        try { const selected = await readResult(runId); setState((s) => ({ ...s, ...selected, busy: false })); setDayPage(0); }
+        catch (error) { setState((s) => ({ ...s, busy: false, error: error.message })); }
+      };
+      const tradePage = async (offset) => {
+        setState((s) => ({ ...s, busy: true, error: null }));
+        try { const page = await data.backtestGet(request({ runId: state.result.runId, section: "trades", offset, limit: 100 })); setState((s) => ({ ...s, trades: page.rows, tradeOffset: offset, busy: false })); }
+        catch (error) { setState((s) => ({ ...s, busy: false, error: error.message })); }
+      };
+      const download = async (format, section) => {
+        setState((s) => ({ ...s, busy: true, error: null }));
+        try {
+          const file = await data.backtestGet(request({ runId: state.result.runId, format, ...(section ? { section } : {}) }));
+          const url = URL.createObjectURL(new Blob([file.text], { type: file.mimeType })), link = document.createElement("a");
+          try { link.href = url; link.download = file.filename; document.body.append(link); link.click(); } finally { link.remove(); URL.revokeObjectURL(url); }
+          setState((s) => ({ ...s, busy: false }));
+        } catch (error) { setState((s) => ({ ...s, busy: false, error: error.message })); }
+      };
+      const field = (key, label, type = "text", extra = {}) => h("label", { className: key === "inputFile" ? "wide" : "", key }, t(label),
+        h("input", { id: "oh-backtest-" + key, name: key, type, value: form[key], disabled: state.busy, ...extra,
+          onChange: (event) => setForm((s) => ({ ...s, [key]: event.target.value })) }));
+      const result = state.result, summary = result?.summary, curve = state.daily;
+      const series = result ? [summary.initialCapital, ...curve.map((row) => row.equity)] : [];
+      const low = series.length ? Math.min(...series) : 0, high = series.length ? Math.max(...series) : 1;
+      const graph = series.map((value, i) => `${i ? "L" : "M"}${10 + i / Math.max(1, series.length - 1) * 780},${170 - (value - low) / Math.max(1, high - low) * 150}`).join(" ");
+      const source = result?.source;
+      return h("div", { className: "oh-page oh-dashboard oh-backtest" }, h(StyleTag), h("div", { className: "oh-shell" },
+        h("header", { className: "oh-head" }, h("div", null, h("div", { className: "oh-eyebrow" }, "OVERNIGHT / BACKTEST"), h("h2", { className: "oh-title" }, t("backtestTitle")), h("p", { className: "oh-sub" }, t("backtestSubtitle"))),
+          h("button", { type: "button", className: "oh-btn", disabled: state.busy, onClick: onBack }, t("backDashboard"))),
+        h("div", { className: "oh-dashboard-context" }, h("div", { className: "oh-workspace-select" }, h("label", { htmlFor: "oh-backtest-workspace" }, t("workspaceLabel")),
+          h("select", { id: "oh-backtest-workspace", value: session?.key ?? "", disabled: state.busy, onChange: (event) => onWorkspaceChange(event.target.value) },
+            workspaces.map((row) => h("option", { key: row.key, value: row.key }, row.cwd))))),
+        h("form", { className: "oh-section", onSubmit: run }, h("div", { className: "oh-section-head" }, h("h3", null, t("backtestRun")),
+          h("button", { type: "submit", className: "oh-btn primary", disabled: state.busy || !session || !form.inputFile }, t(state.busy ? "backtestRunning" : "backtestRun"))),
+          h("div", { className: "oh-backtest-form" }, field("inputFile", "backtestInput", "text", { required: true, placeholder: "data/backtest.json" }),
+            field("startDate", "backtestStart", "date"), field("endDate", "backtestEnd", "date"), field("signalTime", "backtestSignal", "time", { required: true }),
+            field("capital", "backtestCapital", "number", { min: 0.01, step: 0.01, required: true }), field("topN", "backtestTopN", "number", { min: 1, max: 10, step: 1, required: true }),
+            field("slippageBps", "backtestSlippage", "number", { min: 0, max: 100, step: 0.1, required: true }),
+            h("p", { className: "oh-inline-note" }, t("backtestHint")), h("p", { className: "oh-inline-note" }, t("backtestRule")))),
+        state.error ? h("div", { className: "oh-dashboard-notice error", role: "alert" }, state.error) : null,
+        h("div", { className: "oh-backtest-history" }, h("label", { htmlFor: "oh-backtest-history" }, t("backtestHistory")),
+          h("select", { id: "oh-backtest-history", disabled: state.busy || !state.records.length, value: result?.runId ?? "", onChange: (event) => { void select(event.target.value); } },
+            state.records.length ? state.records.map((row) => h("option", { key: row.runId, value: row.runId }, row.startDate + " — " + row.endDate + " · " + pctText(row.summary.totalReturnPct) + " · " + timeText(row.generatedAt))) : h("option", { value: "" }, t("backtestEmpty")))),
+        ...state.historyWarnings.map((warning, i) => h("div", { key: "history-" + i, className: "oh-dashboard-notice" }, warning)),
+        result ? h("div", null,
+          h("div", { className: "oh-stats" }, [
+            ["backtestReturn", pctText(summary.totalReturnPct)], ["backtestDrawdown", pctText(-summary.maxDrawdownPct)], ["backtestWinRate", pctText(summary.winRatePct)], ["backtestEquity", fmtMoney(summary.finalEquity)],
+          ].map(([label, value]) => h("div", { className: "oh-stat", key: label }, h("span", { className: "oh-stat-label" }, t(label)), h("b", null, value)))),
+          h("div", { className: "oh-dashboard-section-head" }, h("p", { className: "oh-muted" }, t("backtestSource") + ": " + (typeof source === "string" ? source : source?.name ?? "—") + " · " + result.actualStartDate + " — " + result.actualEndDate),
+            h("div", { className: "oh-dashboard-section-actions" }, [["json"], ["csv", "trades"], ["csv", "daily"]].map(([format, section]) => h("button", { type: "button", className: "oh-btn", key: section ?? format, disabled: state.busy, onClick: () => download(format, section) }, t("backtestExport") + " " + (section ? t(section === "trades" ? "backtestTrades" : "backtestDaily") + " CSV" : "JSON"))))),
+          ...result.warnings.map((warning, i) => h("div", { className: "oh-dashboard-notice", key: i }, warning)),
+          h("section", { className: "oh-section" }, h("div", { className: "oh-section-head" }, h("h3", null, t("backtestCurve"))), h("div", { className: "oh-backtest-chart" },
+            h("svg", { viewBox: "0 0 800 190", role: "img", "aria-label": t("backtestCurve") }, h("line", { x1: 10, y1: 170, x2: 790, y2: 170, stroke: "currentColor", opacity: 0.2 }), h("path", { d: graph, fill: "none", stroke: "currentColor", strokeWidth: 2.5 })),
+            h("div", { className: "oh-backtest-axis" }, h("span", null, result.actualStartDate + " · " + fmtMoney(low)), h("span", null, result.actualEndDate + " · " + fmtMoney(high))))),
+          h("section", { className: "oh-section" }, h("div", { className: "oh-section-head" }, h("h3", null, t("backtestDaily"))),
+            h("div", { className: "oh-table-wrap" }, h("table", { className: "oh-history-table" }, h("thead", null, h("tr", null, ["backtestDate", "backtestEquity", "backtestCash", "backtestReturn", "historyPicks", "historyAction"].map((key) => h("th", { key }, t(key))))),
+              h("tbody", null, curve.slice(dayPage * 10, dayPage * 10 + 10).map((day) => h("tr", { key: day.tradeDate }, h("td", null, day.tradeDate), h("td", null, numberText(day.equity)), h("td", null, numberText(day.cash)), h("td", null, pctText(day.returnPct)),
+                h("td", null, day.top.slice(0, result.paramsSnapshot.topN).map((p) => p.name || p.code).join(" / ") || t("emptyPosition")),
+                h("td", null, h("details", null, h("summary", null, t("historyAction")),
+                  day.top.map((pick) => h("p", { key: pick.code }, pick.code + " " + pick.name + " · " + pick.score + "/100", h("small", null, Object.values(pick.steps).map((step) => step.name + " " + step.score + ": " + step.desc).join("；")))),
+                  day.fills.map((fill, i) => h("p", { key: "fill-" + i }, fill.code + " " + t(fill.side === "buy" ? "backtestBuy" : "backtestSell") + " " + fill.time + " · " + fill.shares + " @ " + numberText(fill.price))),
+                  day.skipped.map((item, i) => h("p", { key: "skip-" + i }, t("backtestSkipped") + ": " + item.code + " " + item.reason)),
+                  day.warnings.map((warning, i) => h("p", { key: "warning-" + i }, warning))))))))),
+            h("div", { className: "oh-pagination" }, h("button", { type: "button", className: "oh-btn", disabled: dayPage === 0, onClick: () => setDayPage(dayPage - 1) }, t("backtestPrevious")),
+              h("span", null, (dayPage + 1) + " / " + Math.max(1, Math.ceil(curve.length / 10))), h("button", { type: "button", className: "oh-btn", disabled: (dayPage + 1) * 10 >= curve.length, onClick: () => setDayPage(dayPage + 1) }, t("backtestNext")))),
+          h("section", { className: "oh-section" }, h("div", { className: "oh-section-head" }, h("h3", null, t("backtestTrades")), h("span", { className: "oh-section-tag" }, state.tradeTotal)),
+            state.trades.length ? h("div", { className: "oh-table-wrap" }, h("table", { className: "oh-history-table" }, h("thead", null, h("tr", null, ["stockName", "backtestBuy", "backtestSell", "backtestNetPnl", "backtestReason"].map((key) => h("th", { key }, t(key))))),
+              h("tbody", null, state.trades.map((trade, i) => h("tr", { key: i }, h("td", null, trade.name || trade.code, h("small", null, trade.code + " · " + trade.shares)),
+                h("td", null, trade.buyDate + " " + trade.buyTime, h("small", null, numberText(trade.buyPrice))), h("td", null, trade.sellDate + " " + trade.sellTime, h("small", null, numberText(trade.sellPrice))),
+                h("td", null, numberText(trade.netPnl), h("small", null, pctText(trade.returnPct))), h("td", null, trade.exitReason)))))) : h("p", { className: "oh-account-note" }, t("backtestNoTrades")),
+            h("div", { className: "oh-pagination" }, h("button", { type: "button", className: "oh-btn", disabled: state.busy || !state.tradeOffset, onClick: () => { void tradePage(state.tradeOffset - 100); } }, t("backtestPrevious")),
+              h("span", null, (Math.floor(state.tradeOffset / 100) + 1) + " / " + Math.max(1, Math.ceil(state.tradeTotal / 100))), h("button", { type: "button", className: "oh-btn", disabled: state.busy || state.tradeOffset + 100 >= state.tradeTotal, onClick: () => { void tradePage(state.tradeOffset + 100); } }, t("backtestNext")))),
+          result.positions.length ? h("section", { className: "oh-section" }, h("div", { className: "oh-section-head" }, h("h3", null, t("backtestOpen"))), h("div", { className: "oh-table-wrap" }, h("table", { className: "oh-history-table" },
+            h("tbody", null, result.positions.map((position) => h("tr", { key: position.code }, h("td", null, position.name || position.code), h("td", null, position.shares), h("td", null, numberText(position.markPrice)), h("td", null, numberText(position.unrealizedPnl)))))))) : null,
+        ) : h("div", { className: "oh-backtest-empty" }, t("backtestEmpty")),
+        h("footer", { className: "oh-dashboard-footer" }, t("backtestRule"))));
+    }
+
     function StrategyPage({ ctx, t, data }) {
       const [page, setPage] = React.useState("home");
       const [workspaceChoice, setWorkspaceChoice] = React.useState(null);
+      if (page === "backtest") return h(BacktestPage, { ctx, t, data, workspaceChoice, onWorkspaceChange: setWorkspaceChoice, onBack: () => setPage("home") });
       if (page === "settings") {
         const service = configService(ctx);
         if (!service) return h("div", { className: "oh-page" }, h(StyleTag), h("div", { className: "oh-empty" }, t("noServiceHint")));
@@ -1373,7 +1522,7 @@ window.__ModuleLoader__.load({
         return h("div", { className: "oh-settings-page" }, h("div", { className: "oh-settings-back" },
           h("button", { type: "button", onClick: () => setPage("home") }, t("backDashboard"))), h(ConfigEditor, { form: picked.form, t, served: picked.served }));
       }
-      return h(DashboardHome, { ctx, t, data, workspaceChoice, onWorkspaceChange: setWorkspaceChoice, onSettings: () => setPage("settings") });
+      return h(DashboardHome, { ctx, t, data, workspaceChoice, onWorkspaceChange: setWorkspaceChoice, onSettings: () => setPage("settings"), onBacktest: () => setPage("backtest") });
     }
 
     /** Registration into plugins.row.config, keyed by bundle package and row id. */
