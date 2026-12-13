@@ -7,6 +7,7 @@
  */
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { isAbsolute, join } from "node:path";
+import { stat } from "node:fs/promises";
 import { fetchBoardSnapshot, fetchIndexData, fetchKline, fetchMinutes, screenLive, marketOptions, MARKET_PROVIDERS } from "./lib/market.js";
 import { BOARD_CONFIG, STEP_NAMES } from "./lib/strategy.js";
 import { Config, effectiveConfig } from "./lib/config.js";
@@ -51,7 +52,10 @@ export function apply(ctx, config) {
   });
 
   ctx.inject?.(["sessions", "workingDirectory", "typert"], async (child) => {
-    const { OvernightTradingService } = await import("./lib/trading-service.js");
+    // Loader 可只重新执行入口；普通相对 import 会继续命中旧 Service 的 ESM 缓存。
+    const serviceUrl = new URL("./lib/trading-service.js", import.meta.url);
+    serviceUrl.searchParams.set("revision", String((await stat(serviceUrl)).mtimeMs));
+    const { OvernightTradingService } = await import(serviceUrl.href);
     new OvernightTradingService(child, currentParams);
   });
 

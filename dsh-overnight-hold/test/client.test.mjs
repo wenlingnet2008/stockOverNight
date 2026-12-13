@@ -7,6 +7,8 @@ import { DEFAULT_PARAMS, screenCandidates, buildPlan } from "../lib/engine.js";
 import { stock, indexes } from "./fixtures/strategy-data.mjs";
 import { withDatabase } from "../lib/database.js";
 import { recommendationSummary, archiveRecommendation, archiveRecommendationPlan } from "../lib/recommendations.js";
+const NativeDate=Date;
+globalThis.Date=class extends NativeDate { constructor(...args){super(...(args.length?args:["2026-12-11T06:40:00.000Z"]));} static now(){return NativeDate.parse("2026-12-11T06:40:00.000Z");} };
 const hookState = new Map(); let hookPath = "root", hookIndex = 0;
 const React = {
   createElement(type, props, ...children) { return { type, props: { ...(props ?? {}), children: children.flat() }, children: children.flat() }; },
@@ -80,87 +82,54 @@ function expand(node, path = "root") {
 const text = (node) => node == null || typeof node === "boolean" ? "" : typeof node !== "object" ? String(node) : Array.isArray(node) ? node.map(text).join("") : (node.children ?? []).map(text).join("");
 function nodes(node, match) { if (!node || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap((n) => nodes(n, match)); return [...(match(node) ? [node] : []), ...(node.children ?? []).flatMap((n) => nodes(n, match))]; }
 const draw = () => expand(main({}));
-let home = draw();
-for (const label of ["推荐持股", "历史推荐", "Today pick", "持股盈亏历史", "计划股数", "参数设置"]) assert.ok(text(home).includes(label), label);
-assert.equal(nodes(home, (n) => n.props.id === "oh-params.board").length, 0, "首页不能再展示参数表单");
-assert.equal(nodes(home,(n)=>n.type==="select"&&n.props["aria-label"]==="工作会话").length,0,"首页去掉工作会话选择器");
-assert.equal(nodes(home,(n)=>n.props.id==="oh-market-source").length,0,"首页移除行情接口选择器");
-assert.equal(text(home).includes("行情接口"),false,"首页不再显示行情接口文字");
-const workspaceControl=()=>nodes(home,(n)=>n.props.id==="oh-workspace")[0];
-assert.equal(workspaceControl().props.value,"/workspace-one");assert.equal(workspaceControl().children.length,2,"同一目录的多个会话合并为一个工作区");
-await workspaceControl().props.onChange({target:{value:"/workspace-two"}});home=draw();
-assert.equal(workspaceControl().props.value,"/workspace-two");assert.equal(data.getSnapshot().selected.screen.top[0].name,"Other workspace pick");
-assert.equal(data.getSnapshot().account.positions.length,0,"工作区切换读取独立账户");
-nodes(home,(n)=>n.type==="button"&&text(n)==="参数设置")[0].props.onClick();
-let workspaceSettings=draw();
-nodes(workspaceSettings,(n)=>n.type==="button"&&text(n).includes("返回工作台"))[0].props.onClick();home=draw();
-assert.equal(workspaceControl().props.value,"/workspace-two","从设置返回应保留用户选择的工作区");
-await workspaceControl().props.onChange({target:{value:"/workspace-one"}});hookState.clear();home=draw();
-assert.equal(data.getSnapshot().selected.screen.top[0].name,"Today pick");
-const historyButton=(label)=>nodes(home,(n)=>n.type==="button"&&text(n)===label)[0];
-historyButton("历史推荐").props.onClick();home=draw();assert.ok(text(home).includes("2026-12-10"));
-historyButton("持股盈亏历史").props.onClick();home=draw();
-assert.ok(text(home).includes("已实现盈亏记录"));assert.ok(text(home).includes("持仓估值历史"));
-assert.equal(nodes(home,(n)=>n.props.id==="oh-history-title").length,0,"切换后仅展示盈亏历史");
-historyButton("持股盈亏历史").props.onClick();home=draw();
-
-await data.select(older.recommendationId); hookState.clear(); home = draw();
-assert.ok(text(home).includes("历史记录")); assert.ok(text(home).includes("Sample")); assert.equal(data.getSnapshot().selected.plan, null);
-await data.latest(); hookState.clear(); home = draw();
-nodes(home, (n) => n.type === "button" && text(n) === "参数设置")[0].props.onClick();
-let settings = draw();
-assert.ok(text(settings).includes("返回工作台")); assert.ok(text(settings).includes("资金与仓位"));
-for (const id of ["params.board", "params.mv_min", "params.amp_max", "params.s8_required"]) assert.ok(nodes(settings, (n) => n.props.id === "oh-" + id).length, id);
-const change = (id, value) => { nodes(settings, (n) => n.props.id === "oh-" + id)[0].props.onChange({ target: { value, checked: value } }); settings = draw(); };
-change("params.board", "main"); change("params.pct_min", "3.1"); change("params.s5_required", true);
-const save = () => nodes(settings, (n) => n.type === "button" && n.props.className?.includes("primary") && text(n) === "保存")[0];
-assert.equal(save().props.disabled, false); await save().props.onClick();
-assert.equal(writes.length, 1); assert.equal(writes[0].revision, 7);
-assert.deepEqual(writes[0].ops.filter((op) => op.path[0] === "params"), [{ op: "set", path: ["params", "board"], value: "main" }, { op: "set", path: ["params", "pct_min"], value: 3.1 }, { op: "set", path: ["params", "s5_required"], value: true }]);
-assert.ok(nodes(settings,(n)=>n.props.id==="oh-market.provider").length,"设置页提供行情接口选择");
-settings = draw(); nodes(settings, (n) => n.type === "button" && text(n).includes("返回工作台"))[0].props.onClick(); home = draw(); assert.ok(text(home).includes("推荐持股"));
-const configPage = expand(row({ view: "page" }), "plugin-config"); assert.ok(nodes(configPage, (n) => n.props.id === "oh-params.board").length);
-// 打开和准备订单不能成交；只有用户点击确认，才能扣款并产生持仓。
+let home=draw();
 const button=(tree,label)=>nodes(tree,(n)=>n.type==="button"&&text(n)===label)[0];
+const nav=(id)=>{const b=nodes(home,(n)=>n.props.role==="tab"&&text(n).startsWith(id))[0];assert.ok(b,id);b.props.onClick();home=draw();};
+for(const label of ["今日工作台","尾盘选股","建仓计划","持仓与订单","复盘与历史","策略设置","Today pick","总权益","模拟账户 · 逐笔确认"])assert.ok(text(home).includes(label),label);
+assert.equal(nodes(home,(n)=>n.props.id==="oh-params.board").length,0);
+const workspaceControl=()=>nodes(home,(n)=>n.props.id==="oh-workspace")[0];
+assert.equal(workspaceControl().props.value,"/workspace-one");assert.equal(workspaceControl().children.length,3);
+await workspaceControl().props.onChange({target:{value:"/workspace-two"}});home=draw();
+assert.equal(workspaceControl().props.value,"/workspace-two");assert.equal(data.getSnapshot().selected.screen.top[0].name,"Other workspace pick");assert.equal(data.getSnapshot().account.positions.length,0);
+nav("策略设置");nav("今日工作台");assert.equal(workspaceControl().props.value,"/workspace-two");
+await workspaceControl().props.onChange({target:{value:"/workspace-one"}});hookState.clear();home=draw();
+nav("尾盘选股");assert.ok(text(home).includes("候选榜"));
+nodes(home,(n)=>n.props.id==="wb-candidate-search")[0].props.onChange({target:{value:"missing"}});home=draw();assert.ok(text(home).includes("没有匹配的候选"));
+nodes(home,(n)=>n.props.id==="wb-candidate-search")[0].props.onChange({target:{value:"300001"}});home=draw();assert.ok(text(home).includes("Today pick"));
+nav("建仓计划");assert.ok(text(home).includes("策略测算计划"));assert.ok(text(home).includes("实际可执行状态"));
+nav("复盘与历史");assert.ok(text(home).includes("2026-12-10"));
+await data.select(older.recommendationId);hookState.clear();home=draw();assert.ok(text(home).includes("历史记录"));assert.ok(text(home).includes("Sample"));
+assert.ok(nodes(home,(n)=>n.type==="button"&&text(n)==="准备模拟买入").every((b)=>b.props.disabled));
+const historyCalls=calls.length;
+const archivedDetail=await data.stockDetails({recommendationId:older.recommendationId,code:older.top[0].code});
+assert.equal(archivedDetail.historical,true);assert.deepEqual(archivedDetail.kline,[]);assert.equal(calls.length,historyCalls,'历史详情使用已认证归档，不请求新增 RPC');
+await assert.rejects(()=>data.stockDetails({recommendationId:older.recommendationId,code:'300099'}),/不在所选推荐/);
+await data.latest();hookState.clear();home=draw();nav("策略设置");let settings=home;
+for(const id of ["params.board","params.mv_min","params.amp_max","params.s8_required","market.provider"])assert.ok(nodes(settings,(n)=>n.props.id==="oh-"+id).length,id);
+const change=(id,value)=>{nodes(settings,(n)=>n.props.id==="oh-"+id)[0].props.onChange({target:{value,checked:value}});home=draw();settings=home;};
+change("params.board","main");change("params.pct_min","3.1");change("params.s5_required",true);
+nav("今日工作台");nav("策略设置");settings=home;
+assert.equal(nodes(settings,(n)=>n.props.id==="oh-params.pct_min")[0].props.value,"3.1","切换页面保留草稿");
+await button(settings,"保存设置").props.onClick();assert.equal(writes.length,1);assert.equal(writes[0].revision,7);
+assert.deepEqual(writes[0].ops.filter((op)=>op.path[0]==="params"),[{op:"set",path:["params","board"],value:"main"},{op:"set",path:["params","pct_min"],value:3.1},{op:"set",path:["params","s5_required"],value:true}]);
+change("plan.forceExitTime","99:00");await button(settings,"保存设置").props.onClick();home=draw();assert.equal(writes.length,1);assert.ok(text(home).includes("参数无效"));
+button(home,"放弃修改").props.onClick();home=draw();const configPage=expand(row({view:"page"}),"plugin-config");assert.ok(nodes(configPage,(n)=>n.props.id==="oh-params.board").length);
 const cash=()=>withDatabase(dir,(db)=>db.summary(config.capital).cash);
-hookState.clear();home=draw();button(home,"模拟买入").props.onClick();home=draw();
-assert.ok(text(home).includes("准备模拟订单"));assert.equal(cash(),100000);
-nodes(home,(n)=>n.props.id==="oh-order-shares")[0].props.onChange({target:{value:"100"}});home=draw();
-await button(home,"获取报价并复核").props.onClick();home=draw();
-assert.ok(text(home).includes("确认模拟下单"));assert.equal(cash(),100000);
-assert.equal(withDatabase(dir,(db)=>db.positions().length),0);
-await button(home,"确认模拟下单").props.onClick();home=draw();
-assert.equal(cash(),97994.98);assert.equal(withDatabase(dir,(db)=>db.positions()[0].shares),100);
-assert.equal(nodes(home,(n)=>n.props.role==="dialog").length,0);
-assert.ok(calls.some((c)=>c.endpoint==="overnightTrading/confirmOrder"));
-// 账户增减了其他股票时，同一股票的相同估值也只显示一次。
-withDatabase(dir,(db)=>{
-  const position=db.positions()[0];
-  for(const [time,equity,price] of [["10:00:00",100000,20],["10:01:00",110000,20],["10:02:00",110100,21]]){
-    const v={valuedAt:`2026-12-11T${time}Z`,equity,realizedPnl:0,unrealizedPnl:0,totalPnl:0,positions:[{...position,price}]};
-    db.db.prepare("INSERT INTO simulation_valuations(valued_at,payload) VALUES(?,?)").run(v.valuedAt,JSON.stringify(v));
-  }
-});
-await data.refresh();hookState.clear();home=draw();button(home,"持股盈亏历史").props.onClick();home=draw();
-const history=nodes(home,(n)=>n.props['aria-labelledby']==="oh-holdings-history-title")[0];
-const tables=nodes(history,(n)=>n.type==="table");
-assert.equal(tables.length,1);
-assert.equal(nodes(tables[0],(n)=>n.type==="tbody")[0].children.length,2,"相同报价/股数/成本合并，价格变化保留");
-assert.ok(text(history).includes("21.00"));
-button(home,"持股盈亏历史").props.onClick();home=draw();
-// 已过期且无法取得新行情时，仍可从复核窗口直接取消原订单。
-const expired=withDatabase(dir,(db)=>{
-  const p=db.prepareOrder({side:"sell",code:"300001",shares:100},config,{...quoteForCancel()},"2026-12-14T01:40:00.000Z");
-  db.expireOrders("2026-12-14T01:50:00.000Z");return p.order;
-});
-function quoteForCancel(){return {code:"300001",name:"Today pick",price:20,tradeDate:"2026-12-14",quoteTime:"20261214094000"};}
-await data.refresh();hookState.clear();home=draw();
-button(home,"复核订单").props.onClick();home=draw();
-await button(home,"取消该订单").props.onClick();
-assert.equal(withDatabase(dir,(db)=>db.getOrder(expired.id).status),"cancelled");
-// 权限错误不能伪装成空推荐；切换工作会话必须先清除上个工作区的数据。
-await data.load({ sessionId: "session-blocked", cwd: "/other", stateDir: config.stateDir });
-assert.equal(data.getSnapshot().status,"failed");assert.equal(data.getSnapshot().selected,null);assert.match(data.getSnapshot().error,/未获授权/);
-await data.load({});assert.equal(data.getSnapshot().status,"empty");assert.equal(data.getSnapshot().records.length,0);
-data.dispose();
-console.log("client.test.mjs: 推荐历史、会话隔离、设置保存、用户确认及过期订单取消通过");
+hookState.clear();home=draw();const buyButton=button(home,"准备模拟买入");assert.equal(buyButton.props.disabled,false);buyButton.props.onClick();home=draw();assert.equal(cash(),100000);
+nodes(home,(n)=>n.props.id==="oh-order-shares")[0].props.onChange({target:{value:"150"}});home=draw();await button(home,"获取报价并复核").props.onClick();home=draw();assert.ok(text(home).includes("100 股整手"));assert.equal(cash(),100000);
+nodes(home,(n)=>n.props.id==="oh-order-shares")[0].props.onChange({target:{value:"100"}});home=draw();await button(home,"获取报价并复核").props.onClick();home=draw();assert.ok(text(home).includes("确认模拟买入"));assert.equal(cash(),100000);assert.equal(withDatabase(dir,(db)=>db.positions().length),0);
+assert.equal(button(home,"确认模拟买入").props.disabled,false);await button(home,"确认模拟买入").props.onClick();home=draw();assert.equal(cash(),97994.98);assert.equal(withDatabase(dir,(db)=>db.positions()[0].shares),100);assert.ok(text(home).includes("模拟成交回执"));button(home,"完成").props.onClick();home=draw();assert.equal(nodes(home,(n)=>n.props.role==="dialog").length,0);
+withDatabase(dir,(db)=>{const position=db.positions()[0];for(const [time,equity,price]of [["10:00:00",100000,20],["10:01:00",110000,20],["10:02:00",110100,21]])db.db.prepare("INSERT INTO simulation_valuations(valued_at,payload) VALUES(?,?)").run(`2026-12-11T${time}Z`,JSON.stringify({valuedAt:`2026-12-11T${time}Z`,equity,realizedPnl:0,unrealizedPnl:0,totalPnl:0,positions:[{...position,price}]}));});
+await data.refresh();hookState.clear();home=draw();nav("复盘与历史");button(home,"估值历史").props.onClick();home=draw();const tables=nodes(home,(n)=>n.type==="table");assert.equal(nodes(tables[0],(n)=>n.type==="tbody")[0].children.length,2);assert.ok(text(home).includes("21.00"));
+const expired=withDatabase(dir,(db)=>{const p=db.prepareOrder({side:"sell",code:"300001",shares:100},config,{code:"300001",name:"Today pick",price:20,tradeDate:"2026-12-14",quoteTime:"20261214094000"},"2026-12-14T01:40:00.000Z");db.expireOrders("2026-12-14T01:50:00.000Z");return p.order;});
+await data.refresh();hookState.clear();home=draw();nav("持仓与订单");nodes(home,(n)=>n.props.role==="tab"&&text(n).startsWith("模拟订单"))[0].props.onClick();home=draw();button(home,"重新报价 / 复核").props.onClick();home=draw();await button(home,"取消该订单").props.onClick();assert.equal(withDatabase(dir,(db)=>db.getOrder(expired.id).status),"cancelled");
+const originalCall=ctx.connection.rpc.call;
+ctx.connection.rpc.call=async()=>{throw Error('transport failure for /api/overnightTrading/stockDetails: HTTP 404');};
+await assert.rejects(()=>data.stockDetails({code:'300001',recommendationId:newer.recommendationId}),error=>error.code==='overnight/backend-outdated'&&error.message.includes('重启'));
+ctx.connection.rpc.call=async()=>({ok:false,error:{code:'provider/missing',message:'行情接口 HTTP 404'}});
+await assert.rejects(()=>data.stockDetails({code:'300001',recommendationId:newer.recommendationId}),error=>error.code==='provider/missing'&&error.message==='行情接口 HTTP 404');
+ctx.connection.rpc.call=originalCall;
+await data.load({sessionId:"session-blocked",cwd:"/other",stateDir:config.stateDir});assert.equal(data.getSnapshot().status,"failed");assert.equal(data.getSnapshot().selected,null);assert.match(data.getSnapshot().error,/未获授权/);
+await data.load({});assert.equal(data.getSnapshot().status,"empty");assert.equal(data.getSnapshot().records.length,0);assert.deepEqual(data.getSnapshot().positionQuotes,[]);
+data.dispose();globalThis.Date=NativeDate;
+console.log("client.test.mjs: 六页导航、工作区隔离、历史禁买、搜索、设置草稿与校验、逐笔确认及过期取消通过");

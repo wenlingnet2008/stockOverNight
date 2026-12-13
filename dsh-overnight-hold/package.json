@@ -49,8 +49,10 @@
     "verify": "node scripts/verify-install.mjs",
     "preview": "node scripts/preview.mjs",
     "preview:build": "node scripts/build-preview.mjs",
-    "check": "node --check index.js && node --check client.js && node --check lib/config.js && node --check lib/engine.js && node --check lib/journal.js && node --check lib/market.js && node --check lib/prompt.js && node --check lib/store.js && node --check lib/strategy.js && node --check lib/recommendations.js && node --check lib/database.js && node --check lib/trading-service.js && node --check lib/market-tencent.js && node --check lib/market-klineapi.js && node --check lib/chat-trading.js",
-    "test": "node test/engine.test.mjs && node test/market.test.mjs && node test/klineapi.test.mjs && node test/database.test.mjs && node test/chat-trading.test.mjs && node test/recommendations.test.mjs && node test/client.test.mjs && node --import ./test/stubs/loader.mjs test/trading-service.test.mjs && node --import ./test/stubs/loader.mjs test/simulation-tool.test.mjs && node --import ./test/stubs/loader.mjs test/smoke.mjs"
+    "check": "node --check components/workbench.js && node --check index.js && node --check client.js && node --check lib/config.js && node --check lib/engine.js && node --check lib/journal.js && node --check lib/market.js && node --check lib/prompt.js && node --check lib/store.js && node --check lib/strategy.js && node --check lib/recommendations.js && node --check lib/database.js && node --check lib/trading-service.js && node --check lib/market-tencent.js && node --check lib/market-klineapi.js && node --check lib/chat-trading.js",
+    "test": "node test/engine.test.mjs && node test/market.test.mjs && node test/klineapi.test.mjs && node test/database.test.mjs && node test/chat-trading.test.mjs && node test/recommendations.test.mjs && node test/client.test.mjs && node --import ./test/stubs/loader.mjs test/trading-service.test.mjs && node --import ./test/stubs/loader.mjs test/service-reload.test.mjs && node --import ./test/stubs/loader.mjs test/simulation-tool.test.mjs && node --import ./test/stubs/loader.mjs test/smoke.mjs",
+    "build:ui": "node scripts/build-workbench.mjs",
+    "test:ui": "node test/workbench-browser.test.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": "^0.2.2-rc.5 || ^0.3.0",

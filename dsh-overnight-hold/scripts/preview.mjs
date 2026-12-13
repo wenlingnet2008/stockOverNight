@@ -8,12 +8,20 @@ import { DEFAULT_PARAMS,screenCandidates,buildPlan } from '../lib/engine.js';
 import {stock,indexes}from'../test/fixtures/strategy-data.mjs';
 import {shanghaiDate}from'../lib/strategy.js';
 import {recommendationSummary}from'../lib/recommendations.js';
-const params={...DEFAULT_PARAMS,capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
+const params={...structuredClone(DEFAULT_PARAMS),capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
 const db=new TradingDatabase(mkdtempSync(join(tmpdir(),'overnight-preview-db-'))),today=shanghaiDate();
-const names=['样例科技','示例股份','演示电子'];
+const names=['样例科技','示例股份','演示电子','样例光电','示例材料','演示能源','样例软件','示例装备','演示智造','样例通信'];
 function createPicks(day=today){
- const samples=names.map((name,i)=>({...structuredClone(stock),code:'30000'+(i+1),full_code:'sz30000'+(i+1),name,price:20+i*2,pct:4+i*.3,quote_time:day.replaceAll('-','')+'144000'}));
- const screen=screenCandidates(samples,params,{tradeDate:day,indexData:indexes});
+ const samples=names.map((name,i)=>{
+  const price=20+i*2,pct=4+i*.15;
+  const sample={...structuredClone(stock),code:String(300001+i),full_code:'sz'+String(300001+i),name,price,pct,
+   prev_close:price/(1+pct/100),open:price*.975,high:price*1.005,low:price*.95,limit_up:price*1.2,quote_time:day.replaceAll('-','')+'144000'};
+  sample.minutes.date=day.replaceAll('-','');
+  sample.minutes.points=sample.minutes.points.map(p=>({...p,price:p.price*price/20,avg:p.avg*price/20}));
+  if(i===4||i===8)sample.minutes.points=[];
+  return sample;
+ });
+ const screen=screenCandidates(samples,params,{tradeDate:day,indexData:Object.fromEntries(Object.entries(indexes).map(([id,index])=>[id,{...index,minutes:{...index.minutes,date:day.replaceAll('-','')}}]))});
  const run=db.saveRecommendation({...screen,source:'本地演示样例',generatedAt:new Date().toISOString(),paramsForPlan:params});
  db.savePlan(buildPlan({picks:run.top,params,capital:params.capital,tradeDate:day}),run.recommendationId);return run;
 }
@@ -26,14 +34,34 @@ const buy=db.prepareOrder({recommendationId:oldRun.recommendationId,code:'300001
 db.confirmOrder(buy.order.id,buy.confirmationToken,params,'2026-12-07T06:40:01.000Z');
 const sell=db.prepareOrder({code:'300001',side:'sell',shares:100},params,{...quote('300001','sell'),tradeDate:'2026-12-08'},'2026-12-08T01:40:00.000Z');
 db.confirmOrder(sell.order.id,sell.confirmationToken,params,'2026-12-08T01:40:01.000Z');
+const holding=db.prepareOrder({recommendationId:oldRun.recommendationId,code:'300002',side:'buy',shares:100},params,{...quote('300002','buy'),tradeDate:'2026-12-07'},'2026-12-07T06:41:00.000Z');
+db.confirmOrder(holding.order.id,holding.confirmationToken,params,'2026-12-07T06:41:01.000Z');
+db.markToMarket([{...quote('300002','buy'),price:23}],params.capital);
+db.prepareOrder({code:'300002',side:'sell',shares:100},params,quote('300002','sell'));
+let configRevision=0;
 async function dispatch(method,r){
- if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(recommendationSummary),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);return{status:'ready',records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),warnings:[],database:'SQLite',simulation:true}}
+ if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(recommendationSummary),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);return{status:'ready',records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),linkedOrders:id?db.ordersForRecommendation(id):[],warnings:[],database:'SQLite',simulation:true}}
  if(method==='prepareOrder')return db.prepareOrder(r,params,quote(r.code,r.side));
  if(method==='reviewOrder'){const o=db.getOrder(r.orderId);return db.reviewOrder(r.orderId,params,quote(o.code,o.side))}
  if(method==='confirmOrder'){if(r.userConfirmed!==true)throw Error('需要用户确认');return db.confirmOrder(r.orderId,r.confirmationToken,params)}
  if(method==='cancelOrder')return db.cancelOrder(r.orderId);
- if(method==='refreshPnl')return{account:db.markToMarket(db.positions().map(p=>({...quote(p.code,'sell'),price:p.price+0.2})),params.capital),warnings:[]};
+ if(method==='refreshPnl')return{account:db.markToMarket(db.positions().map(p=>({...quote(p.code,'sell'),price:p.price+0.2})),params.capital),warnings:[],failedCodes:[],positionQuotes:db.positions().map(p=>({code:p.code,quoteTime:quote(p.code,'sell').quoteTime,openPct:1.2,source:'本地演示样例'}))};
  if(method==='generateRecommendations')return{recommendationId:createPicks().recommendationId};
+ if(method==='orderDetails')return db.orderDetails(r.orderId);
+ if(method==='stockDetails'){
+  const run=db.getRecommendation(r.recommendationId),pick=run?.top.find(p=>p.code===r.code);if(!pick)throw Error('股票不在推荐批次中');
+  const historical=run.tradeDate!==today||run.recommendationId!==db.listRecommendations(1)[0].recommendationId;
+  if(historical)return{pick,historical:true,kline:[],minutes:null,source:'本地演示样例',warnings:[]};
+  const kline=Array.from({length:60},(_,i)=>{const close=pick.price*(.9+i*.0018+Math.sin(i/4)*.012);return{date:new Date(Date.now()-(60-i)*86400000).toISOString().slice(0,10),open:close*.993,close,high:close*1.012,low:close*.985};});
+  const minutes={date:today.replaceAll('-',''),points:Array.from({length:48},(_,i)=>({time:`${String(9+Math.floor((30+i*5)/60)).padStart(2,'0')}${String((30+i*5)%60).padStart(2,'0')}`,price:pick.price*(.97+i*.0007+Math.sin(i/5)*.006),avg:pick.price*(.97+i*.00035)}))};
+  return{pick,historical:false,kline,minutes,source:'本地演示样例',adjustment:'合成演示数据',warnings:[]};
+ }
+ if(method==='configure'){
+  if(r.revision!==configRevision)return{accepted:false};
+  for(const op of r.ops){let node=params;for(const key of op.path.slice(0,-1))node=node[key];node[op.path.at(-1)]=op.value;}
+  configRevision++;return{accepted:true};
+ }
+ if(method==='configuration')return{value:params,revision:configRevision};
  throw Error('未知演示接口');
 }
 const server=createServer(async(req,res)=>{

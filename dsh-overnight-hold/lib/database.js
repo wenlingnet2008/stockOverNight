@@ -75,6 +75,17 @@ export class TradingDatabase {
   }
   getOrder(id) { return this.orderView(this.db.prepare("SELECT * FROM simulation_orders WHERE id=?").get(id)); }
   listOrders(limit = 100) { return this.db.prepare("SELECT * FROM simulation_orders ORDER BY created_at DESC,rowid DESC LIMIT ?").all(limit).map((r) => this.orderView(r)); }
+  ordersForRecommendation(runId) {
+    return this.db.prepare("SELECT * FROM simulation_orders WHERE run_id=? ORDER BY created_at DESC,rowid DESC").all(runId).map((r)=>this.orderView(r));
+  }
+  orderDetails(id) {
+    const order=this.getOrder(id);
+    if(!order)throw new Error("模拟订单不存在");
+    const events=this.db.prepare("SELECT event,created_at,payload FROM simulation_order_events WHERE order_id=? ORDER BY id").all(id)
+      .map((r)=>({event:r.event,createdAt:r.created_at,payload:decode(r.payload)}));
+    const fill=order.fillId?this.db.prepare("SELECT * FROM simulation_fills WHERE id=?").get(order.fillId):null;
+    return {order,events,fill:fill?{id:fill.id,code:fill.code,name:fill.name,side:fill.side,shares:fill.shares,price:money(fill.price_cents),fee:money(fill.fee_cents),filledAt:fill.filled_at}:null};
+  }
   positions(tradeDate = dateNow()) {
     const lots = this.db.prepare("SELECT * FROM simulation_lots WHERE shares_remaining>0 ORDER BY created_at,id").all();
     const grouped = new Map();
