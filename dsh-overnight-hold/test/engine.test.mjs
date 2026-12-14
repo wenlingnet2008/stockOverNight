@@ -15,12 +15,14 @@ assert.deepEqual(params.params, {
   scoring_version: "v2", min_score: 72, min_amount_wan: 5000, min_list_bars: 20,
   max_bias_ma5: 10, max_bias_ma20: 22, max_tail_pullback: 1.0, min_close_pos: 0.72,
   max_vol_expand: 8.0, max_corr: 0.75, regime_control: true,
+  limit_up_days: 20, limit_up_required: false,
 });
 const normalized = normalizeCandidate({ 代码: "300001", 名称: "样例", 现价: "20", 涨跌幅: "4%", 量比: 2, 换手率: "6%", 流通市值: 100e8, 振幅: 5, 外内比: 1.6 });
 assert.equal(normalized.full_code, "sz300001"); assert.equal(normalized.pct, 4); assert.equal(normalized.float_mv, 100e8);
 const result = screenCandidates(candidates, params, { tradeDate, indexData: indexes });
 assert.equal(result.total, 10); assert.equal(result.stats.stage1, 3); assert.equal(result.accepted, 3); assert.equal(result.rejected.length, 7);
-assert.equal(result.top[0].score, 100); assert.equal(result.top[0].quant_score, 100); assert.equal(result.top[0].passed_count, 8);
+assert.equal(result.top[0].score, 95); assert.equal(result.top[0].quant_score, 95); assert.equal(result.top[0].passed_count, 8);
+assert.equal(result.top[0].steps.x3.pass, false); assert.equal(result.top[0].steps.x3.score, 0); assert.equal(result.top[0].steps.x3.max, 5);
 assert.equal(result.top[0].steps.s4.max, 0); assert.equal(result.top[1].code, "300002");
 for (const item of result.rejected) assert.ok(item.reasons.length);
 for (const p of result.top) assert.equal(p.score, Object.values(p.steps).reduce((n, step) => n + step.score, 0));
@@ -143,4 +145,47 @@ assert.ok(corrPlan.skipped.some((s) => s.code === "300002" && s.reason.includes(
 assert.ok(corrPlan.skipped.some((s) => s.code === "300003" && s.reason.includes("最低门槛")));
 assert.ok(corrPlan.allocation[0].targetWeightPct > corrPlan.allocation[1].targetWeightPct, "高分低波标的应获得更高目标权重");
 
-console.log("engine.test.mjs: v1/v2 双轨评分、Python基准、风控拦截、情绪仓位缩放与相关性去重通过");
+// 8. 涨停基因（近 20 个交易日曾经涨停）
+const geneCyb = structuredClone(stock);
+geneCyb.kline = stock.kline.map((b, i) => {
+  if (i < 22) return { ...b, close: 14 + i * 0.1 };
+  if (i === 22) return { ...b, close: 19.32 }; // 16.10 * 1.20 = 19.32 (+20% 创业板涨停)
+  return { ...b, close: 19.32 + (i - 22) * 0.05 };
+});
+geneCyb.price = 20; geneCyb.open = 19.5; geneCyb.high = 20.1; geneCyb.low = 19.3;
+const geneRes = screenCandidates([geneCyb], params, { tradeDate, indexData: indexes }).top[0];
+assert.equal(geneRes.steps.x3.pass, true, "近 20 日出现 20% 涨停应命中涨停基因");
+assert.equal(geneRes.steps.x3.score, 5);
+assert.equal(geneRes.limit_up_count, 1);
+assert.equal(geneRes.last_limit_up_date, "2026-11-23");
+assert.equal(geneRes.score, 100, "满足全部八步与涨停基因应得满分 100");
+
+// 主板 10% 涨停（含四舍五入至分边界 5.04 -> 5.54, +9.92%）与未涨停（+9.5%）区分
+const mainBase = { ...structuredClone(stock), full_code: "sh600001", code: "600001", price: 6.0, open: 5.8, high: 6.02, low: 5.75, prev_close: 5.77, limit_up: 6.35 };
+mainBase.kline = stock.kline.map((b, i) => ({ ...b, close: i < 20 ? 5.04 : i === 20 ? 5.54 : 5.54 + (i - 20) * 0.03 }));
+const mainHit = screenCandidates([mainBase], { ...params, params: { ...params.params, board: "main" } }, { tradeDate }).top[0];
+assert.equal(mainHit.steps.x3.pass, true, "主板 5.04 -> 5.54 四舍五入涨停应命中");
+assert.equal(mainHit.steps.x3.score, 5);
+const mainMiss = structuredClone(mainBase);
+mainMiss.kline[20].close = 5.52; // +9.52% 未涨停
+const mainMissRes = screenCandidates([mainMiss], { ...params, params: { ...params.params, board: "main" } }, { tradeDate }).top[0];
+assert.equal(mainMissRes.steps.x3.pass, false, "主板涨幅 9.52% 不应误判为涨停");
+assert.equal(mainMissRes.steps.x3.score, 0);
+
+// 超出 20 日窗口不计分，调大 limit_up_days 后命中
+const oldLimit = structuredClone(stock);
+oldLimit.kline = stock.kline.map((b, i) => ({ ...b, close: i < 5 ? 12 : i === 5 ? 14.4 : 14.4 + (i - 5) * 0.2 }));
+assert.equal(screenCandidates([oldLimit], params, { tradeDate, indexData: indexes }).top[0].steps.x3.pass, false, "25 个交易日前的涨停不应计入近 20 日");
+assert.equal(screenCandidates([oldLimit], { ...params, params: { ...params.params, limit_up_days: 30 } }, { tradeDate, indexData: indexes }).top[0].steps.x3.pass, true, "扩大回看窗口至 30 日应命中");
+
+// limit_up_required 必选开关与参数校验
+const reqParams = { ...params, params: { ...params.params, limit_up_required: true } };
+const reqFail = screenCandidates([stock], reqParams, { tradeDate, indexData: indexes });
+assert.equal(reqFail.accepted, 0, "开启涨停基因必选后无涨停标的应被剔除");
+assert.ok(reqFail.rejected[0].reasons.some((r) => r.includes("涨停基因")));
+assert.equal(screenCandidates([geneCyb], reqParams, { tradeDate, indexData: indexes }).accepted, 1, "具备涨停基因标的应通过必选校验");
+assert.equal(screenCandidates([stock], paramsV1, { tradeDate, indexData: indexes }).top[0].steps.x3, undefined, "v1 基准模式保持兼容不含 x3");
+assert.throws(() => strategyParams({ limit_up_days: 0 }), /limit_up_days/);
+assert.throws(() => strategyParams({ limit_up_days: 121 }), /limit_up_days/);
+
+console.log("engine.test.mjs: v1/v2 双轨评分、Python基准、涨停基因、风控拦截、情绪仓位缩放与相关性去重通过");

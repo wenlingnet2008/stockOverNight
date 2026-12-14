@@ -35,7 +35,7 @@ const index=await fetchIndexData({...opts,indexCodes:['sz399006']});assert.equal
 const wrongIndex=await fetchIndexData({...opts,indexCodes:['sh000001']});assert.equal(wrongIndex.indexes.sh000001.price,3000);assert.equal(wrongIndex.indexes.sh000001.minutes.points.length,0);assert.ok(wrongIndex.warnings.some(w=>w.includes('拒绝')));
 const cfg={...DEFAULT_PARAMS,capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
 const result=await screenLive(cfg,{...opts,codes:['300001'],tradeDate});
-assert.equal(result.source,'KLineAPI');assert.equal(result.top[0].score,100);assert.equal(result.top[0].quote_time,'20261210143300');assert.equal(result.top[0].missingFactors.length,0);
+assert.equal(result.source,'KLineAPI');assert.equal(result.top[0].score,95);assert.equal(result.top[0].quote_time,'20261210143300');assert.equal(result.top[0].missingFactors.length,0);
 assert.ok(result.warnings.some(w=>w.includes('复权')));assert.ok(calls.every(u=>!u.host.includes('gtimg')));
 // 全板范围仍按原前缀枚举，不使用最多200名的涨幅榜。
 const universeCalls=[];await fetchBoardSnapshot('cyb',{...options,resolveDates:false,fetch:fixtureFetch(universeCalls)});

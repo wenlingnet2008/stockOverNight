@@ -336,7 +336,8 @@ export function createWorkbench(React, services) {
         pick.close_pos != null ? h('span', { className: 'wb-muted' }, '收盘日内位 ', mono(number(pick.close_pos * 100, 0) + '%', { className: 'wb-mono ' + (pick.close_pos < 0.72 ? 'wb-fall' : '') })) : null,
         pick.bias5 != null ? h('span', { className: 'wb-muted' }, 'MA5乖离 ', pnl(pick.bias5, true)) : null,
         pick.bias20 != null ? h('span', { className: 'wb-muted' }, 'MA20乖离 ', pnl(pick.bias20, true)) : null,
-        pick.bars_count != null ? h('span', { className: 'wb-muted' }, '日K ', mono(number(pick.bars_count, 0) + ' 根')) : null) : null,
+        pick.bars_count != null ? h('span', { className: 'wb-muted' }, '日K ', mono(number(pick.bars_count, 0) + ' 根')) : null,
+        pick.limit_up_count != null ? h('span', { className: 'wb-muted' }, '涨停基因 ', pick.limit_up_count > 0 ? h(Badge, { tone: 'buy' }, `${pick.limit_up_count}次` + (pick.last_limit_up_date ? ` · ${pick.last_limit_up_date.slice(5)}` : '')) : mono('无')) : null) : null,
       h('p', { className: 'wb-small wb-muted' }, '评分对应推荐快照；图表来源：' + sourceName(detail?.source) + ' · ' + (detail?.adjustment ?? '归档口径')),
       error ? h(Notice, { tone: 'error' }, error) : null,
       !detail && !error ? h('div', { className: 'wb-loading', role: 'status' }, '正在读取个股图表…') : null,
@@ -376,6 +377,7 @@ export function createWorkbench(React, services) {
       ['流通市值', (p) => mono(number(p.float_mv / 1e8) + ' 亿')],
       ['收盘位置', (p) => p.close_pos != null ? mono(number(p.close_pos * 100, 0) + '%') : '—'],
       ['MA5 / MA20 乖离', (p) => p.bias5 != null || p.bias20 != null ? h('span', { className: 'wb-mono' }, (p.bias5 != null ? pct(p.bias5) : '—') + ' / ' + (p.bias20 != null ? pct(p.bias20) : '—')) : '—'],
+      ['涨停基因', (p) => p.limit_up_count != null ? (p.limit_up_count > 0 ? h(Badge, { tone: 'buy' }, `${p.limit_up_count}次` + (p.last_limit_up_date ? ` (${p.last_limit_up_date.slice(5)})` : '')) : mono('无')) : '—'],
       ['通过步骤', (p) => h('span', { className: 'wb-row' }, h(StepDots, { steps: p.steps }), mono((p.passed_count ?? '—') + ' / 8'))],
       ['数据完整性', (p) => Object.values(p.steps ?? {}).some((s) => s.pass == null) ? h(Badge, { tone: 'warning' }, '存在未评估') : h(Badge, { tone: 'primary' }, '已评估')],
     ];

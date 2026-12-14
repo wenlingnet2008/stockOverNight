@@ -129,7 +129,7 @@ const originalFetch = globalThis.fetch; globalThis.fetch = marketFetch();
 try {
   const fetched = await call("overnight_fetch", { codes: ["300001"] }); assert.equal(fetched.stocks.length, 1);
   const automatic = await call("overnight_screen", { codes: ["300001"], tradeDate });
-  assert.equal(automatic.top[0].score, 100); assert.ok(automatic.quoteSnapshotFile); assert.ok(automatic.snapshot);
+  assert.equal(automatic.top[0].score, 95); assert.ok(automatic.quoteSnapshotFile); assert.ok(automatic.snapshot);
   assert.equal(automatic.quoteSnapshot, undefined, "完整快照通过文件路径返回，避免重复巨量工具输出");
   await assert.rejects(() => call("overnight_screen", { tradeDate: "../bad" }), /tradeDate/);
   await assert.rejects(() => call("overnight_plan", { tradeDate: "2026-12-09" }), /没有可用/);

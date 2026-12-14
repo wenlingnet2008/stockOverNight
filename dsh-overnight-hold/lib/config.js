@@ -37,6 +37,8 @@ export const Config = Schema.object({
     max_vol_expand: num(p.max_vol_expand, "今日量相对前5日均量上限（倍）", 0),
     max_corr: num(p.max_corr, "建仓标的20日收益最大相关性（0.1-1）", 0.1, 1),
     regime_control: Schema.boolean().default(p.regime_control).description("启用大盘情绪与市场广度动态仓位风控"),
+    limit_up_days: num(p.limit_up_days, "涨停基因回看交易日数（1-120）", 1, 120),
+    limit_up_required: Schema.boolean().default(p.limit_up_required).description("涨停基因必须满足（近 N 个交易日曾涨停）"),
   }).description("尾盘八步法：快照筛选与日K/分时深度校验").volatile(),
   plan: Schema.object({
     entryWindow: Schema.string().default(plan.entryWindow).description("尾盘买入窗口"), exitWindow: Schema.string().default(plan.exitWindow).description("次日卖出窗口"),
