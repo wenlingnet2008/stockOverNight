@@ -22,16 +22,19 @@ const snapshot = await fetchBoardSnapshot("cyb", { codes: [code], fetch }); asse
 let calls = 0;
 const recovered = await fetchQuotes([code], { retryDelayMs: 0, fetch: async (url) => ++calls === 1 ? { ok: false, status: 429 } : fetch(url) });
 assert.equal(calls, 2); assert.equal(recovered.diagnostics.retry_count, 1);
-// 快照收到 501 时，已排队的日 K、分时也应暂停，之后连同重试依次发出。
-const starts = [], paced = { retryDelayMs: 0, fetch: async (url) => {
+// 501 只跳过当前批次，后续快照、日 K 和分时继续按正常间隔发出。
+const starts = [], paced = { batchSize: 1, fetch: async (url) => {
   starts.push(performance.now());
   return starts.length === 1 ? { ok: false, status: 501 } : fetch(url);
 } };
-const [retried] = await Promise.all([fetchQuotes([code], paced), fetchKline(code, paced), fetchMinutes(code, paced)]);
-assert.equal(retried.diagnostics.retry_count, 1);
+const [skipped] = await Promise.all([fetchQuotes([code, "sz300002"], paced), fetchKline(code, paced), fetchMinutes(code, paced)]);
+assert.equal(skipped.diagnostics.retry_count, 0);
+assert.equal(skipped.diagnostics.failures[0].attempts, 1);
+assert.match(skipped.diagnostics.failures[0].error, /HTTP 501/);
+assert.ok(skipped.quotes.sz300002);
 assert.equal(starts.length, 4);
-assert.ok(starts[1] - starts[0] >= 1990, "501 后应暂停 2 秒");
-for (let i = 2; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 140, "并发请求和重试应错开发出");
+assert.ok(starts[1] - starts[0] < 1500, "501 不应触发 2 秒暂停");
+for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 140, "并发请求应错开发出");
 const partial = await fetchQuotes([code, "sz300002"], { batchSize: 1, retries: 0, fetch: async (url) => String(url).endsWith("sz300002") ? { ok: false, status: 503 } : fetch(url) });
 assert.equal(partial.diagnostics.failed_batches, 1); assert.equal(partial.diagnostics.partial, true);
 await assert.rejects(() => fetchQuotes([code], { retries: 0, fetch: async () => ({ ok: false, status: 403 }) }), /全部 1 个批次失败/);

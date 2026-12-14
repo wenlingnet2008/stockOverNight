@@ -45,7 +45,7 @@ let startQueue = Promise.resolve(), nextStart = 0;
 // 所有腾讯请求（含重试）按顺序发出，无需等待上一条响应。
 function waitForRequestSlot() {
   startQueue = startQueue.then(async () => {
-    // 等待期间其他请求可能收到 501/429，醒来后重新检查冷却时间。
+    // 等待期间其他请求可能收到 429，醒来后重新检查冷却时间。
     while (performance.now() < nextStart) await sleep(Math.ceil(nextStart - performance.now()));
     nextStart = performance.now() + REQUEST_INTERVAL_MS;
   });
@@ -56,9 +56,11 @@ async function request(url, options, format = "json") {
     await waitForRequestSlot();
     const response = await (options.fetch ?? globalThis.fetch)(url, { headers: HEADERS, signal: AbortSignal.timeout(options.timeoutMs ?? 8000) });
     if (!response.ok) {
-      if (response.status === 501 || response.status === 429) nextStart = performance.now() + COOLDOWN_MS;
-      await response.body?.cancel();
-      throw new MarketDataError(`行情接口 HTTP ${response.status}`, [408, 429].includes(response.status) || response.status >= 500);
+      const { status } = response;
+      if (status === 429) nextStart = performance.now() + COOLDOWN_MS;
+      try { await response.body?.cancel(); } catch { /* 保留原始 HTTP 状态 */ }
+      const retryable = status === 408 || status === 429 || (status >= 500 && status !== 501);
+      throw new MarketDataError(`行情接口 HTTP ${status}`, retryable);
     }
     if (format === "gbk") return new TextDecoder("gbk").decode(await response.arrayBuffer());
     return await response.json();
