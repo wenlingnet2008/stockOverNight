@@ -44,7 +44,7 @@ function render(node,path){
   if(key==='onKeyDown'){el.addEventListener('keydown',v);continue}
   if(key==='value'||key==='checked'||key==='disabled'||key==='open'||key==='hidden'){el[key]=v;continue}
   if(key.startsWith('aria-')){el.setAttribute(key,String(v));continue}
-  if(typeof v!=='function')el.setAttribute(key,String(v));
+  if(typeof v!=='function')el.setAttribute(svg&&key!=='viewBox'&&key!=='preserveAspectRatio'?key.replace(/[A-Z]/g,m=>'-'+m.toLowerCase()):key,String(v));
  }
  if(!props.dangerouslySetInnerHTML)el.append(render(props.children??[],path+'/children'));
  if(type==='select'&&props.value!=null)el.value=props.value;

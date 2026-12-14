@@ -30,6 +30,7 @@ with zipfile.ZipFile(archive) as package:
         assert required in files, required
     packaged = json.loads(files['package.json'])
     assert packaged['name'] == name and packaged['version'] == version
+    assert packaged['peerDependencies'] == manifest['peerDependencies'], 'Packaged SDK ranges differ from source'
     assert packaged['exports']['./client'] == './client.js'
     assert packaged['dsh']['client']['platform'] == 'web'
     client = files['client.js'].decode()
