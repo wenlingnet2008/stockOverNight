@@ -1,6 +1,6 @@
 {
   "name": "dsh-overnight-hold",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "A 股隔夜持股工作台组合包：Stitch 六页界面、八步筛选、用户确认模拟交易与 SQLite 盈亏记录",
@@ -49,8 +49,8 @@
     "verify": "node scripts/verify-install.mjs",
     "preview": "node scripts/preview.mjs",
     "preview:build": "node scripts/build-preview.mjs",
-    "check": "node --check components/workbench.js && node --check index.js && node --check client.js && node --check lib/config.js && node --check lib/engine.js && node --check lib/journal.js && node --check lib/market.js && node --check lib/prompt.js && node --check lib/store.js && node --check lib/strategy.js && node --check lib/recommendations.js && node --check lib/database.js && node --check lib/trading-service.js && node --check lib/market-tencent.js && node --check lib/market-klineapi.js && node --check lib/chat-trading.js",
-    "test": "node test/engine.test.mjs && node test/market.test.mjs && node test/klineapi.test.mjs && node test/database.test.mjs && node test/chat-trading.test.mjs && node test/recommendations.test.mjs && node test/client.test.mjs && node --import ./test/stubs/loader.mjs test/trading-service.test.mjs && node --import ./test/stubs/loader.mjs test/service-reload.test.mjs && node --import ./test/stubs/loader.mjs test/simulation-tool.test.mjs && node --import ./test/stubs/loader.mjs test/smoke.mjs",
+    "check": "node --check components/workbench.js && node --check index.js && node --check client.js && node --check lib/audit.js && node --check lib/config.js && node --check lib/engine.js && node --check lib/journal.js && node --check lib/market.js && node --check lib/prompt.js && node --check lib/store.js && node --check lib/strategy.js && node --check lib/recommendations.js && node --check lib/database.js && node --check lib/trading-service.js && node --check lib/market-tencent.js && node --check lib/market-klineapi.js && node --check lib/chat-trading.js",
+    "test": "node test/engine.test.mjs && node test/audit.test.mjs && node test/market.test.mjs && node test/klineapi.test.mjs && node test/database.test.mjs && node test/chat-trading.test.mjs && node test/recommendations.test.mjs && node test/client.test.mjs && node --import ./test/stubs/loader.mjs test/trading-service.test.mjs && node --import ./test/stubs/loader.mjs test/service-reload.test.mjs && node --import ./test/stubs/loader.mjs test/simulation-tool.test.mjs && node --import ./test/stubs/loader.mjs test/smoke.mjs",
     "build:ui": "node scripts/build-workbench.mjs",
     "test:ui": "node test/workbench-browser.test.mjs",
     "prepackage": "node scripts/build-workbench.mjs",

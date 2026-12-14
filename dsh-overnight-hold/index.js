@@ -9,10 +9,11 @@ import { defineTool } from "@deepseek-ai/dsh-tools";
 import { isAbsolute, join } from "node:path";
 import { stat } from "node:fs/promises";
 import { fetchBoardSnapshot, fetchIndexData, fetchKline, fetchMinutes, screenLive, marketOptions, MARKET_PROVIDERS } from "./lib/market.js";
-import { BOARD_CONFIG, STEP_NAMES } from "./lib/strategy.js";
+import { BOARD_CONFIG, BOARD_PRESETS, STEP_NAMES } from "./lib/strategy.js";
 import { Config, effectiveConfig } from "./lib/config.js";
 import { buildPlan, FIELD_ALIASES, screenCandidates } from "./lib/engine.js";
 import { listEntries, recordEntries, summarizeJournal } from "./lib/journal.js";
+import { evaluatePendingOutcomes, summarizeOutcomes } from "./lib/audit.js";
 import { withDatabase } from "./lib/database.js";
 import { confirmChatOrder } from "./lib/chat-trading.js";
 import { archiveRecommendation, archiveRecommendationPlan, importRecommendationFiles } from "./lib/recommendations.js";
@@ -23,7 +24,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
-const VERSION = "0.5.2";
+const VERSION = "0.6.0";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;
@@ -109,8 +110,9 @@ export function apply(ctx, config) {
           { stage: "execute", tool: "overnight_journal", output: "成交回报" },
           { stage: "review", tool: "overnight_journal", output: "胜率、均收益、盈亏比" },
         ],
-        scoring: { maxScore: 100, steps: STEP_NAMES, rubric: "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" },
+        scoring: { version: params.params.scoring_version, maxScore: 100, steps: STEP_NAMES, rubric: params.params.scoring_version === "v1" ? "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" : "v2: s1=5 s2=10 s3=10(连续健康带) s4=0 s5/s6/s7/s8=15 each(天量/乖离/回落风控) x1=5 x2=10(收盘强度与尾盘质量)" },
         boards: BOARD_CONFIG,
+        boardPresets: BOARD_PRESETS,
         extensions: ["回测：复用八步法纯函数，历史快照、日K与同期分时由调用方提供"],
         config: {
           market: params.market,
@@ -234,7 +236,7 @@ export function apply(ctx, config) {
       const capital = Number(args.capital ?? params.capital);
       if (!Number.isFinite(capital) || capital <= 0) throw new Error("capital 必须是正数（元）");
       const effective = args.topN === undefined ? params : { ...params, topN: args.topN };
-      const plan = { ...buildPlan({ picks, params: effective, capital, tradeDate }),
+      const plan = { ...buildPlan({ picks, params: effective, capital, tradeDate, marketRegime: sourceScreen?.market?.regime }),
         ...(sourceScreen?.recommendationId ? { recommendationId: sourceScreen.recommendationId, screenGeneratedAt: sourceScreen.generatedAt } : {}) };
 
       let saved = null;
@@ -294,19 +296,20 @@ export function apply(ctx, config) {
   register({
     name: "overnight_journal",
     description:
-      "记录成交回报、回看历史记录、汇总已平仓交易的胜率与盈亏比。记录动作只追加，不回改历史。",
+      "记录成交回报、回看历史记录、汇总已平仓交易的胜率与盈亏比，或用 action=audit 回填历史推荐的 T+1 表现做因子归因。记录动作只追加，不回改历史。",
     parameters: {
       action: {
         type: "string",
-        enum: ["record", "list", "stats"],
+        enum: ["record", "list", "stats", "audit"],
         required: true,
-        description: "record 追加成交；list 看最近记录；stats 汇总已平仓交易",
+        description: "record 追加成交；list 看最近记录；stats 汇总已平仓交易；audit 回填并汇总历史推荐的 T+1 实际表现与因子归因",
       },
       entries: {
         type: "json",
         description: "record 时必填：数组，元素含 tradeDate、code、name、action（buy/sell）、price、shares，可选 score、note",
       },
-      limit: { type: "integer", description: "list 返回条数，默认 20" },
+      limit: { type: "integer", description: "list 返回条数（默认 20），或 audit 单次最多回填条数（默认 80）" },
+      refresh: { type: "boolean", description: "audit 时是否拉取日K回填未评估记录，默认 true" },
     },
     output: { schema: { type: "json" }, render: (_args, value) => asJsonResult(value) },
     async execute(args, exec) {
@@ -319,6 +322,23 @@ export function apply(ctx, config) {
         return recordEntries(stateDir, args.entries);
       }
       if (args.action === "list") return listEntries(stateDir, args.limit ?? 20);
+      if (args.action === "audit") {
+        const opts = marketOptions(params), today = shanghaiDate();
+        if (args.refresh === false) {
+          return withDatabase(stateDir, (db) => {
+            importRecommendationFiles(stateDir, db);
+            return { evaluated: 0, skipped: 0, failed: 0, pendingCount: db.pendingOutcomeTargets(today, 1000).length, warnings: [], summary: summarizeOutcomes(db.listOutcomes(500)) };
+          });
+        }
+        return evaluatePendingOutcomes({
+          readTargets: (day, lim) => withDatabase(stateDir, (db) => { importRecommendationFiles(stateDir, db); return db.pendingOutcomeTargets(day, lim); }),
+          writeOutcomes: (_rows, finalize) => withDatabase(stateDir, (db) => finalize(db)),
+          fetchKline: (code, o) => fetchKline(code, { ...opts, ...o }),
+          source: MARKET_PROVIDERS[opts.provider] ?? opts.provider,
+          today,
+          limit: args.limit ?? 80,
+        });
+      }
       return summarizeJournal(stateDir, params);
     },
   });

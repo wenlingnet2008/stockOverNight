@@ -27,6 +27,7 @@ ctx.invocation.peer.principal.kind="guest";
 await assert.rejects(()=>service.dashboard({sessionId:"session-test"}),/仅允许本机用户/);
 await assert.rejects(()=>service.orderDetails({sessionId:"session-test",orderId:prepared.order.id}),/仅允许本机用户/);
 await assert.rejects(()=>service.stockDetails({sessionId:"session-test",recommendationId:saved.recommendationId,code:"300001"}),/仅允许本机用户/);
+await assert.rejects(()=>service.evaluateOutcomes({sessionId:"session-test"}),/仅允许本机用户/);
 await assert.rejects(()=>service.confirmOrder({sessionId:"session-test",orderId:prepared.order.id,confirmationToken:prepared.confirmationToken,userConfirmed:true}),/仅允许本机用户/);
 ctx.invocation.peer.principal.kind="owner";
 await assert.rejects(()=>service.dashboard({sessionId:"bad-session"}),/不存在/);
@@ -35,7 +36,7 @@ const archiveDetail=await service.stockDetails({sessionId:"session-test",recomme
 assert.equal(archiveDetail.historical,true);assert.deepEqual(archiveDetail.kline,[]);assert.equal(archiveDetail.minutes,null);
 await assert.rejects(()=>service.stockDetails({sessionId:"session-test",recommendationId:archived.recommendationId,code:"300099"}),/不在所选推荐/);
 const metadata=Object.getPrototypeOf(service)['@deepseek-ai/dsh-typert-protocol/remote-methods'];
-assert.deepEqual(metadata.methods.map((m)=>m.method),['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails']);
+assert.deepEqual(metadata.methods.map((m)=>m.method),['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes']);
 // 模拟下单复核与估值都跟随当前行情源；不会仅切换选股接口。
 service.quote=Object.getPrototypeOf(service).quote;
 const originalFetch=globalThis.fetch, originalKey=process.env.KLINEAPI_KEY, hosts=[];

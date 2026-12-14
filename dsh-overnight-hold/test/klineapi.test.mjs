@@ -39,8 +39,8 @@ assert.equal(result.source,'KLineAPI');assert.equal(result.top[0].score,100);ass
 assert.ok(result.warnings.some(w=>w.includes('复权')));assert.ok(calls.every(u=>!u.host.includes('gtimg')));
 // 全板范围仍按原前缀枚举，不使用最多200名的涨幅榜。
 const universeCalls=[];await fetchBoardSnapshot('cyb',{...options,resolveDates:false,fetch:fixtureFetch(universeCalls)});
-const batches=universeCalls.filter(u=>u.pathname==='/v1/batch');assert.equal(batches.length,40);assert.ok(batches.every(u=>u.searchParams.get('codes').split(',').length<=50));
-const symbols=batches.flatMap(u=>u.searchParams.get('codes').split(','));assert.ok(symbols.includes('300000')&&symbols.includes('301999'));
+const batches=universeCalls.filter(u=>u.pathname==='/v1/batch');assert.equal(batches.length,60);assert.ok(batches.every(u=>u.searchParams.get('codes').split(',').length<=50));
+const symbols=batches.flatMap(u=>u.searchParams.get('codes').split(','));assert.ok(symbols.includes('300000')&&symbols.includes('301999')&&symbols.includes('302999'));
 let attempts=0;
 await fetchStocks(['300001'],{...opts,retries:1,retryDelayMs:0,fetch:async(url)=>++attempts===1?{ok:false,status:429,json:async()=>({code:429})}:fetch(url),resolveDates:false});assert.equal(attempts,2);
 for(const status of [401,403]){

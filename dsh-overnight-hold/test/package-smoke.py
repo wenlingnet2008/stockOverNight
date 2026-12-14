@@ -60,7 +60,7 @@ const {DEFAULT_PARAMS,buildPlan}=await import(new URL('lib/engine.js',root));
 const {withDatabase}=await import(new URL('lib/database.js',root));
 const config={...structuredClone(DEFAULT_PARAMS),stateDir:join(fileURLToPath(root),'isolated-account'),capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
 let service,mount;
-const methods=['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails'];
+const methods=['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes'];
 const child={invocation:{peer:{principal:{kind:'owner'}}},sessions:{get:id=>id==='package-test'?{header:{cwd:config.stateDir}}:undefined},workingDirectory:{get:()=>config.stateDir},get:()=>undefined,
  onRemoteServiceMount(instance,name){assert.equal(name,'overnightTrading');service=instance;assert.deepEqual(Object.getPrototypeOf(instance)['@deepseek-ai/dsh-typert-protocol/remote-methods'].methods.map(m=>m.method),methods);}};
 const ctx={inject(names,callback){if(names.includes('typert'))mount=callback;},tools:{register(){}},systemPrompt:{section(){}},get:()=>undefined};
@@ -79,7 +79,7 @@ assert.equal((await service.stockDetails({sessionId:'package-test',recommendatio
 let ui;
 globalThis.window={__ModuleLoader__:{load(definition){ui=definition.factory(id=>{assert.equal(id,'react');return {createElement(){}};});}}};
 await import(new URL('client.js',root));assert.ok(ui.inject.includes('connection'));assert.equal(typeof ui.apply,'function');
-console.log('解压组合包验证通过：客户端加载、九个 RPC 注册、推荐计划、逐笔确认、成交回执与历史详情');
+console.log('解压组合包验证通过：客户端加载、十个 RPC 注册、推荐计划、逐笔确认、成交回执与历史详情');
 ''', encoding='utf-8')
         tested = subprocess.run(['node', '--import', str(root / 'test/stubs/loader.mjs'), str(smoke), installed.as_uri() + '/'],
                                 cwd=target, capture_output=True, text=True, check=True)

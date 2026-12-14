@@ -29,8 +29,10 @@ export class TradingDatabase {
       CREATE TABLE IF NOT EXISTS simulation_realized_pnl(id INTEGER PRIMARY KEY AUTOINCREMENT,sell_fill_id TEXT NOT NULL REFERENCES simulation_fills(id),lot_id TEXT NOT NULL REFERENCES simulation_lots(id),code TEXT NOT NULL,shares INTEGER NOT NULL,proceeds_cents INTEGER NOT NULL,cost_cents INTEGER NOT NULL,sell_fee_cents INTEGER NOT NULL,pnl_cents INTEGER NOT NULL,created_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS simulation_marks(code TEXT PRIMARY KEY,price_cents INTEGER NOT NULL,quote_time TEXT NOT NULL,marked_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS simulation_valuations(id INTEGER PRIMARY KEY AUTOINCREMENT,valued_at TEXT NOT NULL,payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS recommendation_outcomes(run_id TEXT NOT NULL REFERENCES recommendation_runs(id),code TEXT NOT NULL,trade_date TEXT NOT NULL,next_trade_date TEXT NOT NULL,entry_price_cents INTEGER NOT NULL,open_cents INTEGER,high_cents INTEGER,low_cents INTEGER,close_cents INTEGER,open_pct REAL,high_pct REAL,low_pct REAL,close_pct REAL,source TEXT NOT NULL,evaluated_at TEXT NOT NULL,PRIMARY KEY(run_id,code));
       CREATE INDEX IF NOT EXISTS recommendation_time ON recommendation_runs(trade_date DESC,generated_at DESC);
       CREATE INDEX IF NOT EXISTS lots_open ON simulation_lots(code,shares_remaining);
+      CREATE INDEX IF NOT EXISTS outcomes_date ON recommendation_outcomes(trade_date DESC,next_trade_date DESC);
       PRAGMA user_version=1;`);
   }
   close() { this.db.close(); }
@@ -216,6 +218,50 @@ export class TradingDatabase {
       this.event(id,"user_confirmed",{ fillId, simulated: true, ...confirmation });
       return { order: this.getOrder(id), duplicate: false };
     });
+  }
+  saveOutcome(row) {
+    this.db.prepare(`INSERT OR REPLACE INTO recommendation_outcomes
+      (run_id,code,trade_date,next_trade_date,entry_price_cents,open_cents,high_cents,low_cents,close_cents,open_pct,high_pct,low_pct,close_pct,source,evaluated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      row.runId, String(row.code), row.tradeDate, row.nextTradeDate, cents(row.entryPrice),
+      row.open == null ? null : cents(row.open), row.high == null ? null : cents(row.high),
+      row.low == null ? null : cents(row.low), row.close == null ? null : cents(row.close),
+      row.openPct ?? null, row.highPct ?? null, row.lowPct ?? null, row.closePct ?? null,
+      String(row.source ?? ""), row.evaluatedAt ?? timeNow(),
+    );
+  }
+  pendingOutcomeTargets(today = dateNow(), limit = 80) {
+    return this.db.prepare(`SELECT s.run_id,s.code,s.name,r.trade_date,s.price_cents
+      FROM recommendation_stocks s
+      JOIN recommendation_runs r ON r.id=s.run_id
+      LEFT JOIN recommendation_outcomes o ON o.run_id=s.run_id AND o.code=s.code
+      WHERE o.run_id IS NULL AND r.trade_date<? AND s.price_cents>0
+      ORDER BY r.trade_date DESC,s.rank ASC LIMIT ?`).all(today, limit)
+      .map((r) => ({ runId: r.run_id, code: r.code, name: r.name, tradeDate: r.trade_date, entryPrice: money(r.price_cents) }));
+  }
+  listOutcomes(limit = 500) {
+    return this.db.prepare(`SELECT o.*,s.name,s.rank,s.score,s.payload AS stock_payload,r.payload AS run_payload
+      FROM recommendation_outcomes o
+      LEFT JOIN recommendation_stocks s ON s.run_id=o.run_id AND s.code=o.code
+      LEFT JOIN recommendation_runs r ON r.id=o.run_id
+      ORDER BY o.trade_date DESC,o.next_trade_date DESC,s.rank ASC LIMIT ?`).all(limit)
+      .map((row) => {
+        const stock = row.stock_payload ? decode(row.stock_payload) : {};
+        const run = row.run_payload ? decode(row.run_payload) : {};
+        return {
+          runId: row.run_id, code: row.code, name: row.name ?? stock.name ?? row.code,
+          rank: row.rank ?? stock.rank ?? null, score: row.score ?? stock.score ?? null,
+          tradeDate: row.trade_date, nextTradeDate: row.next_trade_date,
+          entryPrice: money(row.entry_price_cents),
+          open: row.open_cents == null ? null : money(row.open_cents),
+          high: row.high_cents == null ? null : money(row.high_cents),
+          low: row.low_cents == null ? null : money(row.low_cents),
+          close: row.close_cents == null ? null : money(row.close_cents),
+          openPct: row.open_pct, highPct: row.high_pct, lowPct: row.low_pct, closePct: row.close_pct,
+          source: row.source, evaluatedAt: row.evaluated_at,
+          steps: stock.steps ?? {}, regimeLevel: run.market?.regime?.level ?? "unknown",
+        };
+      });
   }
   markToMarket(quotes, capital, tradeDate = dateNow()) {
     return this.transaction(() => {

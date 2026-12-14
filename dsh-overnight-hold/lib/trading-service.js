@@ -3,9 +3,10 @@ import { TypertRemoteService, Remote } from "@deepseek-ai/dsh-typert-protocol";
 import { join, isAbsolute } from "node:path";
 import { withDatabase } from "./database.js";
 import { importRecommendationFiles, archiveRecommendation, archiveRecommendationPlan, recommendationSummary } from "./recommendations.js";
-import { fetchStocks, fetchKline, fetchMinutes, screenLive, marketOptions } from "./market.js";
+import { fetchStocks, fetchKline, fetchMinutes, screenLive, marketOptions, MARKET_PROVIDERS } from "./market.js";
 import { fullCode, shanghaiDate } from "./strategy.js";
 import { buildPlan } from "./engine.js";
+import { evaluatePendingOutcomes, summarizeOutcomes } from "./audit.js";
 import { ensureDir, writeJsonAtomic } from "./store.js";
 export class OvernightTradingService extends TypertRemoteService {
   constructor(ctx, currentParams) {
@@ -39,10 +40,12 @@ export class OvernightTradingService extends TypertRemoteService {
       const selectedId=request.recommendationId??records[0]?.id;
       const screen=selectedId?db.getRecommendation(selectedId):null;
       const row=records.find((r)=>r.id===selectedId)??(screen?recommendationSummary(screen):null);
+      const hasOutcomes = typeof db.listOutcomes === "function";
+      const auditSummary = hasOutcomes ? { ...summarizeOutcomes(db.listOutcomes(500)), pendingCount: db.pendingOutcomeTargets(shanghaiDate(), 1000).length } : { total: 0, overall: { count: 0 }, byScoreBand: [], byStep: [], byRegime: [], recent: [], pendingCount: 0 };
       return {status:"ready",records,latestId:records[0]?.id??null,selected:screen?{record:row,screen,plan:db.getPlan(selectedId)}:null,
         account:db.summary(params.capital),linkedOrders:screen?db.db.prepare("SELECT * FROM simulation_orders WHERE run_id=? ORDER BY created_at DESC,rowid DESC").all(selectedId).map((o)=>db.orderView(o)):[],
-        strategy:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,plan:params.plan,market:params.market},
-        warnings:[],database:"SQLite",simulation:true};
+        strategy:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,params:params.params,plan:params.plan,market:params.market},
+        auditSummary,warnings:[],database:"SQLite",simulation:true};
     });
   }
   async stockDetails(request) {
@@ -105,19 +108,29 @@ export class OvernightTradingService extends TypertRemoteService {
   async generateRecommendations(request) {
     const {stateDir,params}=await this.scope(request),result=await screenLive(params);
     const {quoteSnapshot,...screen}=result;
-    const saved=archiveRecommendation(stateDir,{...screen,paramsForPlan:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,plan:params.plan,fees:params.fees}});
+    const saved=archiveRecommendation(stateDir,{...screen,paramsForPlan:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,params:params.params,plan:params.plan,fees:params.fees}});
     writeJsonAtomic(join(ensureDir(join(stateDir,"screens")),saved.tradeDate+".json"),saved);
     if(quoteSnapshot)writeJsonAtomic(join(ensureDir(join(stateDir,"quotes")),saved.board+"-"+saved.tradeDate+".json"),{stocks:quoteSnapshot});
-    const plan={...buildPlan({picks:saved.top,params,capital:params.capital,tradeDate:saved.tradeDate}),recommendationId:saved.recommendationId,screenGeneratedAt:saved.generatedAt};
+    const plan={...buildPlan({picks:saved.top,params,capital:params.capital,tradeDate:saved.tradeDate,marketRegime:saved.market?.regime}),recommendationId:saved.recommendationId,screenGeneratedAt:saved.generatedAt};
     archiveRecommendationPlan(stateDir,plan,saved);
     writeJsonAtomic(join(ensureDir(join(stateDir,"plans")),plan.tradeDate+".json"),plan);
     return {recommendationId:saved.recommendationId,count:saved.top.length,simulation:false};
+  }
+  async evaluateOutcomes(request) {
+    const {stateDir,params}=await this.scope(request);
+    const opts=marketOptions(params), source=MARKET_PROVIDERS[opts.provider]??opts.provider, today=shanghaiDate();
+    return evaluatePendingOutcomes({
+      readTargets:(day,lim)=>withDatabase(stateDir,(db)=>{importRecommendationFiles(stateDir,db);return db.pendingOutcomeTargets(day,lim);}),
+      writeOutcomes:(_rows,finalize)=>withDatabase(stateDir,(db)=>finalize(db)),
+      fetchKline:(code,o)=>fetchKline(code,{...opts,...o}),
+      source,today,limit:Number(request?.limit)||80,
+    });
   }
 }
 // 在实例进入 Cordis 服务注册前完成元数据；Gateway 首次发现就能读取全部端点。
 // Remote 标准初始化器只写入类原型，用无副作用的原型对象承载即可。
 const remoteDeclaration = Object.create(OvernightTradingService.prototype);
-for(const name of ["dashboard","prepareOrder","reviewOrder","confirmOrder","cancelOrder","refreshPnl","generateRecommendations","stockDetails","orderDetails"]){
+for(const name of ["dashboard","prepareOrder","reviewOrder","confirmOrder","cancelOrder","refreshPnl","generateRecommendations","stockDetails","orderDetails","evaluateOutcomes"]){
   const initializers=[];
   Remote(name)(OvernightTradingService.prototype[name],{kind:"method",name,private:false,static:false,addInitializer:(fn)=>initializers.push(fn)});
   for(const initialize of initializers)initialize.call(remoteDeclaration);

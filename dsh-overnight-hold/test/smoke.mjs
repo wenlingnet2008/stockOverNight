@@ -73,6 +73,8 @@ const summary = await call("overnight_strategy", {});
 assert.equal(summary.plugin, "dsh-overnight-hold");
 assert.equal(summary.pipeline.length, 5);
 assert.equal(summary.config.topN, 2);
+assert.equal(summary.scoring.version, "v2");
+assert.ok(summary.boardPresets?.cyb && summary.boardPresets?.main);
 assert.ok(summary.fields.code.includes("代码"));
 
 // 4. 筛选 → 快照落盘
@@ -102,6 +104,9 @@ const stats = await call("overnight_journal", { action: "stats" });
 assert.equal(stats.closedTrades, 1);
 assert.equal(stats.winRatePct, 100);
 assert.ok(stats.totalRealizedPnl > 0);
+const audit = await call("overnight_journal", { action: "audit", refresh: false });
+assert.equal(audit.evaluated, 0);
+assert.ok(typeof audit.pendingCount === "number" && audit.summary && typeof audit.summary.total === "number");
 
 // 7. 失败路径可读
 await assert.rejects(() => call("overnight_screen", { candidates: [] }), /candidates 为空/);

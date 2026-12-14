@@ -283,7 +283,21 @@ window.__ModuleLoader__.load({
   "candidateUnit": "只",
   "scoreMaxSub": "满分 100 分",
   "archiveSub": "SQLite 留档",
-  "deployPctSub": "计划仓位"
+  "deployPctSub": "计划仓位",
+  "scoringVersion": "评分引擎版本",
+  "versionV2": "v2 · 增强风控（推荐）",
+  "versionV1": "v1 · 原 Python 基准",
+  "minScore": "建仓最低入围分",
+  "minAmountWan": "最小日成交额（万）",
+  "minListBars": "次新门槛（最少日K）",
+  "maxBiasMa5": "MA5 最大乖离（%）",
+  "maxBiasMa20": "MA20 最大乖离（%）",
+  "maxTailPullback": "尾盘最大回落（%）",
+  "minClosePos": "收盘日内位置下限",
+  "maxVolExpand": "天量放量上限（倍）",
+  "maxCorr": "20日相关性上限",
+  "regimeControl": "大盘情绪动态仓位风控",
+  "regimeControlDesc": "普跌避险自动建议空仓，弱势自动按情绪系数缩减建仓预算。"
 };
 
     const en = {
@@ -552,7 +566,21 @@ window.__ModuleLoader__.load({
   "candidateUnit": "names",
   "scoreMaxSub": "Out of 100 pts",
   "archiveSub": "SQLite archive",
-  "deployPctSub": "Deployed"
+  "deployPctSub": "Deployed",
+  "scoringVersion": "Scoring engine",
+  "versionV2": "v2 · Enhanced risk controls",
+  "versionV1": "v1 · Legacy Python baseline",
+  "minScore": "Min plan score",
+  "minAmountWan": "Min daily turnover value (10k)",
+  "minListBars": "Min K-line bars",
+  "maxBiasMa5": "Max MA5 bias (%)",
+  "maxBiasMa20": "Max MA20 bias (%)",
+  "maxTailPullback": "Max tail pullback (%)",
+  "minClosePos": "Min intraday close pos",
+  "maxVolExpand": "Max volume climax (x)",
+  "maxCorr": "Max 20d correlation",
+  "regimeControl": "Market regime sizing",
+  "regimeControlDesc": "Automatically scales planned budget in weak markets and suggests cash in broad sell-offs."
 };
 
     const FIELD_META = {
@@ -668,6 +696,17 @@ window.__ModuleLoader__.load({
     "max": 100,
     "step": 1
   },
+  "params.scoring_version": { "kind": "select", "options": ["v2", "v1"] },
+  "params.min_score": { "kind": "number", "min": 0, "max": 100, "step": 1 },
+  "params.min_amount_wan": { "kind": "number", "min": 0, "step": 500 },
+  "params.min_list_bars": { "kind": "number", "min": 0, "max": 120, "step": 1, "integer": true },
+  "params.max_bias_ma5": { "kind": "number", "min": 0, "step": 0.5 },
+  "params.max_bias_ma20": { "kind": "number", "min": 0, "step": 1 },
+  "params.max_tail_pullback": { "kind": "number", "min": 0, "step": 0.1 },
+  "params.min_close_pos": { "kind": "number", "min": 0, "max": 1, "step": 0.02 },
+  "params.max_vol_expand": { "kind": "number", "min": 0, "step": 0.5 },
+  "params.max_corr": { "kind": "number", "min": 0.1, "max": 1, "step": 0.05 },
+  "params.regime_control": { "kind": "boolean" },
   "plan.entryWindow": {
     "kind": "text"
   },
@@ -797,6 +836,17 @@ window.__ModuleLoader__.load({
   "params.s7_required": "s7Required",
   "params.s8_required": "s8Required",
   "params.s7_ratio": "s7Ratio",
+  "params.scoring_version": "scoringVersion",
+  "params.min_score": "minScore",
+  "params.min_amount_wan": "minAmountWan",
+  "params.min_list_bars": "minListBars",
+  "params.max_bias_ma5": "maxBiasMa5",
+  "params.max_bias_ma20": "maxBiasMa20",
+  "params.max_tail_pullback": "maxTailPullback",
+  "params.min_close_pos": "minClosePos",
+  "params.max_vol_expand": "maxVolExpand",
+  "params.max_corr": "maxCorr",
+  "params.regime_control": "regimeControl",
   "plan.entryWindow": "entryWindow",
   "plan.exitWindow": "exitWindow",
   "plan.forceExitTime": "forceExitTime",
@@ -820,10 +870,17 @@ window.__ModuleLoader__.load({
       return current;
     };
 
+    const DEFAULT_FIELD_VALUES = {
+      "params.scoring_version": "v2", "params.min_score": 72, "params.min_amount_wan": 5000, "params.min_list_bars": 20,
+      "params.max_bias_ma5": 10, "params.max_bias_ma20": 22, "params.max_tail_pullback": 1.0, "params.min_close_pos": 0.72,
+      "params.max_vol_expand": 8.0, "params.max_corr": 0.75, "params.regime_control": true,
+    };
+
     const toDraft = (value) => {
       const draft = {};
       for (const field of ALL_FIELDS) {
-        const raw = getPath(value, field.split("."));
+        let raw = getPath(value, field.split("."));
+        if (raw === undefined || raw === null) raw = DEFAULT_FIELD_VALUES[field];
         const boolean = FIELD_META[field].kind === "boolean";
         draft[field] = raw === undefined || raw === null ? "" : boolean ? Boolean(raw) : String(raw);
       }
@@ -873,12 +930,14 @@ window.__ModuleLoader__.load({
       "capital": "元", "maxPositionPct": "%", "cashBufferPct": "%", "params.pct_min": "%", "params.pct_max": "%",
       "params.turnover_min": "%", "params.turnover_max": "%", "params.mv_min": "亿", "params.mv_max": "亿",
       "params.amp_min": "%", "params.amp_max": "%", "params.s7_ratio": "%", "plan.takeProfitGapPct": "%", "plan.stopLossGapPct": "%",
+      "params.min_score": "分", "params.min_amount_wan": "万", "params.min_list_bars": "根",
+      "params.max_bias_ma5": "%", "params.max_bias_ma20": "%", "params.max_tail_pullback": "%", "params.max_vol_expand": "倍",
     };
     function Control({ id, meta, value, disabled, onChange, t, invalid }) {
       const controlId = "oh-" + id;
       const props = { id: controlId, value, disabled, "aria-label": t(LABELS[id]), "aria-invalid": invalid || undefined,
         onChange: (event) => onChange(event.target.value) };
-      const names = { cyb: "boardCyb", main: "boardMain", scb: "boardScb", all: "boardAll", tencent: "providerTencent", klineapi: "providerKlineapi" };
+      const names = { cyb: "boardCyb", main: "boardMain", scb: "boardScb", all: "boardAll", tencent: "providerTencent", klineapi: "providerKlineapi", v2: "versionV2", v1: "versionV1" };
       const unit = UNITS[id];
       return h("div", { className: "oh-control" + (unit ? " has-unit" : "") },
         meta.kind === "select" ? h("select", props, meta.options.map((option) => h("option", { key: option, value: option }, t(names[option]))))
@@ -891,6 +950,7 @@ window.__ModuleLoader__.load({
       "params.s6_required": { title: "s6Title", desc: "s6Desc", mode: true },
       "params.s7_required": { title: "s7Title", desc: "s7Desc", mode: true },
       "params.s8_required": { title: "s8Title", desc: "s8Desc", mode: true },
+      "params.regime_control": { title: "regimeControl", desc: "regimeControlDesc", simple: true },
     };
     const RANGE_LABELS = { pct: "① 涨幅区间", turnover: "③ 换手率区间", mv: "④ 流通市值区间", amp: "振幅区间" };
     function Field({ id, meta, value, disabled, onChange, t, label, invalid }) {
@@ -902,7 +962,7 @@ window.__ModuleLoader__.load({
             h("label", { htmlFor: "oh-" + id, className: rich ? "oh-toggle-title" : "" }, rich ? t(rich.title) : (label ?? t(LABELS[id]))),
             rich ? h("span", { className: "wb-small wb-muted" }, t(rich.desc)) : null),
           h("div", { className: "oh-toggle-meta" },
-            rich ? h("span", { className: "wb-badge " + (checked ? "primary" : "neutral") }, checked ? t("requiredLabel") : t("scoringOnly")) : null,
+            rich ? h("span", { className: "wb-badge " + (checked ? "primary" : "neutral") }, rich.simple ? (checked ? "已开启" : "已关闭") : (checked ? t("requiredLabel") : t("scoringOnly"))) : null,
             h("input", { id: "oh-" + id, className: "oh-toggle-input", type: "checkbox", role: "switch", checked, disabled,
               "aria-label": t(LABELS[id]), onChange: (event) => onChange(event.target.checked) })));
       }
@@ -962,7 +1022,8 @@ window.__ModuleLoader__.load({
         for (const field of ALL_FIELDS) {
           const meta = FIELD_META[field];
           const raw = draft[field];
-          const current = getPath(snapshot.value, field.split("."));
+          let current = getPath(snapshot.value, field.split("."));
+          if (current === undefined) current = DEFAULT_FIELD_VALUES[field];
           let next;
           if (meta.kind === "boolean") {
             next = Boolean(raw);
@@ -1027,13 +1088,22 @@ window.__ModuleLoader__.load({
         const defaults = toDraft({
           market: { provider: draft["market.provider"] || "klineapi" },
           capital: 100000, topN: 3, maxPositionPct: 35, cashBufferPct: 20,
-          params: { board: "cyb", pct_min: 2.5, pct_max: 6, vr_min: 1.5, turnover_min: 3, turnover_max: 10, mv_min: 50, mv_max: 200, amp_min: 3, amp_max: 9, buy_ratio_min: 1.1, exclude_st: true, s5_required: false, s6_required: false, s7_required: false, s8_required: false, s7_ratio: 80, top_n: 10 },
+          params: { board: "cyb", pct_min: 2.5, pct_max: 6, vr_min: 1.5, turnover_min: 3, turnover_max: 10, mv_min: 50, mv_max: 200, amp_min: 3, amp_max: 9, buy_ratio_min: 1.1, exclude_st: true, s5_required: false, s6_required: false, s7_required: false, s8_required: false, s7_ratio: 80, top_n: 10, scoring_version: "v2", min_score: 72, min_amount_wan: 5000, min_list_bars: 20, max_bias_ma5: 10, max_bias_ma20: 22, max_tail_pullback: 1.0, min_close_pos: 0.72, max_vol_expand: 8.0, max_corr: 0.75, regime_control: true },
           plan: { entryWindow: "14:30-14:55", exitWindow: "09:30-10:00", forceExitTime: "10:00", takeProfitGapPct: 3, stopLossGapPct: 2, maxHoldDays: 1 },
           fees: { commissionRate: 0.00025, minCommission: 5, stampDutyRate: 0.0005, transferFeeRate: 0.00001 },
         });
         setDraft(defaults);
         setDirty(true);
         setNote({ text: "已填入默认策略参数（保留当前行情接口），点击「保存设置」后生效。", kind: null });
+      };
+      const applyBoardPreset = (kind) => {
+        const presets = {
+          cyb: { "params.board": "cyb", "params.pct_min": "2.5", "params.pct_max": "6.5", "params.turnover_min": "3", "params.turnover_max": "12", "params.amp_min": "3", "params.amp_max": "10", "plan.takeProfitGapPct": "4", "plan.stopLossGapPct": "2.5" },
+          main: { "params.board": "main", "params.pct_min": "2", "params.pct_max": "5", "params.turnover_min": "2.5", "params.turnover_max": "8", "params.amp_min": "2.5", "params.amp_max": "7", "plan.takeProfitGapPct": "2.5", "plan.stopLossGapPct": "1.8" },
+        };
+        setDraft((cur) => ({ ...cur, ...presets[kind] }));
+        setDirty(true);
+        setNote({ text: `已套用${kind === "cyb" ? "创业板/20%板" : "沪深主板/10%板"}差异化预设，点击「保存设置」生效。`, kind: null });
       };
 
       const isInvalid = (id) => Boolean(note?.fields?.includes(id));
@@ -1075,9 +1145,33 @@ window.__ModuleLoader__.load({
           hint: "开启「必须满足」后，条件未通过或缺少数据都将排除候选；关闭时仍参与 100 分制排序。",
         },
         {
+          id: "oh-sec-2b",
+          short: "03 风控引擎",
+          title: "03 策略引擎与风控（v2）",
+          subtitle: "v1/v2 双轨评分 · 防上影/防追高/相关性分散/大盘择时",
+          extra: h("div", { className: "wb-row" },
+            h("span", { className: "wb-small wb-muted" }, "板块预设："),
+            h(WorkbenchUI.Button, { sm: true, disabled: !writable || busy, onClick: () => applyBoardPreset("cyb") }, "套用 20% 创业板预设"),
+            h(WorkbenchUI.Button, { sm: true, disabled: !writable || busy, onClick: () => applyBoardPreset("main") }, "套用 10% 主板预设")),
+          items: [
+            field("params.scoring_version"),
+            field("params.min_score"),
+            field("params.max_bias_ma5"),
+            field("params.max_bias_ma20"),
+            field("params.max_tail_pullback"),
+            field("params.min_close_pos"),
+            field("params.min_amount_wan"),
+            field("params.min_list_bars"),
+            field("params.max_vol_expand"),
+            field("params.max_corr"),
+            field("params.regime_control"),
+          ],
+          hint: "切换为 v1 将严格按原 Python 阶梯基准打分；v2 启用连续健康带、收盘防上影、乖离率与市场情绪自动减仓。",
+        },
+        {
           id: "oh-sec-3",
-          short: "03 资金仓位",
-          title: "03 资金与仓位",
+          short: "04 资金仓位",
+          title: "04 资金与仓位",
           subtitle: "候选榜数量与实际持股上限独立设置",
           items: ["capital","topN","maxPositionPct","cashBufferPct"].map(field),
           extra: validBudget ? h("div", { className: "oh-budget-wrap" },
@@ -1092,16 +1186,16 @@ window.__ModuleLoader__.load({
         },
         {
           id: "oh-sec-4",
-          short: "04 交易纪律",
-          title: "04 交易纪律",
+          short: "05 交易纪律",
+          title: "05 交易纪律",
           subtitle: "T 日尾盘买入 · T+1 次日退出",
           items: ["plan.entryWindow","plan.exitWindow","plan.forceExitTime","plan.maxHoldDays","plan.takeProfitGapPct","plan.stopLossGapPct"].map(field),
           hint: "清仓和止盈止损仅作为纪律提示，所有卖出逐笔确认。",
         },
         {
           id: "oh-sec-5",
-          short: "05 费用",
-          title: "05 交易费用",
+          short: "06 费用",
+          title: "06 交易费用",
           subtitle: feeSummary,
           collapsible: true,
           open: feeInvalid || undefined,
@@ -1110,8 +1204,8 @@ window.__ModuleLoader__.load({
         },
         {
           id: "oh-sec-6",
-          short: "06 行情接口",
-          title: "06 行情接口",
+          short: "07 行情接口",
+          title: "07 行情接口",
           items: [field("market.provider")],
           hint: t("marketKeyHint"),
         },
@@ -1220,6 +1314,7 @@ window.__ModuleLoader__.load({
         confirm(orderId, confirmationToken) { return mutate("confirmOrder", { orderId, confirmationToken, userConfirmed: true }); },
         cancel(orderId) { return mutate("cancelOrder", { orderId }); }, refreshPnl() { return mutate("refreshPnl", {}); },
         generate() { return mutate("generateRecommendations", {}); },
+        evaluateOutcomes(limit = 80) { return mutate("evaluateOutcomes", { limit }); },
         stockDetails(args) {
           if (!lastInput?.sessionId) return Promise.reject(new Error("请先选择工作区"));
           const selected = snapshot.selected, screen = selected?.screen;
@@ -1281,6 +1376,14 @@ function createWorkbench(React, services) {
   const statusNames = { pending:'待确认', filled:'已成交', cancelled:'已取消', expired:'已过期' };
   const actionable = (o) => ['pending', 'expired'].includes(o.status);
   const sourceName = (id) => id === 'tencent' ? '腾讯财经' : id === 'klineapi' ? 'KLineAPI' : id || '尚无行情';
+  const REGIME_TONES = { strong: 'primary', neutral: 'neutral', weak: 'warning', avoid: 'danger' };
+  const REGIME_LABELS = { strong: '强势可配', neutral: '震荡适度', weak: '弱势减仓', avoid: '普跌避险', unknown: '未记录情绪' };
+  const scoringLabel = (v) => v === 'v1' ? 'v1 基准' : 'v2 增强';
+  const regimeBadge = (regime) => {
+    if (!regime || !regime.level) return null;
+    const text = (regime.label ?? REGIME_LABELS[regime.level] ?? regime.level) + (Number.isFinite(regime.budgetScale) ? ` · ${Math.round(regime.budgetScale * 100)}%预算` : '');
+    return h(Badge, { tone: REGIME_TONES[regime.level] ?? 'neutral' }, text);
+  };
 
   function Button({ children, primary, quiet, icon, sm, className = '', ...props }) {
     return h('button', {
@@ -1562,6 +1665,12 @@ function createWorkbench(React, services) {
       h('div', { className: 'wb-between' },
         h('div', { className: 'wb-row' }, mono(money(pick.price), { className: 'wb-mono wb-pick-score', style: { color: 'var(--t-on-surface)' } }), pnl(change(pick), true)),
         h('div', { className: 'wb-row' }, h(StepDots, { steps: pick.steps }), h(Badge, { tone: 'primary' }, mono(number(score(pick), 0) + ' / 100')))),
+      (pick.close_pos != null || pick.bias5 != null || pick.bias20 != null || pick.scoring_version) ? h('div', { className: 'wb-estimate wb-small' },
+        h(Badge, { tone: pick.scoring_version === 'v1' ? 'neutral' : 'primary' }, scoringLabel(pick.scoring_version)),
+        pick.close_pos != null ? h('span', { className: 'wb-muted' }, '收盘日内位 ', mono(number(pick.close_pos * 100, 0) + '%', { className: 'wb-mono ' + (pick.close_pos < 0.72 ? 'wb-fall' : '') })) : null,
+        pick.bias5 != null ? h('span', { className: 'wb-muted' }, 'MA5乖离 ', pnl(pick.bias5, true)) : null,
+        pick.bias20 != null ? h('span', { className: 'wb-muted' }, 'MA20乖离 ', pnl(pick.bias20, true)) : null,
+        pick.bars_count != null ? h('span', { className: 'wb-muted' }, '日K ', mono(number(pick.bars_count, 0) + ' 根')) : null) : null,
       h('p', { className: 'wb-small wb-muted' }, '评分对应推荐快照；图表来源：' + sourceName(detail?.source) + ' · ' + (detail?.adjustment ?? '归档口径')),
       error ? h(Notice, { tone: 'error' }, error) : null,
       !detail && !error ? h('div', { className: 'wb-loading', role: 'status' }, '正在读取个股图表…') : null,
@@ -1599,6 +1708,8 @@ function createWorkbench(React, services) {
       ['量比', (p) => mono(number(p.vol_ratio ?? p.volumeRatio))],
       ['换手率', (p) => mono(number(p.turnover ?? p.turnoverRate) + '%')],
       ['流通市值', (p) => mono(number(p.float_mv / 1e8) + ' 亿')],
+      ['收盘位置', (p) => p.close_pos != null ? mono(number(p.close_pos * 100, 0) + '%') : '—'],
+      ['MA5 / MA20 乖离', (p) => p.bias5 != null || p.bias20 != null ? h('span', { className: 'wb-mono' }, (p.bias5 != null ? pct(p.bias5) : '—') + ' / ' + (p.bias20 != null ? pct(p.bias20) : '—')) : '—'],
       ['通过步骤', (p) => h('span', { className: 'wb-row' }, h(StepDots, { steps: p.steps }), mono((p.passed_count ?? '—') + ' / 8'))],
       ['数据完整性', (p) => Object.values(p.steps ?? {}).some((s) => s.pass == null) ? h(Badge, { tone: 'warning' }, '存在未评估') : h(Badge, { tone: 'primary' }, '已评估')],
     ];
@@ -1795,8 +1906,15 @@ function createWorkbench(React, services) {
     const belowBuffer = buffer != null && buffer < minBuffer;
     const warningList = [...(screen?.warnings ?? []), ...(screen?.dataGaps ?? [])];
     const rules = config.plan ?? {};
+    const regime = screen?.market?.regime ?? plan?.regime ?? null;
+    const activeVersion = screen?.scoringVersion ?? screen?.params?.scoring_version ?? config.params?.scoring_version ?? 'v2';
     return h(Card, { title: '风险与纪律提示' }, h('div', { className: 'wb-stack' },
       h('div', null, h(Badge, { tone: 'neutral' }, '纪律提示 · 手动确认执行'), h('p', { className: 'wb-small wb-muted', style: { marginTop: '6px' } }, '清仓与止盈止损不会自动下单。')),
+      h('div', { className: 'wb-risk-item' },
+        h('div', { className: 'wb-between' }, h('h3', null, '大盘情绪与引擎'), h(Badge, { tone: activeVersion === 'v1' ? 'neutral' : 'primary' }, scoringLabel(activeVersion))),
+        regime ? h('div', { className: 'wb-row', style: { marginTop: '6px' } }, regimeBadge(regime)) : null,
+        h('p', { className: 'wb-small wb-muted', style: { marginTop: '4px' } }, regime?.reason ?? '生成推荐后将自动评估大盘情绪与建议预算比例。'),
+        plan?.regimeScale != null && plan.regimeScale < 1 ? h('p', { className: 'wb-small wb-muted', style: { marginTop: '2px' } }, plan.regimeScale === 0 ? '当前已触发普跌空仓保护。' : `本轮可投入预算已按情绪缩放至 ${Math.round(plan.regimeScale * 100)}%。`) : null),
       h('div', { className: 'wb-risk-item' },
         h('div', { className: 'wb-between' }, h('h3', null, '现金缓冲'), belowBuffer ? h(Badge, { tone: 'warning' }, '低于要求') : h(Badge, { tone: 'primary' }, '达标')),
         h('p', { className: 'wb-small wb-muted' }, '实际 ', mono(buffer == null ? '—' : number(buffer) + '%'), ' · 底线 ', mono(number(minBuffer, 0) + '%')),
@@ -1915,7 +2033,15 @@ function createWorkbench(React, services) {
         h('strong', { className: 'wb-metric-value' }, number(value, 0)),
         h('span', { className: 'wb-small wb-muted' }, sub)))),
       state.busy ? h('div', { className: 'wb-loading', role: 'status' }, '操作处理中，扫描完成后会刷新推荐与计划…') : null,
-      h(Card, { title: '候选榜', subtitle: screen ? `${screen.tradeDate} · ${sourceName(screen.source)} · ${time(screen.generatedAt)}` : '默认候选数量 10 只，按策略配置生成。', action: h(Button, { primary: true, disabled: state.busy, onClick: generate }, state.busy ? '处理中…' : '生成最新推荐'), body: false },
+      h(Card, {
+        title: '候选榜',
+        subtitle: screen ? `${screen.tradeDate} · ${sourceName(screen.source)} · ${time(screen.generatedAt)}` : '默认候选数量 10 只，按策略配置生成。',
+        action: h('div', { className: 'wb-row' },
+          screen ? h(Badge, { tone: (screen.scoringVersion ?? screen.params?.scoring_version) === 'v1' ? 'neutral' : 'primary' }, scoringLabel(screen.scoringVersion ?? screen.params?.scoring_version)) : null,
+          regimeBadge(screen?.market?.regime),
+          h(Button, { primary: true, disabled: state.busy, onClick: generate }, state.busy ? '处理中…' : '生成最新推荐')),
+        body: false,
+      },
         h('div', { className: 'wb-controls wb-between' },
           h('div', { className: 'wb-row' },
             h('input', { id: 'wb-candidate-search', type: 'search', className: 'wb-input', placeholder: '搜索股票名称 / 代码', 'aria-label': '搜索股票名称或代码', value: query, onChange: (e) => setQuery(e.target.value) }),
@@ -1948,10 +2074,23 @@ function createWorkbench(React, services) {
     const projectedCash = account.cash - actionableNeed;
     const projectedBuf = account.equity > 0 ? projectedCash / account.equity * 100 : null;
     const cashPct = Math.max(0, 100 - allocation.reduce((s, a) => s + (Number(a.weightPct) || 0), 0));
+    const skipTone = (reason = '') => reason.includes('相关性') ? 'warning' : reason.includes('空仓') ? 'danger' : reason.includes('最低门槛') ? 'neutral' : 'warning';
+    const skipTag = (reason = '') => reason.includes('相关性') ? '相关性去重' : reason.includes('空仓') ? '空仓保护' : reason.includes('最低门槛') ? '分数未达标' : '整手约束';
     return h('div', { className: 'wb-stack' },
+      plan.regime && plan.regimeScale != null && plan.regimeScale < 1 ? h(Notice, { tone: plan.regimeScale === 0 ? 'error' : '' },
+        h('div', { className: 'wb-between' },
+          h('span', null, `大盘情绪「${plan.regime.label ?? REGIME_LABELS[plan.regime.level] ?? plan.regime.level}」（${plan.regime.reason}）：`,
+            plan.regimeScale === 0 ? '已自动触发空仓保护，本轮不建议开新仓。' : `可投入预算已按 ${Math.round(plan.regimeScale * 100)}% 缩放至 ${money(plan.budget)}（原基准 ${money(plan.baseBudget)}）。`),
+          regimeBadge(plan.regime))) : null,
       h('div', { className: 'wb-two-equal' },
-        h(Card, { title: '策略测算计划', subtitle: '使用本次推荐归档的策略资金' },
-          h('div', { className: 'wb-review-grid' }, [['策略资金', money(plan.capital)], ['计划投入', money(plan.deployed)], ['预计费用', money(plan.deployedFees)], ['计划剩余现金', money(plan.cashLeft)]].map(([label, value]) => h('dl', { key: label }, h('dt', null, label), h('dd', { className: 'wb-mono' }, value))))),
+        h(Card, {
+          title: '策略测算计划',
+          subtitle: '使用本次推荐归档的策略资金',
+          action: h('div', { className: 'wb-row' },
+            plan.scoringVersion ? h(Badge, { tone: plan.scoringVersion === 'v1' ? 'neutral' : 'primary' }, scoringLabel(plan.scoringVersion)) : null,
+            regimeBadge(plan.regime)),
+        },
+          h('div', { className: 'wb-review-grid' }, [['策略资金', money(plan.capital)], ['有效预算', money(plan.budget ?? plan.capital)], ['计划投入', money(plan.deployed)], ['计划剩余现金', money(plan.cashLeft)]].map(([label, value]) => h('dl', { key: label }, h('dt', null, label), h('dd', { className: 'wb-mono' }, value))))),
         h(Card, { title: '模拟账户实际可执行状态', subtitle: '订单按当前账户现金、权益与持仓复核' },
           h('div', { className: 'wb-stack' },
             h('div', { className: 'wb-review-grid' }, [['实际现金', money(account.cash)], ['当前权益', money(account.equity)], ['已有持仓', number(account.positions.length, 0) + ' / ' + maxNames + ' 只'], ['现金缓冲要求', number(minBuffer, 0) + '%']].map(([label, value]) => h('dl', { key: label }, h('dt', null, label), h('dd', { className: 'wb-mono' }, value)))),
@@ -1980,13 +2119,20 @@ function createWorkbench(React, services) {
             { key: 'action', label: '操作', render: (a) => { const st = checkAccount(a); return h(Button, { primary: !st.blocked, sm: true, disabled: state.busy || !canTrade || st.blocked, title: st.blocked ? st.text : undefined, onClick: () => onOrder({ code: a.code, name: a.name, side: 'buy', shares: a.shares, price: a.price }) }, '准备模拟买入'); } },
           ],
           rows: allocation,
-          empty: '本轮没有满足整手约束的标的',
+          empty: plan.regimeScale === 0 ? '市场普跌避险 · 自动建议空仓' : '本轮没有满足入围分、相关性与整手约束的标的',
         }),
-        plan.skipped?.length ? h('div', { className: 'wb-card-body' }, h('h3', null, '跳过原因'), plan.skipped.map((p) => h('p', { className: 'wb-small wb-muted', key: p.code }, p.name + ' ' + p.code + '：' + p.reason))) : null),
+        plan.skipped?.length ? h('div', { className: 'wb-card-body' },
+          h('h3', { style: { marginBottom: '8px' } }, '跳过与去重记录'),
+          h('div', { className: 'wb-stack', style: { gap: '6px' } }, plan.skipped.map((p, i) =>
+            h('div', { className: 'wb-row wb-small', key: (p.code || 'skip') + '-' + i },
+              h(Badge, { tone: skipTone(p.reason) }, skipTag(p.reason)),
+              h('strong', null, p.name || p.code),
+              p.code ? mono(p.code, { className: 'wb-mono wb-muted' }) : null,
+              h('span', { className: 'wb-muted' }, p.reason))))) : null),
       h(Card, { title: '交易纪律时间轴' }, h('ol', { className: 'wb-timeline' }, [
-        ['T 日尾盘', planRules.entryWindow, '分批买入，保留现金缓冲；买入后不补仓。'],
-        ['T+1 次日', planRules.exitWindow, '开盘止盈 +' + planRules.takeProfitGapPct + '%，止损 -' + planRules.stopLossGapPct + '%。'],
-        ['清仓纪律', planRules.forceExitTime, '最多持有 ' + planRules.maxHoldDays + ' 个交易日，逐笔确认模拟卖出。'],
+        ['T 日尾盘', planRules.entryWindow, '分批买入，保留现金缓冲与大盘情绪缩放；买入后不补仓。'],
+        ['T+1 开盘', planRules.exitWindow, '开盘止盈 +' + planRules.takeProfitGapPct + '%（强承接留仓看均价线/回撤2%移动止盈），止损 -' + planRules.stopLossGapPct + '%。'],
+        ['盘中与清仓', '09:40 / ' + planRules.forceExitTime, '09:40 压在均价线下且创新低提前止损；' + planRules.forceExitTime + ' 前市价清仓，最多持有 ' + planRules.maxHoldDays + ' 个交易日。'],
       ].map(([label, when, description]) => h('li', { key: label }, h('h3', null, label), mono(when), h('p', { className: 'wb-small wb-muted' }, description))))));
   }
   function Positions({ state, config, data, tab, setTab, onOrder, onReceipt, onToast }) {
@@ -2047,7 +2193,7 @@ function createWorkbench(React, services) {
             ],
           })));
   }
-  function History({ state, data, tab, setTab, onDetail, onReceipt }) {
+  function History({ state, data, tab, setTab, onDetail, onReceipt, onToast }) {
     const [from, setFrom] = React.useState(''), [to, setTo] = React.useState(''), [page, setPage] = React.useState(0);
     const inRange = (day) => (!from || day >= from) && (!to || day <= to);
     const records = (state.records ?? []).filter((r) => inRange(r.tradeDate)), account = state.account, selected = state.selected;
@@ -2082,9 +2228,20 @@ function createWorkbench(React, services) {
       if (days == null) { setFrom(''); setTo(''); return; }
       setFrom(shiftDate(-days)); setTo(date());
     };
+    const audit = state.auditSummary ?? { total: 0, overall: {}, byScoreBand: [], byStep: [], byRegime: [], recent: [], pendingCount: 0 };
+    const ov = audit.overall ?? {};
+    const recentAudit = (audit.recent ?? []).filter((r) => inRange(r.tradeDate));
+    const runAudit = async () => {
+      try {
+        const res = await data.evaluateOutcomes();
+        if (res?.evaluated > 0) onToast?.(`已回填 ${res.evaluated} 条 T+1 信号表现`);
+        else if (res?.pendingCount > 0) onToast?.(`暂未找到已收盘的次日日K（仍有 ${res.pendingCount} 条待回填）`);
+        else onToast?.('历史推荐 T+1 信号已全部回填完成');
+      } catch { /* data adapter publishes error */ }
+    };
     return h('div', { className: 'wb-stack' },
       h('div', { className: 'wb-between wb-subtabs-bar' },
-        h(Tabs, { items: [{ id: 'recommendations', label: '推荐历史' }, { id: 'pnl', label: '成交盈亏' }, { id: 'valuations', label: '估值历史' }], value: tab, onChange: setTab, label: '复盘与历史' }),
+        h(Tabs, { items: [{ id: 'recommendations', label: '推荐历史' }, { id: 'pnl', label: '成交盈亏' }, { id: 'valuations', label: '估值历史' }, { id: 'audit', label: '信号归因', count: audit.pendingCount > 0 ? audit.pendingCount : undefined }], value: tab, onChange: setTab, label: '复盘与历史' }),
         h('div', { className: 'wb-row', style: { paddingBottom: '6px' } },
           h(Button, { sm: true, quiet: true, onClick: () => setQuickRange(7) }, '近7天'),
           h(Button, { sm: true, quiet: true, onClick: () => setQuickRange(30) }, '近30天'),
@@ -2192,7 +2349,85 @@ function createWorkbench(React, services) {
             { key: 'pnl', label: '浮动盈亏', numeric: true, render: (p) => pnl(p.unrealizedPnl, false, true) },
           ],
           empty: '尚无持仓估值快照',
-        }))) : null);
+        }))) : null,
+      tab === 'audit' ? h('div', { className: 'wb-stack' },
+        h(Card, {
+          title: 'T+1 信号后验验证与因子归因',
+          subtitle: '用下一交易日实际日K自动回填推荐标的的开盘溢价、最大冲高与收盘收益，持续验证八步因子有效性',
+          action: h('div', { className: 'wb-row' },
+            h(Badge, { tone: audit.pendingCount > 0 ? 'warning' : 'primary' }, audit.pendingCount > 0 ? `待回填 ${audit.pendingCount} 条` : '已全部回填'),
+            h(Button, { primary: true, sm: true, disabled: state.busy || typeof data.evaluateOutcomes !== 'function', onClick: runAudit }, state.busy ? '回填中…' : '回填 T+1 表现')),
+        },
+          h('div', { className: 'wb-metrics compact' }, [
+            ['已回填样本', number(audit.total, 0) + ' 条', null, `待回填 ${number(audit.pendingCount ?? 0, 0)} 条`],
+            ['T+1 开盘胜率', ov.openWinRatePct != null ? number(ov.openWinRatePct, 1) + '%' : '—', ov.openWinRatePct != null ? ov.openWinRatePct - 50 : null, `收盘胜率 ${ov.closeWinRatePct != null ? number(ov.closeWinRatePct, 1) + '%' : '—'}`],
+            ['平均开盘溢价', pct(ov.avgOpenPct), ov.avgOpenPct, '次日开盘价相对尾盘快照'],
+            ['平均次日最高', pct(ov.avgHighPct), ov.avgHighPct, `收盘均值 ${pct(ov.avgClosePct)} · 最低均值 ${pct(ov.avgLowPct)}`],
+          ].map(([label, value, sign, foot]) => h(Card, { key: label, className: 'wb-metric', body: false },
+            h('span', { className: 'wb-small wb-muted' }, label),
+            h('strong', { className: 'wb-metric-value ' + (sign > 0 ? 'wb-rise' : sign < 0 ? 'wb-fall' : '') }, value),
+            h('span', { className: 'wb-small wb-muted' }, foot))))),
+        h('div', { className: 'wb-two-equal' },
+          h(Card, { title: '按分数段归因', subtitle: '检验高分段是否带来更高 T+1 溢价与胜率', body: false },
+            h(Table, {
+              dense: true,
+              rowKey: (r) => r.band,
+              rows: audit.byScoreBand ?? [],
+              columns: [
+                { key: 'band', label: '分数段', render: (r) => mono(r.band) },
+                { key: 'count', label: '样本', numeric: true, render: (r) => number(r.count, 0) },
+                { key: 'win', label: '开盘胜率', numeric: true, render: (r) => r.openWinRatePct != null ? number(r.openWinRatePct, 1) + '%' : '—' },
+                { key: 'open', label: '开盘均溢价', numeric: true, render: (r) => pnl(r.avgOpenPct, true) },
+                { key: 'close', label: '收盘均收益', numeric: true, render: (r) => pnl(r.avgClosePct, true) },
+              ],
+              empty: '点击「回填 T+1 表现」后展示各分数段统计',
+            })),
+          h(Card, { title: '按市场情绪归因', subtitle: '检验不同大盘环境下的隔夜胜率差异', body: false },
+            h(Table, {
+              dense: true,
+              rowKey: (r) => r.level,
+              rows: audit.byRegime ?? [],
+              columns: [
+                { key: 'label', label: '大盘情绪', render: (r) => h(Badge, { tone: REGIME_TONES[r.level] ?? 'neutral' }, r.label) },
+                { key: 'count', label: '样本', numeric: true, render: (r) => number(r.count, 0) },
+                { key: 'win', label: '开盘胜率', numeric: true, render: (r) => r.openWinRatePct != null ? number(r.openWinRatePct, 1) + '%' : '—' },
+                { key: 'open', label: '开盘均溢价', numeric: true, render: (r) => pnl(r.avgOpenPct, true) },
+                { key: 'close', label: '收盘均收益', numeric: true, render: (r) => pnl(r.avgClosePct, true) },
+              ],
+              empty: '包含市场情绪的历史推荐回填后展示',
+            }))),
+        h(Card, { title: '八步因子归因贡献', subtitle: '单步「通过」与「未通过」样本的 T+1 开盘溢价差（正 Lift 表示该因子具备正向过滤贡献）', body: false },
+          h(Table, {
+            dense: true,
+            rowKey: (r) => r.key,
+            rows: audit.byStep ?? [],
+            columns: [
+              { key: 'name', label: '步骤因子', render: (r) => h('span', null, mono(r.key.toUpperCase(), { className: 'wb-mono wb-muted' }), ' ', r.name) },
+              { key: 'passCount', label: '通过样本', numeric: true, render: (r) => number(r.passCount, 0) },
+              { key: 'passOpen', label: '通过开盘均值', numeric: true, render: (r) => r.passAvgOpenPct != null ? pnl(r.passAvgOpenPct, true) : '—' },
+              { key: 'failCount', label: '未通过样本', numeric: true, render: (r) => number(r.failCount, 0) },
+              { key: 'failOpen', label: '未通过开盘均值', numeric: true, render: (r) => r.failAvgOpenPct != null ? pnl(r.failAvgOpenPct, true) : '—' },
+              { key: 'lift', label: '贡献差 Lift', numeric: true, render: (r) => r.liftOpenPct != null ? pnl(r.liftOpenPct, true) : h('span', { className: 'wb-muted' }, '样本不足') },
+            ],
+            empty: '暂无可归因的八步历史样本',
+          })),
+        h(Card, { title: '最近 T+1 回填明细', subtitle: '按推荐日倒序展示最近 60 条后验记录（支持顶部日期筛选）', body: false },
+          h(Table, {
+            dense: true,
+            rowKey: (r) => r.runId + '-' + r.code,
+            rows: recentAudit,
+            columns: [
+              { key: 'dates', label: '推荐日 → T+1', render: (r) => mono(`${r.tradeDate} → ${r.nextTradeDate.slice(5)}`) },
+              { key: 'name', label: '股票', render: stockCell },
+              { key: 'score', label: '当时评分', numeric: true, render: (r) => r.score != null ? mono(number(r.score, 0)) : '—' },
+              { key: 'regime', label: '情绪', render: (r) => r.regimeLevel ? h(Badge, { tone: REGIME_TONES[r.regimeLevel] ?? 'neutral' }, REGIME_LABELS[r.regimeLevel] ?? r.regimeLevel) : '—' },
+              { key: 'entry', label: '快照价', numeric: true, render: (r) => money(r.entryPrice) },
+              { key: 'openPct', label: 'T+1 开盘', numeric: true, render: (r) => pnl(r.openPct, true) },
+              { key: 'highPct', label: 'T+1 最高', numeric: true, render: (r) => pnl(r.highPct, true) },
+              { key: 'closePct', label: 'T+1 收盘', numeric: true, render: (r) => pnl(r.closePct, true) },
+            ],
+            empty: audit.total ? '所选日期范围内无回填明细' : '尚无 T+1 后验记录，可点击上方「回填 T+1 表现」拉取次日日K',
+          }))) : null);
   }
   function StrategyPage({ ctx, t, data }) {
     const fallback = React.useMemo(() => ({ getSnapshot: () => ({ ids: [], byId: {} }), subscribe: () => () => {} }), []);
@@ -2285,7 +2520,7 @@ function createWorkbench(React, services) {
         current && state.account && page === 'screen' ? h(Screener, { key: current.id + '-' + selectedId, state, generate, canTrade, onOrder: openOrder, onDetail: openDetail }) : null,
         current && state.account && page === 'plan' ? h(BuildPlan, { state, config, canTrade, onOrder: openOrder }) : null,
         current && state.account && page === 'positions' ? h(Positions, { key: current.id, state, config, data, tab: positionTab, setTab: setPositionTab, onOrder: openOrder, onReceipt: setReceipt, onToast: showToast }) : null,
-        current && state.account && page === 'history' ? h(History, { key: current.id, state, data, tab: historyTab, setTab: setHistoryTab, onDetail: openDetail, onReceipt: setReceipt }) : null,
+        current && state.account && page === 'history' ? h(History, { key: current.id, state, data, tab: historyTab, setTab: setHistoryTab, onDetail: openDetail, onReceipt: setReceipt, onToast: showToast }) : null,
         visitedSettings || page === 'settings' ? h('div', { hidden: page !== 'settings' }, form ? h(ConfigEditor, { form, t, compact: true, served: pickForm(configService(ctx)).served, embedded: true }) : h(Notice, { tone: 'error' }, '配置服务不可用，暂时无法读取或保存策略参数。')) : null,
         h('footer', { className: 'wb-footer' }, '行情按实际日期标注 · 上海时区 CST · 模拟成交按参考报价计算 · 所有买卖逐笔确认')),
       orderDraft && orderDraft.sessionId === current?.id ? h(OrderDialog, { draft: orderDraft, data, account: state.account, config, provider: config.market?.provider, onClose: () => setOrderDraft(null), onToast: showToast }) : null,

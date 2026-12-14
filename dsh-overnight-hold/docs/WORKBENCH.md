@@ -16,6 +16,7 @@
 | stockDetails | sessionId、recommendationId、code | pick、kline、minutes、historical、source、adjustment、warnings；校验股票属于批次。历史批次仅返回归档图形，当前批次按配置源取数，部分失败分别提示 |
 | orderDetails | sessionId、orderId | order、events、fill；仅返回所选目录内的订单，不返回确认凭证或凭证散列 |
 | refreshPnl | sessionId | 原 account/warnings；新增 updatedCodes、failedCodes、positionQuotes（开盘涨跌幅/报价时间/来源）。仅接受上海当日日期的估值报价，失败保留旧估值 |
+| evaluateOutcomes | sessionId、可选 limit | 回填历史推荐 T+1 表现，返回 evaluated/skipped/failed 和 warnings，结果写入独立审计表 |
 
 prepareOrder、reviewOrder、confirmOrder、cancelOrder、generateRecommendations 沿用现有业务接口。准备/复核响应补充实际报价来源。逐笔确认后展示成交回执，关窗保留待确认订单；过期、跨日、资金及T+1校验仍由账本负责。历史查看不提供买入操作。
 
@@ -33,8 +34,8 @@ prepareOrder、reviewOrder、confirmOrder、cancelOrder、generateRecommendation
 
 历史详情直接读取认证 dashboard 已返回的评分与归档图形，不请求实时图形接口；没有图形时显示归档缺失提示。当前批次若收到详情 RPC 的 transport HTTP 404，明确提示重启「隔夜持股」插件；行情供应商的 HTTP 404 或权限错误保持原错误。后端源码修改后需要重载插件，单独刷新界面不会重载宿主模块。
 
-## DSH 0.3.0-rc.1 兼容（插件 0.5.2）
+## DSH 0.3.0-rc.1 兼容（自插件 0.5.2 起，0.6.0 继续支持）
 
-`dsh-tools` 与 `dsh-typert-protocol` 的 peer 范围更新为 `^0.2.2-rc.5 || ^0.3.0-rc.1`，明确包含新版预发布 SDK。Schemastery 3.20.0 已在现有 `^3.19.0` 范围内。版本范围通过宿主相同的 semver 预发布规则验证；用实际 rc.1 SDK检查六工具定义、配置模块与九 Remote 方法注册。此修复不改变 SQLite 表结构。
+`dsh-tools` 与 `dsh-typert-protocol` 的 peer 范围更新为 `^0.2.2-rc.5 || ^0.3.0-rc.1`，明确包含新版预发布 SDK。Schemastery 3.20.0 已在现有 `^3.19.0` 范围内。版本范围通过宿主相同的 semver 预发布规则验证；用实际 rc.1 SDK检查六工具定义、配置模块与十 Remote 方法注册。此修复不改变 SQLite 表结构。
 
 可选 `test:host` 需让 Node 能解析实际 Harness SDK 与 semver，或由开发环境提供 Node loader；普通单元测试仍使用隔离运行时替身。

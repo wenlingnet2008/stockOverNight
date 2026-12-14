@@ -8,26 +8,91 @@ import { DEFAULT_PARAMS,screenCandidates,buildPlan } from '../lib/engine.js';
 import {stock,indexes}from'../test/fixtures/strategy-data.mjs';
 import {shanghaiDate}from'../lib/strategy.js';
 import {recommendationSummary}from'../lib/recommendations.js';
+import {summarizeOutcomes,computeOutcomeMetrics}from'../lib/audit.js';
 const params={...structuredClone(DEFAULT_PARAMS),capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
 const db=new TradingDatabase(mkdtempSync(join(tmpdir(),'overnight-preview-db-'))),today=shanghaiDate();
 const names=['样例科技','示例股份','演示电子','样例光电','示例材料','演示能源','样例软件','示例装备','演示智造','样例通信'];
-function createPicks(day=today){
+function synthKline(basePrice,idx,day){
+  // 为每只样例股生成低相关性的 25 日多头趋势 K 线；索引 3（样例光电）刻意复用 0 号波形以演示相关性去重与自动递补。
+  const seed = idx === 3 ? 0 : idx;
+  const freqA = 0.65 + (seed % 5) * 0.42;
+  const phaseA = seed * 1.37;
+  const freqB = 1.15 + Math.floor(seed / 2) * 0.55;
+  const phaseB = seed * 2.11 + 0.4;
+  const raw = [];
+  let p = 100;
+  for(let j=0;j<24;j++){
+    const step = 0.0045 + Math.sin((j+1)*freqA + phaseA)*0.014 + Math.cos((j+1)*freqB + phaseB)*0.009;
+    p = p * (1 + step);
+    raw.push(p);
+  }
+  const scale = (basePrice * 0.96) / raw.at(-1);
+  return raw.map((v,j)=>{
+    const close = Number((v * scale).toFixed(2));
+    const open = Number((close * (j % 3 === 0 ? 1.003 : 0.993)).toFixed(2));
+    const high = Number((Math.max(open,close) * 1.008).toFixed(2));
+    const low = Number((Math.min(open,close) * 0.992).toFixed(2));
+    const d = new Date(Date.parse(day + 'T00:00:00Z') - (24 - j) * 86400000).toISOString().slice(0,10);
+    return { date: d, open, close, high, low, volume: Math.round(12000 + j * 300 + (seed % 3) * 800) };
+  });
+}
+function createPicks(day=today, indexPct=1.15){
  const samples=names.map((name,i)=>{
-  const price=20+i*2,pct=4+i*.15;
+  const price=20+i*2;
+  // 按排名微调核心参数：300001(#1)、300002(#2)、300004(#3 与#1强相关→去重)、300003(#4 自动递补进计划)
+  const pctMap=[4.2,4.4,3.7,4.1,3.3,5.1,2.9,5.4,3.1,4.8];
+  const turnMap=[6.4,6.1,5.6,6.3,4.8,7.9,3.9,8.6,4.2,7.2];
+  const highFactor=[1.004,1.005,1.006,1.005,1.008,1.018,1.010,1.022,1.009,1.012];
+  const pct=pctMap[i]??4.0;
   const sample={...structuredClone(stock),code:String(300001+i),full_code:'sz'+String(300001+i),name,price,pct,
-   prev_close:price/(1+pct/100),open:price*.975,high:price*1.005,low:price*.95,limit_up:price*1.2,quote_time:day.replaceAll('-','')+'144000'};
+   turnover:turnMap[i]??6.0,vol_ratio:i===6||i===8?1.65:2.25-i*0.04,
+   prev_close:price/(1+pct/100),open:price*.975,high:price*(highFactor[i]??1.005),low:price*.95,limit_up:price*1.2,
+   volume:38000,amount:price*38000*100,quote_time:day.replaceAll('-','')+'144000'};
+  sample.kline=synthKline(price,i,day);
+  if(i===7)sample.kline[sample.kline.length-1].volume=260000; // 演示天量放量受限
   sample.minutes.date=day.replaceAll('-','');
-  sample.minutes.points=sample.minutes.points.map(p=>({...p,price:p.price*price/20,avg:p.avg*price/20}));
+  sample.minutes.points=sample.minutes.points.map((pt,k)=>{
+    const base=pt.price*price/20, avg=pt.avg*price/20;
+    const dip=(i===5||i===7)&&k>=sample.minutes.points.length-3 ? 0.983 : 1;
+    return {...pt,price:base*dip,avg};
+  });
   if(i===4||i===8)sample.minutes.points=[];
   return sample;
  });
- const screen=screenCandidates(samples,params,{tradeDate:day,indexData:Object.fromEntries(Object.entries(indexes).map(([id,index])=>[id,{...index,minutes:{...index.minutes,date:day.replaceAll('-','')}}]))});
+ const idxData=Object.fromEntries(Object.entries(indexes).map(([id,index])=>[id,{...index,pct:indexPct,minutes:{...index.minutes,date:day.replaceAll('-','')}}]));
+ const screen=screenCandidates(samples,params,{tradeDate:day,indexData:idxData});
  const run=db.saveRecommendation({...screen,source:'本地演示样例',generatedAt:new Date().toISOString(),paramsForPlan:params});
- db.savePlan(buildPlan({picks:run.top,params,capital:params.capital,tradeDate:day}),run.recommendationId);return run;
+ db.savePlan(buildPlan({picks:run.top,params,capital:params.capital,tradeDate:day,marketRegime:run.market?.regime}),run.recommendationId);return run;
 }
-for(const day of ['2026-12-08','2026-12-09','2026-12-10'])createPicks(day);
-createPicks();
-const quote=(code,side)=>({code,name:names[Number(code.at(-1))-1]??code,price:side==='sell'?22:20+2*(Number(code.at(-1))-1),tradeDate:today,quoteTime:today.replaceAll('-','')+'144000'});
+const histRuns = [
+  createPicks('2026-12-08', 1.35),
+  createPicks('2026-12-09', 0.15),
+  createPicks('2026-12-10', -1.45),
+];
+// 为历史批次预埋 T+1 后验表现（保留 2026-12-10 末尾 3 条待回填，便于演示一键回填）。
+const nextDayMap = { '2026-12-08': '2026-12-09', '2026-12-09': '2026-12-10', '2026-12-10': '2026-12-11' };
+const regimeDrift = { strong: 1.55, neutral: 0.45, weak: -0.65 };
+for (const run of histRuns) {
+  const drift = regimeDrift[run.market?.regime?.level] ?? 0.3;
+  const limit = run.tradeDate === '2026-12-10' ? Math.max(0, run.top.length - 3) : run.top.length;
+  for (let i = 0; i < limit; i++) {
+    const p = run.top[i];
+    const scoreBoost = ((p.score ?? 80) - 78) * 0.12;
+    const s8Boost = p.steps?.s8?.pass === true ? 0.85 : p.steps?.s8?.pass === false ? -1.15 : 0;
+    const openPct = Number((drift + scoreBoost + s8Boost + ((i % 3) - 1) * 0.35).toFixed(2));
+    const nextBar = {
+      date: nextDayMap[run.tradeDate],
+      open: p.price * (1 + openPct / 100),
+      high: p.price * (1 + (openPct + 1.85) / 100),
+      low: p.price * (1 + (openPct - 1.35) / 100),
+      close: p.price * (1 + (openPct + 0.35) / 100),
+    };
+    const m = computeOutcomeMetrics(p.price, nextBar);
+    db.saveOutcome({ runId: run.recommendationId, code: p.code, tradeDate: run.tradeDate, ...m, source: '本地演示样例' });
+  }
+}
+createPicks(today, 1.15);
+const quote=(code,side)=>{const idx=Number(code.slice(-2))-1;return {code,name:names[idx]??code,price:side==='sell'?22:20+2*Math.max(0,idx),tradeDate:today,quoteTime:today.replaceAll('-','')+'144000'};};
 // 展示已有持仓与已实现盈亏，用的是隔离的演示库。
 const oldRun=db.saveRecommendation({...db.listRecommendations().at(-1),recommendationId:undefined,tradeDate:'2026-12-07'});
 const buy=db.prepareOrder({recommendationId:oldRun.recommendationId,code:'300001',side:'buy',shares:100},params,{...quote('300001','buy'),tradeDate:'2026-12-07'},'2026-12-07T06:40:00.000Z');
@@ -56,7 +121,18 @@ db.markToMarket([{...quote('300002','buy'),price:23}],params.capital);
 db.prepareOrder({code:'300002',side:'sell',shares:100},params,quote('300002','sell'));
 let configRevision=0;
 async function dispatch(method,r){
- if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(recommendationSummary),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);return{status:'ready',records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),linkedOrders:id?db.ordersForRecommendation(id):[],warnings:[],database:'SQLite',simulation:true}}
+ if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(recommendationSummary),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);const auditSummary={...summarizeOutcomes(db.listOutcomes(500)),pendingCount:db.pendingOutcomeTargets(today,1000).length};return{status:'ready',records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),linkedOrders:id?db.ordersForRecommendation(id):[],auditSummary,warnings:[],database:'SQLite',simulation:true}}
+ if(method==='evaluateOutcomes'){
+  const targets=db.pendingOutcomeTargets(today,Number(r?.limit)||80);
+  let evaluated=0;
+  for(const t of targets){
+    const nextIso=nextDayMap[t.tradeDate]??new Date(Date.parse(t.tradeDate+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+    const openPct=Number((((Number(t.code.slice(-2))%5)-1.4)*0.65+0.55).toFixed(2));
+    const m=computeOutcomeMetrics(t.entryPrice,{date:nextIso,open:t.entryPrice*(1+openPct/100),high:t.entryPrice*(1+(openPct+1.6)/100),low:t.entryPrice*(1+(openPct-1.2)/100),close:t.entryPrice*(1+(openPct+0.25)/100)});
+    if(m){db.saveOutcome({runId:t.runId,code:t.code,tradeDate:t.tradeDate,...m,source:'本地演示样例'});evaluated++;}
+  }
+  return {evaluated,skipped:0,failed:0,pendingCount:db.pendingOutcomeTargets(today,1000).length,warnings:[],summary:summarizeOutcomes(db.listOutcomes(500))};
+ }
  if(method==='prepareOrder')return db.prepareOrder(r,params,quote(r.code,r.side));
  if(method==='reviewOrder'){const o=db.getOrder(r.orderId);return db.reviewOrder(r.orderId,params,quote(o.code,o.side))}
  if(method==='confirmOrder'){if(r.userConfirmed!==true)throw Error('需要用户确认');return db.confirmOrder(r.orderId,r.confirmationToken,params)}
