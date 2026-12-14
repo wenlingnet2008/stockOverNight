@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { MarketDataError, fetchQuotes, fetchBoardSnapshot, parseQuoteText, parseKline, parseMinutes, quoteToStock, screenLive } from "../lib/market.js";
+import { MarketDataError, fetchQuotes, fetchBoardSnapshot, fetchKline, fetchMinutes, parseQuoteText, parseKline, parseMinutes, quoteToStock, screenLive } from "../lib/market.js";
 import { DEFAULT_PARAMS } from "../lib/engine.js";
 import { quoteRecord, marketFetch, tradeDate } from "./fixtures/strategy-data.mjs";
 const code = "sz300001", text = quoteRecord(code);
@@ -22,6 +22,16 @@ const snapshot = await fetchBoardSnapshot("cyb", { codes: [code], fetch }); asse
 let calls = 0;
 const recovered = await fetchQuotes([code], { retryDelayMs: 0, fetch: async (url) => ++calls === 1 ? { ok: false, status: 429 } : fetch(url) });
 assert.equal(calls, 2); assert.equal(recovered.diagnostics.retry_count, 1);
+// 快照收到 501 时，已排队的日 K、分时也应暂停，之后连同重试依次发出。
+const starts = [], paced = { retryDelayMs: 0, fetch: async (url) => {
+  starts.push(performance.now());
+  return starts.length === 1 ? { ok: false, status: 501 } : fetch(url);
+} };
+const [retried] = await Promise.all([fetchQuotes([code], paced), fetchKline(code, paced), fetchMinutes(code, paced)]);
+assert.equal(retried.diagnostics.retry_count, 1);
+assert.equal(starts.length, 4);
+assert.ok(starts[1] - starts[0] >= 1990, "501 后应暂停 2 秒");
+for (let i = 2; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 140, "并发请求和重试应错开发出");
 const partial = await fetchQuotes([code, "sz300002"], { batchSize: 1, retries: 0, fetch: async (url) => String(url).endsWith("sz300002") ? { ok: false, status: 503 } : fetch(url) });
 assert.equal(partial.diagnostics.failed_batches, 1); assert.equal(partial.diagnostics.partial, true);
 await assert.rejects(() => fetchQuotes([code], { retries: 0, fetch: async () => ({ ok: false, status: 403 }) }), /全部 1 个批次失败/);

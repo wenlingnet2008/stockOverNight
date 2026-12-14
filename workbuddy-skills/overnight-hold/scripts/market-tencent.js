@@ -39,10 +39,24 @@ export function parseQuoteText(text, expectedCodes) {
   if (!recognized) throw new MarketDataError("行情接口返回格式异常或未包含请求的代码");
   return out;
 }
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const REQUEST_INTERVAL_MS = 150, COOLDOWN_MS = 2000;
+let startQueue = Promise.resolve(), nextStart = 0;
+// 所有腾讯请求（含重试）按顺序发出，无需等待上一条响应。
+function waitForRequestSlot() {
+  startQueue = startQueue.then(async () => {
+    // 等待期间其他请求可能收到 501/429，醒来后重新检查冷却时间。
+    while (performance.now() < nextStart) await sleep(Math.ceil(nextStart - performance.now()));
+    nextStart = performance.now() + REQUEST_INTERVAL_MS;
+  });
+  return startQueue;
+}
 async function request(url, options, format = "json") {
   try {
+    await waitForRequestSlot();
     const response = await (options.fetch ?? globalThis.fetch)(url, { headers: HEADERS, signal: AbortSignal.timeout(options.timeoutMs ?? 8000) });
     if (!response.ok) {
+      if (response.status === 501 || response.status === 429) nextStart = performance.now() + COOLDOWN_MS;
       await response.body?.cancel();
       throw new MarketDataError(`行情接口 HTTP ${response.status}`, [408, 429].includes(response.status) || response.status >= 500);
     }
@@ -55,7 +69,6 @@ async function request(url, options, format = "json") {
     throw new MarketDataError("无法连接行情接口，请检查网络或代理设置");
   }
 }
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function retry(action, options) {
   const retries = options.retries ?? 2;
   for (let attempt = 0; ; attempt++) {
