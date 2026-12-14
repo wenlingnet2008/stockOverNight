@@ -145,10 +145,22 @@ export function createWorkbench(React, services) {
       h(Notice, { tone: 'info' }, '这份记录没有逐步评分数据'),
       h('p', { className: 'wb-small wb-muted' }, '总分用于策略排序，不表示上涨概率。'));
   }
-  function Chart({ points, candles, label, gap = false, wide = false, refPrice, tailIndex = -1 }) {
+  const fmtVol = (v) => {
+    if (v == null || !Number.isFinite(Number(v))) return '—';
+    const n = Number(v);
+    if (n >= 1e4) return number(n / 1e4, 1) + '万手';
+    return number(n, 0) + '手';
+  };
+  function Chart({ points, candles, label, gap = false, wide = false, refPrice, tailIndex = -1, kind, baseCapital }) {
+    const [hover, setHover] = React.useState(null);
     const valid = (points ?? []).filter((p) => Number.isFinite(p.y));
+    React.useEffect(() => { setHover(null); }, [label, valid.length]);
     if (!valid.length) return h(Empty, { title: '暂无图表数据', description: '等待有效行情或估值快照。' });
-    const width = wide ? 1040 : 560, height = wide ? 240 : 220, right = 24, top = 18, bottom = 34;
+    const hasVol = valid.some((p) => Number.isFinite(p.vol) && p.vol > 0);
+    const width = wide ? 1040 : 560, right = 24, top = 16;
+    const priceBottom = hasVol ? 178 : (wide ? 206 : 186);
+    const volTop = 194, volBottom = 246;
+    const height = hasVol ? 274 : (wide ? 240 : 220);
     const ys = valid.flatMap((p) => [p.y, p.avg, ...(p.ma ?? []), ...(candles ? [p.open, p.high, p.low] : [])].filter(Number.isFinite));
     if (Number.isFinite(refPrice)) ys.push(refPrice);
     let min = Math.min(...ys), max = Math.max(...ys);
@@ -159,46 +171,109 @@ export function createWorkbench(React, services) {
     const left = Math.max(66, Math.round(maxTickChars * 7.6 + 18));
     const xmin = Math.min(...valid.map((p) => p.x)), xmax = Math.max(...valid.map((p) => p.x));
     const x = (p) => valid.length === 1 ? left + (width - left - right) / 2 : left + (p.x - xmin) / Math.max(1, xmax - xmin) * (width - left - right);
-    const y = (v) => top + (max - v) / (max - min) * (height - top - bottom);
-    const baseY = height - bottom;
+    const y = (v) => top + (max - v) / (max - min) * (priceBottom - top);
+    const maxVol = hasVol ? Math.max(...valid.map((p) => Number.isFinite(p.vol) ? p.vol : 0), 1) : 1;
+    const vy = (v) => volBottom - Math.max(0, v) / maxVol * (volBottom - volTop);
     const segments = []; let segment = [];
     for (const p of valid) {
-      if (gap && segment.length && (date(p.x) !== date(segment.at(-1).x) || p.x - segment.at(-1).x > 4 * 3600000)) { segments.push(segment); segment = []; }
+      if (gap && segment.length && (date(p.x) !== date(segment.at(-1).x) || p.x - segment.at(-1).x > 6 * 3600000)) { segments.push(segment); segment = []; }
       segment.push(p);
     }
     if (segment.length) segments.push(segment);
     const path = (items, key) => items.filter((p) => Number.isFinite(key(p))).map((p, i) => (i ? 'L' : 'M') + x(p).toFixed(2) + ',' + y(key(p)).toFixed(2)).join(' ');
-    const area = (items) => items.length < 2 ? '' : path(items, (p) => p.y) + ` L${x(items.at(-1)).toFixed(2)},${baseY.toFixed(2)} L${x(items[0]).toFixed(2)},${baseY.toFixed(2)} Z`;
+    const area = (items) => items.length < 2 ? '' : path(items, (p) => p.y) + ` L${x(items.at(-1)).toFixed(2)},${priceBottom.toFixed(2)} L${x(items[0]).toFixed(2)},${priceBottom.toFixed(2)} Z`;
     const xLabels = valid.length === 1 ? [[valid[0], 'middle']] : [[valid[0], 'start'], [valid[Math.floor(valid.length / 2)], 'middle'], [valid.at(-1), 'end']];
     const tailPoint = !candles && tailIndex >= 0 && tailIndex < valid.length ? valid[tailIndex] : null;
-    return h('svg', { viewBox: `0 0 ${width} ${height}`, className: 'wb-chart', role: 'img', 'aria-label': label },
-      ticks.map((v, i) => h('g', { key: 'grid' + i },
-        h('line', { x1: left, x2: width - right, y1: y(v), y2: y(v), className: 'wb-chart-grid' }),
-        h('text', { x: left - 10, y: y(v) + 4, textAnchor: 'end' }, number(v)))),
-      Number.isFinite(refPrice) && refPrice >= min && refPrice <= max ? h('g', { key: 'ref' },
-        h('line', { x1: left, x2: width - right, y1: y(refPrice), y2: y(refPrice), className: 'wb-chart-ref' }),
-        h('text', { x: width - right - 2, y: y(refPrice) - 4, textAnchor: 'end' }, '昨收 ' + number(refPrice))) : null,
-      tailPoint ? h('g', { key: 'tail' },
-        h('line', { x1: x(tailPoint), x2: x(tailPoint), y1: top, y2: baseY, className: 'wb-chart-ref' }),
-        h('text', { x: Math.min(x(tailPoint) + 4, width - right - 34), y: top + 12, textAnchor: 'start' }, '14:30')) : null,
-      candles ? valid.map((p, i) => {
-        const bw = Math.max(2, Math.min(8, (width - left - right) / valid.length * 0.62));
-        return h('g', { key: 'candle' + i, className: p.y >= p.open ? 'wb-chart-up' : 'wb-chart-down' },
+    const onMove = (event) => {
+      const rect = event.currentTarget?.getBoundingClientRect?.();
+      if (!rect || !rect.width) return;
+      const sx = (event.clientX - rect.left) / rect.width * width;
+      let best = 0, dist = Infinity;
+      for (let i = 0; i < valid.length; i++) {
+        const d = Math.abs(x(valid[i]) - sx);
+        if (d < dist) { dist = d; best = i; }
+      }
+      setHover((prev) => prev === best ? prev : best);
+    };
+    const activeIdx = hover != null && hover >= 0 && hover < valid.length ? hover : valid.length - 1;
+    const ap = valid[activeIdx];
+    const apDeltaPct = candles && ap.open > 0 ? (ap.y - ap.open) / ap.open * 100 :
+      Number.isFinite(refPrice) && refPrice > 0 ? (ap.y - refPrice) / refPrice * 100 :
+      kind === 'valuation' && Number.isFinite(baseCapital) && baseCapital > 0 ? (ap.y - baseCapital) / baseCapital * 100 : null;
+    const readout = candles ? h('div', { className: 'wb-chart-readout' },
+      h('span', { className: 'wb-muted' }, ap.label),
+      h('span', null, '开 ', number(ap.open)),
+      h('span', null, '高 ', number(ap.high)),
+      h('span', null, '低 ', number(ap.low)),
+      h('span', { className: ap.y >= ap.open ? 'wb-rise' : 'wb-fall' }, '收 ', number(ap.y), apDeltaPct != null ? ` (${pct(apDeltaPct)})` : ''),
+      Number.isFinite(ap.vol) ? h('span', { className: 'wb-muted' }, '量 ', fmtVol(ap.vol)) : null,
+      Number.isFinite(ap.ma?.[0]) ? h('span', { style: { color: 'var(--t-warning)' } }, 'MA5 ', number(ap.ma[0])) : null,
+      Number.isFinite(ap.ma?.[1]) ? h('span', { style: { color: 'var(--t-primary)' } }, 'MA10 ', number(ap.ma[1])) : null,
+      Number.isFinite(ap.ma?.[2]) ? h('span', { style: { color: 'var(--t-tertiary)' } }, 'MA20 ', number(ap.ma[2])) : null) :
+      kind === 'valuation' ? h('div', { className: 'wb-chart-readout' },
+        h('span', { className: 'wb-muted' }, hover != null ? '采样 ' : '最新 ', ap.fullLabel ?? ap.label),
+        h('span', null, '账户权益 ', money(ap.y)),
+        apDeltaPct != null ? h('span', { className: apDeltaPct > 0 ? 'wb-rise' : apDeltaPct < 0 ? 'wb-fall' : '' }, '较初始 ', pct(apDeltaPct)) : null) :
+      h('div', { className: 'wb-chart-readout' },
+        h('span', { className: 'wb-muted' }, ap.label),
+        h('span', { className: apDeltaPct > 0 ? 'wb-rise' : apDeltaPct < 0 ? 'wb-fall' : '' }, '现价 ', money(ap.y), apDeltaPct != null ? ` (${pct(apDeltaPct)})` : ''),
+        Number.isFinite(ap.avg) ? h('span', { style: { color: 'var(--t-warning)' } }, '均价 ', money(ap.avg)) : null,
+        Number.isFinite(ap.vol) && ap.vol > 0 ? h('span', { className: 'wb-muted' }, '量 ', fmtVol(ap.vol)) : null);
+    const barW = Math.max(2, Math.min(8, (width - left - right) / Math.max(1, valid.length) * 0.62));
+    return h('div', { className: 'wb-chart-box' },
+      readout,
+      h('svg', { viewBox: `0 0 ${width} ${height}`, className: 'wb-chart', role: 'img', 'aria-label': label, onMouseMove: onMove, onMouseLeave: () => setHover(null) },
+        ticks.map((v, i) => h('g', { key: 'grid' + i },
+          h('line', { x1: left, x2: width - right, y1: y(v), y2: y(v), className: 'wb-chart-grid' }),
+          h('text', { x: left - 10, y: y(v) + 4, textAnchor: 'end' }, number(v)))),
+        Number.isFinite(refPrice) && refPrice >= min && refPrice <= max ? h('g', { key: 'ref' },
+          h('line', { x1: left, x2: width - right, y1: y(refPrice), y2: y(refPrice), className: 'wb-chart-ref' }),
+          h('text', { x: width - right - 2, y: y(refPrice) - 4, textAnchor: 'end' }, '昨收 ' + number(refPrice))) : null,
+        tailPoint ? h('g', { key: 'tail' },
+          h('line', { x1: x(tailPoint), x2: x(tailPoint), y1: top, y2: hasVol ? volBottom : priceBottom, className: 'wb-chart-ref' }),
+          h('text', { x: Math.min(x(tailPoint) + 4, width - right - 34), y: top + 12, textAnchor: 'start' }, '14:30')) : null,
+        candles ? valid.map((p, i) => h('g', { key: 'candle' + i, className: p.y >= p.open ? 'wb-chart-up' : 'wb-chart-down' },
           h('line', { x1: x(p), x2: x(p), y1: y(p.high), y2: y(p.low) }),
-          h('rect', { x: x(p) - bw / 2, y: Math.min(y(p.open), y(p.y)), width: bw, height: Math.max(1.5, Math.abs(y(p.open) - y(p.y))) }));
-      }) : segments.map((items, i) => h('g', { key: 'seg' + i },
-        items.length > 1 ? h('path', { d: area(items), className: 'wb-chart-area' }) : null,
-        h('path', { d: path(items, (p) => p.y), className: 'wb-chart-line' }))),
-      [0, 1, 2].map((i) => h('path', { key: 'ma' + i, d: path(valid, (p) => candles ? p.ma?.[i] : i === 0 ? p.avg : undefined), className: i === 0 ? 'wb-chart-average' : i === 1 ? 'wb-chart-ma10' : 'wb-chart-ma20' })),
-      gap ? segments.slice(1).map((s, i) => h('g', { key: 'gap' + i },
-        h('line', { x1: x(s[0]), x2: x(s[0]), y1: top, y2: baseY, className: 'wb-chart-gap' }),
-        h('text', { x: x(s[0]) + 4, y: top + 12, textAnchor: 'start' }, '跨日 / 采样缺口'))) : null,
-      xLabels.map(([p, anchor], i) => h('text', { key: 'label' + i, x: x(p), y: height - 10, textAnchor: anchor }, p.label)),
-      valid.length === 1 ? h('g', { key: 'single' },
-        h('line', { x1: left, x2: width - right, y1: y(valid[0].y), y2: y(valid[0].y), className: 'wb-chart-ref' }),
-        h('circle', { cx: x(valid[0]), cy: y(valid[0].y), r: 8, fill: 'var(--wb-mint-soft)' }),
-        h('circle', { cx: x(valid[0]), cy: y(valid[0].y), r: 4, fill: 'var(--light-primary)' }),
-        h('text', { x: x(valid[0]), y: y(valid[0].y) - 12, textAnchor: 'middle' }, money(valid[0].y))) : null);
+          h('rect', { x: x(p) - barW / 2, y: Math.min(y(p.open), y(p.y)), width: barW, height: Math.max(1.5, Math.abs(y(p.open) - y(p.y))) }))) :
+          segments.map((items, i) => h('g', { key: 'seg' + i },
+            items.length > 1 ? h('path', { d: area(items), className: 'wb-chart-area' }) : null,
+            items.length > 1 ? h('path', { d: path(items, (p) => p.y), className: 'wb-chart-line' }) : null,
+            kind === 'valuation' || items.length === 1 ? items.map((pt, j) => h('circle', { key: 'pt' + j, cx: x(pt), cy: y(pt.y), r: items.length === 1 ? 3.5 : 2.8, fill: 'var(--t-primary)' })) : null)),
+        [0, 1, 2].map((i) => h('path', { key: 'ma' + i, d: path(valid, (p) => candles ? p.ma?.[i] : i === 0 ? p.avg : undefined), className: i === 0 ? 'wb-chart-average' : i === 1 ? 'wb-chart-ma10' : 'wb-chart-ma20' })),
+        hasVol ? h('g', { key: 'vol-panel' },
+          h('line', { x1: left, x2: width - right, y1: volTop - 4, y2: volTop - 4, className: 'wb-chart-grid' }),
+          h('line', { x1: left, x2: width - right, y1: volBottom, y2: volBottom, className: 'wb-chart-grid' }),
+          h('text', { x: left - 10, y: volTop + 8, textAnchor: 'end' }, fmtVol(maxVol)),
+          h('text', { x: left - 10, y: volBottom, textAnchor: 'end' }, '成交量'),
+          valid.map((p, i) => {
+            if (!Number.isFinite(p.vol) || p.vol <= 0) return null;
+            const prev = i > 0 ? valid[i - 1].y : refPrice;
+            const cls = candles ? (p.y >= p.open ? 'wb-vol-up' : 'wb-vol-down') :
+              Number.isFinite(prev) ? (p.y >= prev ? 'wb-vol-up' : 'wb-vol-down') : 'wb-vol-neutral';
+            return h('rect', { key: 'v' + i, x: x(p) - barW / 2, y: vy(p.vol), width: barW, height: Math.max(1, volBottom - vy(p.vol)), className: cls });
+          })) : null,
+        gap ? (() => {
+          let lastLblX = -999;
+          return segments.slice(1).map((s, i) => {
+            const gx = x(s[0]);
+            const nearRight = gx > width - right - 95;
+            const showLbl = gx - lastLblX > 96;
+            if (showLbl) lastLblX = gx;
+            return h('g', { key: 'gap' + i },
+              h('line', { x1: gx, x2: gx, y1: top, y2: priceBottom, className: 'wb-chart-gap' }),
+              showLbl ? h('text', { x: nearRight ? gx - 5 : gx + 5, y: top + 12, textAnchor: nearRight ? 'end' : 'start' }, '跨日缺口') : null);
+          });
+        })() : null,
+        hover != null && ap ? h('g', { key: 'cross' },
+          h('line', { x1: x(ap), x2: x(ap), y1: top, y2: hasVol ? volBottom : priceBottom, className: 'wb-chart-cross' }),
+          h('line', { x1: left, x2: width - right, y1: y(ap.y), y2: y(ap.y), className: 'wb-chart-cross' }),
+          h('circle', { cx: x(ap), cy: y(ap.y), r: 4, className: 'wb-chart-active' })) : null,
+        xLabels.map(([p, anchor], i) => h('text', { key: 'label' + i, x: x(p), y: height - 10, textAnchor: anchor }, p.label)),
+        valid.length === 1 ? h('g', { key: 'single' },
+          h('line', { x1: left, x2: width - right, y1: y(valid[0].y), y2: y(valid[0].y), className: 'wb-chart-ref' }),
+          h('circle', { cx: x(valid[0]), cy: y(valid[0].y), r: 8, fill: 'var(--wb-mint-soft)' }),
+          h('circle', { cx: x(valid[0]), cy: y(valid[0].y), r: 4, fill: 'var(--t-primary)' }),
+          h('text', { x: x(valid[0]), y: y(valid[0].y) - 12, textAnchor: 'middle' }, money(valid[0].y))) : null));
   }
   function StockDrawer({ pick, picks = [], plan, canTrade, busy, recommendationId, data, onSelect, onOrder, onClose }) {
     const [detail, setDetail] = React.useState(null), [error, setError] = React.useState(null), [chartTab, setChartTab] = React.useState('minutes');
@@ -209,15 +284,31 @@ export function createWorkbench(React, services) {
     }, [pick.code, recommendationId, data]);
     const idx = picks.findIndex((p) => p.code === pick.code);
     const hasNav = picks.length > 1 && idx >= 0 && typeof onSelect === 'function';
+    React.useEffect(() => {
+      if (!hasNav) return;
+      const onKey = (event) => {
+        if (event.target?.closest?.('input,select,textarea')) return;
+        if (event.key === 'ArrowLeft' && idx > 0) { event.preventDefault(); onSelect(picks[idx - 1]); }
+        if (event.key === 'ArrowRight' && idx < picks.length - 1) { event.preventDefault(); onSelect(picks[idx + 1]); }
+      };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    }, [hasNav, idx, picks, onSelect]);
     const bars = (detail?.kline ?? []).slice(-80);
-    const candles = bars.map((b, i) => ({ x: i, label: b.date, y: Number(b.close), open: Number(b.open), high: Number(b.high), low: Number(b.low), ma: [5, 10, 20].map((n) => i + 1 < n ? undefined : bars.slice(i + 1 - n, i + 1).reduce((sum, v) => sum + Number(v.close), 0) / n) }));
-    const points = (detail?.minutes?.points ?? []).map((p, i) => ({ x: i, label: p.time.length === 4 ? p.time.slice(0,2) + ':' + p.time.slice(2) : p.time, rawTime: String(p.time).replace(':', ''), y: Number(p.price), avg: p.avg == null ? undefined : Number(p.avg) }));
+    const candles = bars.map((b, i) => ({ x: i, label: b.date, y: Number(b.close), open: Number(b.open), high: Number(b.high), low: Number(b.low), vol: b.volume != null ? Number(b.volume) : undefined, ma: [5, 10, 20].map((n) => i + 1 < n ? undefined : bars.slice(i + 1 - n, i + 1).reduce((sum, v) => sum + Number(v.close), 0) / n) }));
+    const rawPts = detail?.minutes?.points ?? [];
+    const points = rawPts.map((p, i) => {
+      const cum = p.cum_vol != null ? Number(p.cum_vol) : undefined;
+      const prevCum = i > 0 && rawPts[i - 1].cum_vol != null ? Number(rawPts[i - 1].cum_vol) : 0;
+      const vol = p.volume != null ? Number(p.volume) : (Number.isFinite(cum) ? Math.max(0, cum - prevCum) : undefined);
+      return { x: i, label: p.time.length === 4 ? p.time.slice(0,2) + ':' + p.time.slice(2) : p.time, rawTime: String(p.time).replace(':', ''), y: Number(p.price), avg: p.avg == null ? undefined : Number(p.avg), vol };
+    });
     const tailIndex = points.findIndex((p) => p.rawTime >= '1430');
     const allocation = (plan?.allocation ?? []).find((a) => a.code === pick.code);
     const navControls = hasNav ? h('div', { className: 'wb-row' },
-      mono(`${idx + 1}/${picks.length}`, { className: 'wb-mono wb-small wb-muted' }),
-      h(Button, { sm: true, icon: true, 'aria-label': '上一只', disabled: idx <= 0, onClick: () => onSelect(picks[idx - 1]) }, '‹'),
-      h(Button, { sm: true, icon: true, 'aria-label': '下一只', disabled: idx >= picks.length - 1, onClick: () => onSelect(picks[idx + 1]) }, '›')) : null;
+      mono(`${idx + 1}/${picks.length}`, { className: 'wb-mono wb-small wb-muted', title: '支持键盘 ← / → 切换候选' }),
+      h(Button, { sm: true, icon: true, 'aria-label': '上一只', title: '上一只 (←)', disabled: idx <= 0, onClick: () => onSelect(picks[idx - 1]) }, '‹'),
+      h(Button, { sm: true, icon: true, 'aria-label': '下一只', title: '下一只 (→)', disabled: idx >= picks.length - 1, onClick: () => onSelect(picks[idx + 1]) }, '›')) : null;
     const footer = h('div', { className: 'wb-between' },
       h('div', { className: 'wb-small wb-muted' },
         !canTrade ? '历史批次仅支持复盘查看，不提供买入' :
@@ -230,7 +321,7 @@ export function createWorkbench(React, services) {
       }, '准备模拟买入') : null);
     return h(Modal, { id: 'wb-stock-detail', title: pick.name + ' · ' + pick.code, headAction: navControls, footer, drawer: true, backdropClose: true, onClose },
       h('div', { className: 'wb-between' },
-        h('div', { className: 'wb-row' }, mono(money(pick.price), { className: 'wb-mono wb-pick-score', style: { color: 'var(--light-on-surface)' } }), pnl(change(pick), true)),
+        h('div', { className: 'wb-row' }, mono(money(pick.price), { className: 'wb-mono wb-pick-score', style: { color: 'var(--t-on-surface)' } }), pnl(change(pick), true)),
         h('div', { className: 'wb-row' }, h(StepDots, { steps: pick.steps }), h(Badge, { tone: 'primary' }, mono(number(score(pick), 0) + ' / 100')))),
       h('p', { className: 'wb-small wb-muted' }, '评分对应推荐快照；图表来源：' + sourceName(detail?.source) + ' · ' + (detail?.adjustment ?? '归档口径')),
       error ? h(Notice, { tone: 'error' }, error) : null,
@@ -248,7 +339,8 @@ export function createWorkbench(React, services) {
                 h('span', { className: 'wb-legend-item' }, h('span', { className: 'wb-swatch ma20' }), 'MA20')) :
               h('div', { className: 'wb-chart-legend' },
                 h('span', { className: 'wb-legend-item' }, h('span', { className: 'wb-swatch primary' }), '分时价格'),
-                h('span', { className: 'wb-legend-item' }, h('span', { className: 'wb-swatch ma5' }), '均价线 VWAP')),
+                h('span', { className: 'wb-legend-item' }, h('span', { className: 'wb-swatch ma5' }), '均价线 VWAP'),
+                tailIndex >= 0 ? h('span', { className: 'wb-legend-item' }, h('span', { className: 'wb-swatch', style: { borderTop: '1.5px dashed var(--t-outline)', background: 'transparent' } }), '14:30 尾盘线') : null),
             h(Chart, {
               points: chartTab === 'kline' ? candles : points,
               candles: chartTab === 'kline',
@@ -565,7 +657,7 @@ export function createWorkbench(React, services) {
       { key: 'name', label: '股票', render: (p) => { const a = allocMap.get(p.code); return stockCellWith(p, a ? h(Badge, { tone: 'plan' }, '计划') : null); } },
       { key: 'price', label: '快照价格', header: sortHeader('price', '快照价格'), numeric: true, render: (p) => money(p.price) },
       { key: 'pct', label: '涨幅', header: sortHeader('pct', '涨幅'), numeric: true, render: (p) => pnl(change(p), true) },
-      { key: 'score', label: '评分', header: sortHeader('score', '评分'), numeric: true, render: (p) => mono(number(score(p), 0), { style: { fontWeight: 600, color: 'var(--light-primary)' } }) },
+      { key: 'score', label: '评分', header: sortHeader('score', '评分'), numeric: true, render: (p) => mono(number(score(p), 0), { style: { fontWeight: 600, color: 'var(--t-primary)' } }) },
       { key: 'passed', label: '通过步骤', header: sortHeader('passed', '通过步骤'), numeric: true, render: (p) => h('span', { className: 'wb-row', style: { justifyContent: 'flex-end', gap: '6px' } }, h(StepDots, { steps: p.steps }), mono((p.passed_count ?? '—') + '/8')) },
       { key: 'vr', label: '量比', header: sortHeader('vr', '量比'), numeric: true, render: (p) => number(p.vol_ratio ?? p.volumeRatio) },
       { key: 'turn', label: '换手率', header: sortHeader('turn', '换手率'), numeric: true, render: (p) => number(p.turnover ?? p.turnoverRate) + '%' },
@@ -725,8 +817,22 @@ export function createWorkbench(React, services) {
     const valuations = [...(account.valuations ?? [])].filter((v) => inRange(date(v.valuedAt))).sort((a, b) => Date.parse(a.valuedAt) - Date.parse(b.valuedAt));
     const values = valuations.map((v) => ({ x: Date.parse(v.valuedAt), y: v.equity, label: date(v.valuedAt).slice(5) + ' ' + new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(v.valuedAt)), fullLabel: time(v.valuedAt) }));
     const pnlRows = (account.pnlRecords ?? []).filter((p) => inRange(p.tradeDate));
-    const winCount = pnlRows.filter((p) => Number(p.pnl) > 0).length;
+    const wins = pnlRows.filter((p) => Number(p.pnl) > 0), losses = pnlRows.filter((p) => Number(p.pnl) < 0);
+    const winCount = wins.length, lossCount = losses.length;
     const avgPnl = pnlRows.length ? pnlRows.reduce((s, p) => s + (Number(p.pnl) || 0), 0) / pnlRows.length : null;
+    const avgWin = wins.length ? wins.reduce((s, p) => s + Number(p.pnl), 0) / wins.length : null;
+    const avgLoss = losses.length ? Math.abs(losses.reduce((s, p) => s + Number(p.pnl), 0) / losses.length) : null;
+    const profitFactor = avgWin != null && avgLoss != null && avgLoss > 0 ? avgWin / avgLoss : null;
+    const maxWin = wins.length ? Math.max(...wins.map((p) => Number(p.pnl))) : null;
+    const maxLoss = losses.length ? Math.min(...losses.map((p) => Number(p.pnl))) : null;
+    let peakEq = null, troughEq = null, maxDrawdown = 0;
+    for (const v of valuations) {
+      const eq = Number(v.equity);
+      if (!Number.isFinite(eq)) continue;
+      if (peakEq == null || eq > peakEq) peakEq = eq;
+      if (troughEq == null || eq < troughEq) troughEq = eq;
+      if (peakEq > 0) maxDrawdown = Math.max(maxDrawdown, (peakEq - eq) / peakEq * 100);
+    }
     const seen = new Set(), valuationRows = [];
     for (const v of [...valuations].reverse()) for (const p of v.positions ?? []) {
       const key = JSON.stringify([p.code, p.shares, p.cost, p.price, p.quoteTime, p.unrealizedPnl]);
@@ -747,16 +853,13 @@ export function createWorkbench(React, services) {
           h('label', { className: 'wb-small' }, '开始日期 ', h('input', { type: 'date', id: 'wb-history-from', className: 'wb-input wb-mono', value: from, onChange: (e) => setFrom(e.target.value) })),
           h('label', { className: 'wb-small' }, '结束日期 ', h('input', { type: 'date', id: 'wb-history-to', className: 'wb-input wb-mono', value: to, onChange: (e) => setTo(e.target.value) })))),
       from && to && from > to ? h(Notice, { tone: 'error' }, '开始日期不能晚于结束日期。') : null,
-      tab === 'recommendations' ? h('div', { className: 'wb-stack' },
-        h(Card, { title: '推荐批次', subtitle: '同一天多次扫描分别保存，空仓结果也保留', body: false },
+      tab === 'recommendations' ? h('div', { className: 'wb-master-detail' },
+        h(Card, { className: 'wb-master-pane', title: '推荐批次', subtitle: '点击行切换右侧详情 · 含空仓留档', body: false },
           h(Table, {
             dense: true,
             columns: [
-              { key: 'tradeDate', label: '行情日期', render: (r) => mono(r.tradeDate) },
-              { key: 'batch', label: '生成时间 / 批次', render: (r) => h('div', { title: time(r.generatedAt) }, mono(shortTime(r.generatedAt)), h('small', { className: 'wb-mono' }, r.id.slice(0, 8))) },
-              { key: 'picks', label: '推荐股票', render: (r) => r.picks?.length ? r.picks.map((p) => p.name).join('、') : '本轮保持空仓' },
-              { key: 'count', label: '候选数', numeric: true },
-              { key: 'source', label: '行情来源', render: (r) => sourceName(r.source) },
+              { key: 'tradeDate', label: '日期 / 批次', render: (r) => h('div', { title: time(r.generatedAt) }, mono(r.tradeDate), h('small', { className: 'wb-mono' }, shortTime(r.generatedAt) + ' · ' + r.id.slice(0, 6))) },
+              { key: 'picks', label: '推荐 / 来源', render: (r) => h('div', null, h('span', null, r.picks?.length ? r.picks.slice(0, 3).map((p) => p.name).join('、') : '本轮保持空仓'), h('small', null, sourceName(r.source) + ' · ' + (r.count ?? 0) + ' 只')) },
               { key: 'action', label: '操作', render: (r) => h(Button, { quiet: true, sm: true, onClick: () => data.select(r.id) }, r.id === selected?.record.id ? '正在查看' : '查看详情') },
             ],
             rows: records.slice(current * limit, (current + 1) * limit),
@@ -764,14 +867,14 @@ export function createWorkbench(React, services) {
             selected: selected?.record.id,
           }),
           h('div', { className: 'wb-pagination' }, h(Button, { sm: true, disabled: current === 0, onClick: () => setPage(current - 1) }, '上一页'), mono(`${current + 1} / ${pages}`), h(Button, { sm: true, disabled: current + 1 >= pages, onClick: () => setPage(current + 1) }, '下一页'))),
-        selected ? h(Card, { title: (historical ? '历史' : '当前') + '批次详情', subtitle: selected.screen.tradeDate + ' · ' + time(selected.screen.generatedAt) },
+        selected ? h(Card, { title: (historical ? '历史' : '当前') + '批次详情', subtitle: selected.screen.tradeDate + ' · ' + time(selected.screen.generatedAt) + ' · ' + sourceName(selected.screen.source) },
           h('div', { className: 'wb-stack' },
             h(Table, {
               dense: true,
               columns: [
                 { key: 'name', label: '股票', render: stockCell },
                 { key: 'price', label: '当时价格', numeric: true, render: (p) => money(p.price) },
-                { key: 'score', label: '评分', numeric: true, render: (p) => mono(number(score(p), 0), { style: { fontWeight: 600, color: 'var(--light-primary)' } }) },
+                { key: 'score', label: '评分', numeric: true, render: (p) => mono(number(score(p), 0), { style: { fontWeight: 600, color: 'var(--t-primary)' } }) },
                 { key: 'steps', label: '八步状态', render: (p) => h(StepDots, { steps: p.steps }) },
                 { key: 'action', label: '操作', render: (p) => h(Button, { quiet: true, sm: true, onClick: () => onDetail(p, selected.screen.top) }, '查看八步评分') },
               ],
@@ -794,7 +897,7 @@ export function createWorkbench(React, services) {
               rowKey: (o) => o.id,
               empty: '该批次没有关联模拟订单',
             }),
-            h(Notice, { tone: 'info' }, '历史图形仅使用当时归档数据，缺失时显示“未保存当时图表数据”。'))) : null) : null,
+            h(Notice, { tone: 'info' }, '历史图形仅使用当时归档数据，缺失时显示“未保存当时图表数据”。'))) : h(Card, null, h(Empty, { title: '请选择推荐批次', description: '在左侧点击任意批次查看候选评分、建仓计划与关联订单。' }))) : null,
       tab === 'pnl' ? h('div', { className: 'wb-stack' },
         h('div', { className: 'wb-metrics' }, [
           ['累计收益率', pct(account.returnPct), account.returnPct, pnlRows.length ? `平仓胜率 ${number(winCount / pnlRows.length * 100, 0)}% (${winCount}/${pnlRows.length})` : '暂无平仓'],
@@ -805,6 +908,14 @@ export function createWorkbench(React, services) {
           h('span', { className: 'wb-small wb-muted' }, label),
           h('strong', { className: 'wb-metric-value ' + (amount > 0 ? 'wb-rise' : amount < 0 ? 'wb-fall' : '') }, value),
           h('span', { className: 'wb-small wb-muted' }, foot)))),
+        pnlRows.length ? h('div', { className: 'wb-stats-strip' }, [
+          ['平仓笔数', `${pnlRows.length} 笔 (${winCount}盈 / ${lossCount}亏)`, ''],
+          ['胜率', number(winCount / pnlRows.length * 100, 1) + '%', ''],
+          ['盈亏比', profitFactor != null ? number(profitFactor, 2) : (winCount > 0 && lossCount === 0 ? '全胜' : '—'), ''],
+          ['单笔均盈亏', signedMoney(avgPnl), avgPnl > 0 ? 'wb-rise' : avgPnl < 0 ? 'wb-fall' : ''],
+          ['最大单笔盈利', maxWin != null ? signedMoney(maxWin) : '—', maxWin > 0 ? 'wb-rise' : ''],
+          ['最大单笔亏损', maxLoss != null ? signedMoney(maxLoss) : '—', maxLoss < 0 ? 'wb-fall' : ''],
+        ].map(([lbl, val, cls]) => h('div', { key: lbl, className: 'wb-stat-cell' }, h('span', { className: 'wb-small wb-muted' }, lbl), h('strong', { className: cls }, val)))) : null,
         h(Card, { title: '已实现成交盈亏', subtitle: 'FIFO 配对，包含买入成本与卖出费用；列表为最近 100 条，累计统计来自完整账本', body: false }, h(Table, {
           dense: true,
           rows: pnlRows,
@@ -820,8 +931,15 @@ export function createWorkbench(React, services) {
           empty: '尚无已平仓模拟交易',
         }))) : null,
       tab === 'valuations' ? h('div', { className: 'wb-stack' },
-        h(Card, { title: '账户估值快照曲线', subtitle: '按真实采样时间绘制；跨日缺口保留，不插值为每日收益' },
-          h(Chart, { points: values, gap: true, wide: true, label: '模拟账户估值快照曲线' }),
+        valuations.length ? h('div', { className: 'wb-stats-strip' }, [
+          ['最新采样权益', money(valuations.at(-1)?.equity), ''],
+          ['区间最高权益', money(peakEq), ''],
+          ['区间最低权益', money(troughEq), ''],
+          ['采样最大回撤', maxDrawdown > 0 ? '-' + number(maxDrawdown, 2) + '%' : '0.00%', maxDrawdown > 0 ? 'wb-fall' : ''],
+          ['有效采样点', valuations.length + ' 次', ''],
+        ].map(([lbl, val, cls]) => h('div', { key: lbl, className: 'wb-stat-cell' }, h('span', { className: 'wb-small wb-muted' }, lbl), h('strong', { className: cls }, val)))) : null,
+        h(Card, { title: '账户估值快照曲线', subtitle: '按真实采样时间绘制，鼠标悬停查看十字准星读数；跨日缺口保留，不插值为每日收益' },
+          h(Chart, { points: values, gap: true, wide: true, kind: 'valuation', baseCapital: Number(account.initialCapital), label: '模拟账户估值快照曲线' }),
           h('p', { className: 'wb-small wb-muted', style: { marginTop: '8px' } }, '最近 ' + valuations.length + ' 个有效快照；行情静止时不会重复保存。休市与未采样时间均为缺口。')),
         h(Card, { title: '逐只持仓估值历史', subtitle: '相同报价、股数与成本合并展示', body: false }, h(Table, {
           dense: true,
@@ -844,6 +962,14 @@ export function createWorkbench(React, services) {
     const configSnapshot = useSnapshot(form ?? fallback);
     const state = useSnapshot(data), config = configSnapshot.value ?? state.strategy ?? {};
     const [workspaceChoice, setWorkspaceChoice] = React.useState(null), [page, setPage] = React.useState('today'), [positionTab, setPositionTab] = React.useState('holdings'), [historyTab, setHistoryTab] = React.useState('recommendations'), [stageChoice, setStageChoice] = React.useState(null), [orderDraft, setOrderDraft] = React.useState(null), [detailState, setDetailState] = React.useState(null), [receipt, setReceipt] = React.useState(null), [visitedSettings, setVisitedSettings] = React.useState(false), [toast, setToast] = React.useState(null);
+    const [theme, setTheme] = React.useState(() => { try { const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('oh-theme') : null; return ['auto', 'light', 'dark'].includes(saved) ? saved : 'auto'; } catch { return 'auto'; } });
+    const cycleTheme = () => setTheme((prev) => {
+      const next = prev === 'auto' ? 'dark' : prev === 'dark' ? 'light' : 'auto';
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('oh-theme', next); } catch {}
+      showToast(next === 'dark' ? '已切换至深色主题' : next === 'light' ? '已切换至浅色主题' : '主题已设为跟随系统');
+      return next;
+    });
+    const themeMeta = theme === 'dark' ? ['☾', '深色主题 · 点击切浅色'] : theme === 'light' ? ['☀', '浅色主题 · 点击跟随系统'] : ['◐', '跟随系统主题 · 点击切深色'];
     React.useEffect(() => {
       if (!toast) return;
       const timer = setTimeout(() => setToast(null), 2800);
@@ -888,7 +1014,7 @@ export function createWorkbench(React, services) {
     };
     const marketTime = screen?.top?.reduce((latest, p) => p.quote_time > latest ? p.quote_time : latest, '') || screen?.tradeDate;
     const warnings = [...new Set([...(state.warnings ?? []), ...(screen?.warnings ?? [])])];
-    return h('div', { className: 'oh-page' }, h(StyleTag),
+    return h('div', { className: 'oh-page', 'data-theme': theme }, h(StyleTag),
       h('div', { className: 'wb-header-sticky' },
         h('header', { className: 'wb-global' }, h('div', { className: 'wb-global-inner' },
           h('div', { className: 'wb-row' },
@@ -901,7 +1027,9 @@ export function createWorkbench(React, services) {
               h('span', { className: 'wb-small wb-muted' }, sourceName(screen ? screen.source ?? '来源未归档' : config.market?.provider)),
               screen?.marketProvider === 'tencent' ? h('span', { className: 'wb-small wb-muted' }, '· 前复权') : null),
             current ? h(Button, { quiet: true, icon: true, sm: true, 'aria-label': '刷新数据', title: '手动刷新工作区数据', disabled: state.busy, onClick: () => { void data.refresh(); showToast('已刷新工作区数据'); } }, '↻') : null),
-          h(Badge, { tone: 'account' }, h('span', { className: 'wb-dot muted', 'aria-hidden': true }), '模拟账户 · 逐笔确认'))),
+          h('div', { className: 'wb-row' },
+            h(Button, { quiet: true, icon: true, sm: true, id: 'wb-theme-toggle', 'aria-label': '切换主题', title: themeMeta[1], onClick: cycleTheme }, themeMeta[0]),
+            h(Badge, { tone: 'account' }, h('span', { className: 'wb-dot muted', 'aria-hidden': true }), '模拟账户 · 逐笔确认')))),
         h('nav', { className: 'wb-main-nav', 'aria-label': '工作台主页面' }, h(Tabs, { items, value: page, onChange: navigate, label: '六大主页面' }))),
       h('main', { className: 'wb-main' },
         h('header', { className: 'wb-page-head wb-between' },
