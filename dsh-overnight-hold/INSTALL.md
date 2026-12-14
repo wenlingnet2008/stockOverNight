@@ -4,13 +4,13 @@
 
 ## DSH 0.3.0-rc.1 升级兼容
 
-`0.7.0` 已明确支持 DSH `0.3.0-rc.1`，同时保留旧版 `0.2.2-rc.5` 及 `0.3.x` 正式版兼容。旧包 `0.5.1` 中的 `^0.3.0` 不包含 `0.3.0-rc.1`，会触发宿主版本检查。请用本包替换旧版本，并在插件面板重新启用；已有账户与成交记录保留；收盘行情、交易日历和审计表由插件自动创建，无需手工迁移。
+`0.7.1` 已明确支持 DSH `0.3.0-rc.1`，同时保留旧版 `0.2.2-rc.5` 及 `0.3.x` 正式版兼容。旧包 `0.5.1` 中的 `^0.3.0` 不包含 `0.3.0-rc.1`，会触发宿主版本检查。请用本包替换旧版本，并在插件面板重新启用；已有账户与成交记录保留；收盘行情、交易日历和审计表由插件自动创建，无需手工迁移。
 
-已安装旧版时，先停用「隔夜持股」，完整解压 `0.7.0` 到长期保留的目录，再通过 **Plugins → Add plugin** 重新添加包含 `package.json` 的目录。如宿主要求卸载旧版本，可按提示卸载插件代码后再安装新版；保留工作区中的 `.overnight-hold` 数据目录。安装代码与工作区账户/推荐记录分开。
+已安装旧版时，先停用「隔夜持股」，完整解压 `0.7.1` 到长期保留的目录，再通过 **Plugins → Add plugin** 重新添加包含 `package.json` 的目录。如宿主要求卸载旧版本，可按提示卸载插件代码后再安装新版；保留工作区中的 `.overnight-hold` 数据目录。安装代码与工作区账户/推荐记录分开。
 
 ## 1. 解压并安装
 
-1. 将 `dsh-overnight-hold-0.7.0.zip` 完整解压到长期保留的目录，例如 Windows 的 `C:\HarnessPlugins`，或 macOS / Linux 的 `~/HarnessPlugins`。
+1. 将 `dsh-overnight-hold-0.7.1.zip` 完整解压到长期保留的目录，例如 Windows 的 `C:\HarnessPlugins`，或 macOS / Linux 的 `~/HarnessPlugins`。
 2. 解压后得到 `dsh-overnight-hold` 文件夹，其中包含 `package.json`、`index.js`、`client.js`、`lib`、`locale` 和 `cordis.patch.yml`。
 3. 打开 Harness → **Plugins → Add plugin**，选择或填写这个文件夹的绝对路径，例如 `C:\HarnessPlugins\dsh-overnight-hold` 或 `/Users/你的用户名/HarnessPlugins/dsh-overnight-hold`。Linux 示例为 `/home/你的用户名/HarnessPlugins/dsh-overnight-hold`。
 4. 完成安装后启用「隔夜持股」。如侧边栏未出现，重启插件或 Harness。
@@ -50,7 +50,7 @@ node scripts/verify-install.mjs
 
 ## 5. 标准 npm 包与校验
 
-同目录下的 `dsh-overnight-hold-0.7.0.tgz` 是标准 npm 包，适合归档或命令行使用。需要目录安装时可执行 `tar -xzf dsh-overnight-hold-0.7.0.tgz`，得到 `package` 目录，再通过 Harness 添加该目录。一般用户直接使用 ZIP，前端与后端在同一插件目录中安装。
+同目录下的 `dsh-overnight-hold-0.7.1.tgz` 是标准 npm 包，适合归档或命令行使用。需要目录安装时可执行 `tar -xzf dsh-overnight-hold-0.7.1.tgz`，得到 `package` 目录，再通过 Harness 添加该目录。一般用户直接使用 ZIP，前端与后端在同一插件目录中安装。
 
 `SHA256SUMS.txt` 记录 ZIP 与 TGZ 的 SHA-256。需要校验时，可使用 macOS 的 `shasum -a 256 文件名`、Linux 的 `sha256sum 文件名`，或 Windows PowerShell 的 `Get-FileHash 文件名 -Algorithm SHA256`，将结果与校验文件比较。
 

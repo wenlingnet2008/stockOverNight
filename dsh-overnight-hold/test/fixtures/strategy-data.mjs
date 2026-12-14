@@ -32,7 +32,8 @@ export function marketFetch(overrides = {}) {
     }
     if (text.includes("fqkline")) {
       const code = text.split("param=")[1].split(",")[0];
-      value = { data: { [code]: { qfqday: kline.map((b) => [b.date, b.open, b.close, b.high, b.low, b.volume]) } } };
+      const key = text.endsWith(",qfq") ? "qfqday" : "day";
+      value = { data: { [code]: { [key]: kline.map((b) => [b.date, b.open, b.close, b.high, b.low, b.volume]) } } };
     } else {
       const code = text.split("code=")[1], pts = code === "sz399006" ? indexes.sz399006.minutes.points : points;
       value = { data: { [code]: { data: { date: "20261210", data: pts.map((p) => `${p.time} ${p.price} ${p.cum_vol} ${p.avg * p.cum_vol * 100}`) } } } };
