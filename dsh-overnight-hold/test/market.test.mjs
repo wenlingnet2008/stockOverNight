@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { ENDPOINTS, MarketDataError, fetchQuotes, fetchBoardSnapshot, fetchKline, fetchMinutes, parseQuoteText, parseKline, parseMinutes, quoteToStock, screenLive } from "../lib/market.js";
 import { DEFAULT_PARAMS } from "../lib/engine.js";
+import { buildSignedRequest } from "../lib/tencent-signed.js";
 import { quoteRecord, marketFetch, tradeDate } from "./fixtures/strategy-data.mjs";
 const code = "sz300001", text = quoteRecord(code);
 const fields = parseQuoteText(text, [code])[code], stock = quoteToStock(code, fields);
@@ -97,10 +98,102 @@ assert.equal(mins.points[0].avg, 20); assert.equal(mins.points[1].avg, 20.5); as
 const fallback = parseMinutes({ data: { [code]: { data: { date: "20261210", data: ["0930 20 100", "0931 21 200"] } } } }, code);
 assert.equal(fallback.points[1].avg, 20.5); assert.equal(fallback.avg_estimated, true);
 assert.throws(() => parseMinutes({}, code), /分时响应格式异常/);
+// 分时只对 HTTP 501 切换，保持请求代码、返回结构和时间戳签名一致。
+const minuteRequests = [];
+const minuteNode = { date: "20261210", data: ["0930 20 100 200000", "0931 21 200 410000"] };
+const primary501 = { ok: false, status: 501 };
+const signedMinutes = (stockCode, date, pointList) => ({
+  code: 0, data: { stockCode, fs: { fsType: "d1", fsList: [{ date, pointList }] } },
+});
+const signedPoints = [
+  { tm: "0930", pix: "20", vol: "100", amt: "200000" },
+  { tm: "0931", pix: "21", vol: "200", amt: "410000" },
+];
+const minuteResult = await fetchMinutes("688256", { retries: 0, fetch: async (url, init) => {
+  minuteRequests.push({ url, headers: init.headers });
+  return minuteRequests.length === 1 ? primary501 : success(signedMinutes("sh688256", minuteNode.date, signedPoints));
+} });
+assert.deepEqual(minuteResult, mins);
+assert.equal(minuteRequests.length, 2);
+assert.equal(minuteRequests[0].url, ENDPOINTS.minutes + "?code=sh688256");
+const signedUrl = new URL(minuteRequests[1].url);
+assert.equal(signedUrl.origin + signedUrl.pathname, ENDPOINTS.minutesBackup);
+const signedTime = signedUrl.searchParams.get("t");
+assert.match(signedTime, /^\d{13}$/);
+const expectedRequest = buildSignedRequest({ app: "wzq", code: "sh688256", "fs.type": "d1", needDataType: "fs,qt", t: signedTime });
+assert.deepEqual(minuteRequests[1], { url: expectedRequest.url, headers: expectedRequest.headers });
+// 线上样本摘录。午休后累计量延续，15:00 后的固定价格成交只在直接查询保留。
+const maotai = signedMinutes("sh600519", "20261214", [
+  { tm: "0930", pix: "1535.00", vol: "379", amt: "58176500.00" },
+  { tm: "0931", pix: "1547.50", vol: "1672", amt: "257076516.63" },
+  { tm: "1130", pix: "1548.00", vol: "17143", amt: "2646459966.46" },
+  { tm: "1300", pix: "1548.00", vol: "17143", amt: "2646459966.46" },
+  { tm: "1500", pix: "1539.80", vol: "27609", amt: "4262716553.57" },
+  { tm: "1530", pix: "1539.80", vol: "27623", amt: "4264872273.49" },
+]);
+const sampleMinutes = await fetchMinutes("sh600519", { fetch: async url =>
+  url.startsWith(ENDPOINTS.minutes) ? primary501 : success(maotai) });
+assert.equal(sampleMinutes.date, "20261214");
+assert.equal(sampleMinutes.avg_estimated, false);
+assert.equal(sampleMinutes.points.length, 6);
+assert.deepEqual(sampleMinutes.points[0], { time: "0930", price: 1535, cum_vol: 379, avg: 1535 });
+assert.ok(Math.abs(sampleMinutes.points[1].avg - 257076516.63 / 167200) < 1e-9);
+assert.equal(sampleMinutes.points[3].cum_vol, 17143);
+assert.equal(sampleMinutes.points.at(-1).cum_vol, 27623);
+const primaryOnly = [];
+assert.deepEqual(await fetchMinutes(code, { retryDelayMs: 0, fetch: async url => {
+  primaryOnly.push(url);
+  return primaryOnly.length === 1 ? { ok: false, status: 503 } : success(payload("data", minuteNode));
+} }), mins);
+assert.deepEqual(primaryOnly, Array(2).fill(ENDPOINTS.minutes + "?code=" + code));
+// 旧调用方即使仍携带已移除的参数，也必须先请求主接口。
+const legacyRequests = [];
+assert.deepEqual(await fetchMinutes(code, { backup: true, fetch: async url => {
+  legacyRequests.push(url);
+  return success(payload("data", minuteNode));
+} }), mins);
+assert.deepEqual(legacyRequests, [ENDPOINTS.minutes + "?code=" + code]);
+const backupRequests = [];
+assert.deepEqual(await fetchMinutes(code, { retryDelayMs: 0, fetch: async url => {
+  backupRequests.push(new URL(url));
+  if (backupRequests.length === 1) return primary501;
+  if (backupRequests.length === 2) return { ok: false, status: 503 };
+  return success(signedMinutes(code, minuteNode.date, signedPoints));
+} }), mins);
+assert.equal(backupRequests.length, 3);
+assert.ok(backupRequests.slice(1).every(url => url.pathname === new URL(ENDPOINTS.minutesBackup).pathname));
+assert.notEqual(backupRequests[1].searchParams.get("t"), backupRequests[2].searchParams.get("t"));
+for (const [response, reason] of [
+  [primary501, /主接口失败.*501.*备用接口失败.*501/],
+  [success({ code: 17 }), /主接口失败.*501.*备用接口失败.*code=17/],
+  [success(maotai), /证券代码不匹配/],
+  [success({ data: { fs: { fsList: [] } } }), /分时响应格式异常/],
+  [success(signedMinutes(code, minuteNode.date, [{}])), /主接口失败.*501.*备用接口失败.*无有效记录/],
+]) {
+  let count = 0;
+  await assert.rejects(fetchMinutes(code, { fetch: async () => ++count === 1 ? primary501 : response }), reason);
+  assert.equal(count, 2);
+}
 const params = { ...DEFAULT_PARAMS, market: { provider: "tencent" }, topN: 3, capital: 100000, cashBufferPct: 20, maxPositionPct: 35 };
 const live = await screenLive(params, { fetch, codes: [code], tradeDate, retries: 0 });
 assert.equal(live.top[0].score, 100); assert.equal(live.market.indexes[0].code, "sz399006"); assert.equal(live.quoteSnapshot.length, 1);
 assert.equal(live.market.kline_fallbacks.length, 0);
+assert.deepEqual(live.market.minute_fallbacks, []);
+const minuteLive = await screenLive(params, { codes: [code], tradeDate, retries: 0, fetch: async url => {
+  if (url.startsWith(ENDPOINTS.minutes)) return primary501;
+  if (!url.startsWith(ENDPOINTS.minutesBackup)) return fetch(url);
+  const symbol = new URL(url).searchParams.get("code");
+  const original = await (await fetch(ENDPOINTS.minutes + "?code=" + symbol)).json();
+  const node = original.data[symbol].data;
+  const points = node.data.map(row => {
+    const [tm, pix, vol, amt] = row.split(" ");
+    return { tm, pix, vol, amt };
+  });
+  points.push({ tm: "1530", pix: "20.05", vol: "10000", amt: "19500000" });
+  return success(signedMinutes(symbol, node.date, points));
+} });
+assert.deepEqual(minuteLive.top, live.top);
+assert.deepEqual(minuteLive.market.minute_fallbacks.map(item => item.code), ["sz399006", code]);
 const backupLive = await screenLive(params, { codes: [code], tradeDate, retries: 0, fetch: async url => {
   if (url.startsWith(ENDPOINTS.kline)) return { ok: false, status: 501 };
   if (url.startsWith(ENDPOINTS.klineBackup)) {

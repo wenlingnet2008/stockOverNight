@@ -166,8 +166,10 @@ export function apply(ctx, config) {
       const action = args.action ?? "snapshot";
       if (action === "kline" || action === "minutes") {
         if (!args.code) throw new Error(`${action} 需要 code`);
-        return action === "kline" ? { code: args.code, source: MARKET_PROVIDERS[params.market.provider], kline: await fetchKline(args.code, { ...marketOptions(params), count: args.count }) }
-          : { code: args.code, source: MARKET_PROVIDERS[params.market.provider], minutes: await fetchMinutes(args.code, marketOptions(params)) };
+        if (action === "kline") return { code: args.code, source: MARKET_PROVIDERS[params.market.provider], kline: await fetchKline(args.code, { ...marketOptions(params), count: args.count }) };
+        const minuteFallbacks = [];
+        const minutes = await fetchMinutes(args.code, { ...marketOptions(params), minuteFallbacks });
+        return { code: args.code, source: MARKET_PROVIDERS[params.market.provider], minutes, ...(minuteFallbacks.length ? { minute_fallbacks: minuteFallbacks } : {}) };
       }
       if (action === "indexes") return fetchIndexData(marketOptions(params));
       if (action !== "snapshot") throw new Error("未知取数 action");

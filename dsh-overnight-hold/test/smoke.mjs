@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { candidates as rows, indexes, marketFetch, tradeDate } from "./fixtures/strategy-data.mjs";
 import { effectiveConfig, plainConfig } from "../lib/config.js";
 import { DEFAULT_PARAMS } from "../lib/engine.js";
-import { marketOptions } from "../lib/market.js";
+import { ENDPOINTS, marketOptions } from "../lib/market.js";
 import { apply, Config, inject, name } from "../index.js";
 
 
@@ -128,6 +128,24 @@ console.log("smoke.mjs: 插件加载、六个工具与失败路径全部通过")
 const originalFetch = globalThis.fetch; globalThis.fetch = marketFetch();
 try {
   const fetched = await call("overnight_fetch", { codes: ["300001"] }); assert.equal(fetched.stocks.length, 1);
+  assert.equal(Object.hasOwn(tools.get("overnight_fetch").parameters, "backup"), false);
+  const minuteUrls = [];
+  globalThis.fetch = async (url) => {
+    const target = new URL(url);
+    const endpoint = target.origin + target.pathname;
+    minuteUrls.push(endpoint);
+    if (endpoint === ENDPOINTS.minutes) return { ok: false, status: 501 };
+    return { ok: true, json: async () => ({ code: 0, data: { stockCode: "sh603889", fs: { fsType: "d1", fsList: [{ date: "20261214", pointList: [
+      { tm: "0930", pix: "7.19", vol: "1577", amt: "1133863.00" },
+      { tm: "1500", pix: "7.47", vol: "354216", amt: "262477934.95" },
+      { tm: "1530", pix: "7.47", vol: "354247", amt: "262501093.75" } ] }] } } }) };
+  };
+  const backupMinutes = await call("overnight_fetch", { action: "minutes", code: "603889" });
+  assert.deepEqual(minuteUrls, [ENDPOINTS.minutes, ENDPOINTS.minutesBackup]);
+  assert.equal(backupMinutes.code, "603889");
+  assert.equal(backupMinutes.minutes.points.length, 3);
+  assert.deepEqual(backupMinutes.minute_fallbacks, [{ code: "sh603889", reason: "行情接口 HTTP 501", retries: 0 }]);
+  globalThis.fetch = marketFetch();
   const automatic = await call("overnight_screen", { codes: ["300001"], tradeDate });
   assert.equal(automatic.top[0].score, 100); assert.ok(automatic.quoteSnapshotFile); assert.ok(automatic.snapshot);
   assert.equal(automatic.quoteSnapshot, undefined, "完整快照通过文件路径返回，避免重复巨量工具输出");

@@ -2,14 +2,21 @@
 import { BOARD_CONFIG, INDEX_NAMES, fullCode, indexFor, limitOf, number, normDate, prepareCandidates, screenCandidates, shanghaiDate, strategyParams } from "./strategy.js";
 import { isoDay, previousTradingDays } from "./trading-calendar.js";
 import { requiredHistoryDays } from "./factors.js";
+import { buildSignedRequest, TENCENT_SIGNED_ENDPOINT } from "./tencent-signed.js";
 export class MarketDataError extends Error {
-  constructor(message, retryable = true) { super(message); this.name = "MarketDataError"; this.retryable = retryable; }
+  constructor(message, retryable = true, status) {
+    super(message);
+    this.name = "MarketDataError";
+    this.retryable = retryable;
+    if (status !== undefined) this.status = status;
+  }
 }
 const HEADERS = { "User-Agent": "Mozilla/5.0", Referer: "https://gu.qq.com/" };
 export const ENDPOINTS = {
   quotes: "https://qt.gtimg.cn/q=", kline: "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
   klineBackup: "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get",
   minutes: "https://web.ifzq.gtimg.cn/appstock/app/minute/query",
+  minutesBackup: TENCENT_SIGNED_ENDPOINT,
 };
 export async function mapLimit(items, workers, action) {
   let index = 0;
@@ -54,16 +61,18 @@ function waitForRequestSlot() {
   });
   return startQueue;
 }
-async function request(url, options, format = "json") {
+async function request(target, options, format = "json") {
   try {
     await waitForRequestSlot();
-    const response = await (options.fetch ?? globalThis.fetch)(url, { headers: HEADERS, signal: AbortSignal.timeout(options.timeoutMs ?? 8000) });
+    // 排队或冷却结束后再生成带时间戳的请求，重试时也重新签名。
+    const { url, headers } = typeof target === "function" ? target() : { url: target, headers: HEADERS };
+    const response = await (options.fetch ?? globalThis.fetch)(url, { headers, signal: AbortSignal.timeout(options.timeoutMs ?? 8000) });
     if (!response.ok) {
       const { status } = response;
       if (status === 429) nextStart = performance.now() + COOLDOWN_MS;
       try { await response.body?.cancel(); } catch { /* 保留原始 HTTP 状态 */ }
       const retryable = status === 408 || status === 429 || (status >= 500 && status !== 501);
-      throw new MarketDataError(`行情接口 HTTP ${status}`, retryable);
+      throw new MarketDataError(`行情接口 HTTP ${status}`, retryable, status);
     }
     if (format === "gbk") return new TextDecoder("gbk").decode(await response.arrayBuffer());
     if (format === "kline_day" || format === "kline_dayqfq") {
@@ -193,13 +202,16 @@ export function tencentDailyCloses(stock, bars, date, calendars) {
 export function parseMinutes(data, code) {
   const node = data?.data?.[code]?.data;
   if (!node || !Array.isArray(node.data)) throw new MarketDataError(`${code} 分时响应格式异常`);
+  return parseMinuteRows(node.date, node.data.map(row => String(row).trim().split(/\s+/)));
+}
+function parseMinuteRows(date, rows) {
   const points = [], seen = new Set();
-  for (const row of node.data) {
-    const parts = String(row).trim().split(/\s+/), [time] = parts, price = number(parts[1]), volume = number(parts[2]);
-    if (parts.length < 3 || !/^\d{4}$/.test(time) || !(price > 0) || volume === null || volume < 0 || seen.has(time)) continue;
+  for (const [time, priceValue, volumeValue, amountValue] of rows) {
+    const price = number(priceValue), volume = number(volumeValue), amount = number(amountValue);
+    if (!/^\d{4}$/.test(time) || !(price > 0) || volume === null || volume < 0 || seen.has(time)) continue;
     seen.add(time); let avg = null;
-    if (parts.length >= 4 && volume > 0 && number(parts[3]) !== null) {
-      avg = number(parts[3]) / volume; if (avg > price * 20) avg /= 100;
+    if (volume > 0 && amount !== null) {
+      avg = amount / volume; if (avg > price * 20) avg /= 100;
       if (!(avg > price * 0.5 && avg < price * 1.5)) avg = null;
     }
     points.push({ time, price, cum_vol: volume, avg });
@@ -213,11 +225,49 @@ export function parseMinutes(data, code) {
       p.avg = totalVolume > 0 ? totalAmount / totalVolume : p.price;
     }
   }
-  return { date: String(node.date ?? ""), points, avg_estimated: estimated };
+  return { date: String(date ?? ""), points, avg_estimated: estimated };
+}
+function parseSignedMinutes(payload, code, regularSessionOnly) {
+  if (payload?.code != null && Number(payload.code) !== 0) {
+    throw new MarketDataError(`${code} 分时业务错误 code=${payload.code}`, false);
+  }
+  const { stockCode, fs } = payload?.data ?? {};
+  if (stockCode && stockCode !== code) throw new MarketDataError(`${code} 分时证券代码不匹配`, false);
+  const day = fs?.fsList?.[0];
+  if ((fs?.fsType && fs.fsType !== "d1") || !isoDay(day?.date) || !Array.isArray(day?.pointList)) {
+    throw new MarketDataError(`${code} 分时响应格式异常`, false);
+  }
+  // vol 是累计手数，amt 是累计元。盘后固定价格成交只用于行情展示。
+  const rows = [];
+  for (const point of day.pointList) {
+    const time = String(point?.tm ?? "");
+    if (!/^(?:[01]\d|2[0-3])[0-5]\d$/.test(time) || (regularSessionOnly && time > "1500")) continue;
+    rows.push([time, point.pix, point.vol, point.amt]);
+  }
+  const minutes = parseMinuteRows(normDate(day.date), rows);
+  if (!minutes.points.length) throw new MarketDataError(`${code} 分时无有效记录`, false);
+  return minutes;
 }
 export async function fetchMinutes(code, options = {}) {
   code = fullCode(code);
-  return (await retry(async () => parseMinutes(await request(`${ENDPOINTS.minutes}?code=${code}`, options), code), options)).value;
+  try {
+    return (await retry(async () => parseMinutes(await request(`${ENDPOINTS.minutes}?code=${code}`, options), code), options)).value;
+  } catch (primary) {
+    if (!(primary instanceof MarketDataError) || primary.status !== 501) throw primary;
+    // 501 直接切换，即便主接口已用尽重试次数也给备用接口一次机会。
+    const retries = Math.max(0, (options.retries ?? 2) - primary.attempts);
+    try {
+      const signed = () => buildSignedRequest({ app: "wzq", code, "fs.type": "d1", needDataType: "fs,qt" });
+      const backup = await retry(async () => {
+        const payload = await request(signed, options);
+        return parseSignedMinutes(payload, code, options.regularSessionOnly);
+      }, { ...options, retries });
+      options.minuteFallbacks?.push({ code, reason: primary.message, retries: backup.retried });
+      return backup.value;
+    } catch (error) {
+      throw new MarketDataError(`${code} 分时主接口失败（${primary.message}），备用接口失败（${error.message}）`, false);
+    }
+  }
 }
 export async function fetchIndexData(options = {}) {
   const codes = options.indexCodes ?? Object.keys(INDEX_NAMES), warnings = [], indexes = {};
@@ -237,11 +287,12 @@ export async function fetchIndexData(options = {}) {
 export async function screenLive(config, options = {}) {
   const p = strategyParams(config), snapshot = await fetchBoardSnapshot(p.board, options), prepared = prepareCandidates(snapshot.stocks, p);
   const neededIndexes = [...new Set(prepared.candidates.map((s) => indexFor(s.full_code)))];
-  const { indexes, warnings } = neededIndexes.length ? await fetchIndexData({ ...options, indexCodes: neededIndexes }) : { indexes: {}, warnings: [] };
+  const minuteOptions = { ...options, minuteFallbacks: [], regularSessionOnly: true };
+  const { indexes, warnings } = neededIndexes.length ? await fetchIndexData({ ...minuteOptions, indexCodes: neededIndexes }) : { indexes: {}, warnings: [] };
   const deepData = {}, deepErrors = [], rawDays = new Map(), count = requiredHistoryDays(p);
   const klineOptions = { ...options, klineFallbacks: [] };
   await mapLimit(prepared.candidates, options.deepWorkers ?? 8, async (s) => {
-    const jobs = [fetchKline(s.full_code, klineOptions), fetchMinutes(s.full_code, options)];
+    const jobs = [fetchKline(s.full_code, klineOptions), fetchMinutes(s.full_code, minuteOptions)];
     if (count) jobs.push(fetchKline(s.full_code, { ...klineOptions, count: Math.max(20, count), adjustment: "raw" }));
     const results = await Promise.allSettled(jobs);
     if (results[2]?.status === "fulfilled") rawDays.set(s.full_code, results[2].value);
@@ -277,6 +328,8 @@ export async function screenLive(config, options = {}) {
   };
   const result = screenCandidates(snapshot.stocks, config, { ...options, tradeDate, indexData: indexes, deepData, loadHistory });
   result.market.kline_fallbacks = klineOptions.klineFallbacks;
+  result.market.minute_fallbacks = minuteOptions.minuteFallbacks;
+  if (minuteOptions.minuteFallbacks.length) warnings.push(`腾讯分时主接口返回 HTTP 501，已通过备用接口补齐 ${minuteOptions.minuteFallbacks.length} 个请求`);
   if (klineOptions.klineFallbacks.length) warnings.push(`腾讯日 K 主接口异常，已通过备用接口补齐 ${klineOptions.klineFallbacks.length} 个请求`);
   if (snapshot.quote_fetch.partial) warnings.push(`行情不完整：${snapshot.quote_fetch.failed_batches}/${snapshot.quote_fetch.total_batches} 个批次失败，排名仅基于成功数据`);
   if (tradeDate !== shanghaiDate()) warnings.push(`当前行情属于 ${tradeDate}，不是今天的实时信号`);
