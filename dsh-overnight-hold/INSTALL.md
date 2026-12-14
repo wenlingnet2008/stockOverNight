@@ -22,7 +22,7 @@
 
 ## 2. 行情接口
 
-默认使用 KLineAPI，每台电脑需要单独配置密钥。没有密钥时，在 **参数设置 → 行情接口** 选择「腾讯财经」并保存即可；腾讯接口不需要 API Key。获取行情需要联网。
+默认使用 **腾讯财经**，无需配置 API Key；获取行情需要联网。需要 KLineAPI 时，在 **策略设置 → 行情接口** 切换并保存，再为该电脑配置密钥。已有用户明确保存的接口选择会继续保留。
 
 使用 KLineAPI 时，优先在**启动 Harness 的环境**中设置 `KLINEAPI_KEY`。也可以设置 `KLINEAPI_KEY_FILE`，指向一个内容为 `KLINEAPI_KEY=你的密钥` 的本地文件，再重启 Harness。macOS / Linux 还可以使用 `~/.config/klineapi/.env`。实际路径请使用新电脑上的路径。
 

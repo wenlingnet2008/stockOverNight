@@ -5,7 +5,7 @@
 <script>
 const state = new Map(), effects = new Map(), stateSeen = new Set();
 let currentPath = '', cursor = 0, schedule = false, mounted = false, factory;
-let value = {"market":{"provider":"klineapi"},"params":{"board":"cyb","pct_min":2.5,"pct_max":6,"vr_min":1.5,"turnover_min":3,"turnover_max":10,"mv_min":50,"mv_max":200,"amp_min":3,"amp_max":9,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":true},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20}, revision = 0;
+let value = {"market":{"provider":"tencent"},"params":{"board":"cyb","pct_min":2.5,"pct_max":6,"vr_min":1.5,"turnover_min":3,"turnover_max":10,"mv_min":50,"mv_max":200,"amp_min":3,"amp_max":9,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":true},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20}, revision = 0;
 const listeners = new Set();
 const snapshot = () => ({status:'ready',value,revision,writable:true});
 const form = { getSnapshot:snapshot, subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)}, async mutate(ops,expected){
@@ -652,7 +652,7 @@ window.__ModuleLoader__.load({
 };
 
     const FIELD_META = {
-  "market.provider": { "kind": "select", "options": ["klineapi", "tencent"] },
+  "market.provider": { "kind": "select", "options": ["tencent", "klineapi"] },
   "capital": {
     "kind": "number",
     "min": 1,
@@ -1154,7 +1154,7 @@ window.__ModuleLoader__.load({
 
       const resetDefaults = () => {
         const defaults = toDraft({
-          market: { provider: draft["market.provider"] || "klineapi" },
+          market: { provider: draft["market.provider"] || "tencent" },
           capital: 100000, topN: 3, maxPositionPct: 35, cashBufferPct: 20,
           params: { board: "cyb", pct_min: 2.5, pct_max: 6, vr_min: 1.5, turnover_min: 3, turnover_max: 10, mv_min: 50, mv_max: 200, amp_min: 3, amp_max: 9, buy_ratio_min: 1.1, exclude_st: true, s5_required: false, s6_required: false, s7_required: false, s8_required: false, s7_ratio: 80, top_n: 10, scoring_version: "v2", min_score: 72, min_amount_wan: 5000, min_list_bars: 20, max_bias_ma5: 10, max_bias_ma20: 22, max_tail_pullback: 1.0, min_close_pos: 0.72, max_vol_expand: 8.0, max_corr: 0.75, regime_control: true },
           plan: { entryWindow: "14:30-14:55", exitWindow: "09:30-10:00", forceExitTime: "10:00", takeProfitGapPct: 3, stopLossGapPct: 2, maxHoldDays: 1 },

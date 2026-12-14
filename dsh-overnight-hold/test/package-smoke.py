@@ -58,6 +58,7 @@ const root=new URL(process.argv[2]);
 const {apply}=await import(new URL('index.js',root));
 const {DEFAULT_PARAMS,buildPlan}=await import(new URL('lib/engine.js',root));
 const {withDatabase}=await import(new URL('lib/database.js',root));
+assert.equal(DEFAULT_PARAMS.market.provider,'tencent','组合包默认应使用腾讯财经');
 const config={...structuredClone(DEFAULT_PARAMS),stateDir:join(fileURLToPath(root),'isolated-account'),capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
 let service,mount;
 const methods=['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes'];

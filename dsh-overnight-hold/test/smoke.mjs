@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { candidates as rows, indexes, marketFetch, tradeDate } from "./fixtures/strategy-data.mjs";
 import { effectiveConfig, plainConfig } from "../lib/config.js";
+import { DEFAULT_PARAMS } from "../lib/engine.js";
+import { marketOptions } from "../lib/market.js";
 import { apply, Config, inject, name } from "../index.js";
 
 
@@ -13,13 +15,19 @@ assert.equal(name, "overnight-hold");
 assert.deepEqual(inject, ["tools", "systemPrompt", "userQuestions"]);
 
 // Config 必须补齐全部默认值，Loader 才能把部分配置交给 apply
-const config = Config({ stateDir, topN: 2, capital: 200000, market: { provider: "tencent" } });
+const config = Config({ stateDir, topN: 2, capital: 200000 });
 assert.equal(config.stateDir.get(), stateDir);
 assert.equal(config.topN.get(), 2);
 assert.equal(config.params.get().pct_min, 2.5);
 assert.equal(config.params.get().top_n, 10);
 assert.equal(config.market.get().provider,"tencent");
-assert.equal(Config({}).market.get().provider,"klineapi","新默认使用KLineAPI");
+assert.equal(Config({}).market.get().provider,"tencent","新安装默认腾讯财经");
+assert.equal(DEFAULT_PARAMS.market.provider,"tencent");
+assert.equal(effectiveConfig({}).market.provider,"tencent");
+assert.equal(effectiveConfig({market:{}}).market.provider,"tencent");
+assert.equal(marketOptions({}).provider,"tencent");
+assert.equal(Config({market:{provider:"klineapi"}}).market.get().provider,"klineapi","用户明确选择KLineAPI时保留");
+assert.equal(effectiveConfig({market:{provider:"klineapi"}}).market.provider,"klineapi");
 
 const sections = [];
 const tools = new Map();

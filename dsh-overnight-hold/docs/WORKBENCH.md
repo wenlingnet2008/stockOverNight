@@ -39,3 +39,7 @@ prepareOrder、reviewOrder、confirmOrder、cancelOrder、generateRecommendation
 `dsh-tools` 与 `dsh-typert-protocol` 的 peer 范围更新为 `^0.2.2-rc.5 || ^0.3.0-rc.1`，明确包含新版预发布 SDK。Schemastery 3.20.0 已在现有 `^3.19.0` 范围内。版本范围通过宿主相同的 semver 预发布规则验证；用实际 rc.1 SDK检查六工具定义、配置模块与十 Remote 方法注册。此修复不改变 SQLite 表结构。
 
 可选 `test:host` 需让 Node 能解析实际 Harness SDK 与 semver，或由开发环境提供 Node loader；普通单元测试仍使用隔离运行时替身。
+
+## 默认行情接口
+
+新安装与未配置行情源时统一使用腾讯财经，包含策略默认值、宿主配置、工具调用和界面恢复默认的后备值。已有用户明确选择的 KLineAPI 保留；切换接口在策略设置保存后生效，历史推荐来源保持其归档值。
