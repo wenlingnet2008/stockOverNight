@@ -36,6 +36,13 @@ export function createWorkbench(React, services) {
   };
   const pct = (v) => v == null || !Number.isFinite(Number(v)) ? '—' : (Number(v) > 0 ? '+' : '') + number(v) + '%';
   const score = (p) => p.score ?? p.quant_score;
+  const rankCell = p => h('div', { className: 'wb-mono' },
+    h('strong', { style: { color: 'var(--t-primary)' } }, number(p.rank_score ?? score(p), 0)),
+    p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', number(score(p), 0), ' + ', p.factor_bonus) : null);
+  const factorCell = p => Object.values(p.factors ?? {}).map(f =>
+    h('div', { key: f.id, className: 'wb-small', title: f.desc }, h(Badge, {
+      tone: f.pass ? 'primary' : f.pass === null ? 'warning' : 'neutral',
+    }, f.name, ' · ', f.value, f.awarded ? ' +' + f.awarded : ''), h('div', { className: 'wb-muted' }, f.desc)));
   const change = (p) => p.pct ?? p.pctChange;
   const mono = (v, props = {}) => h('span', { className: 'wb-mono', ...props }, v);
   const pnl = (v, percent = false, withYuan = false) => h('span', { className: 'wb-mono ' + (v > 0 ? 'wb-rise' : v < 0 ? 'wb-fall' : '') }, percent ? pct(v) : withYuan ? signedMoney(v) : (v > 0 ? '+' : '') + number(v));
@@ -149,7 +156,7 @@ export function createWorkbench(React, services) {
       h('p', { className: 'wb-small wb-muted' }, '实际值：', mono(s.value ?? '—'), ' · ', s.desc));
     return h('div', { className: 'wb-stack' }, entries.length ? h('div', { className: 'wb-stack' },
       h('h3', null, '八步校验'), entries.filter(([key]) => key.startsWith('s')).map(render),
-      h('h3', null, '额外加分项'), entries.filter(([key]) => !key.startsWith('s')).map(render)) :
+      h('h3', null, '基础分附加项'), entries.filter(([key]) => !key.startsWith('s')).map(render)) :
       h(Notice, { tone: 'info' }, '这份记录没有逐步评分数据'),
       h('p', { className: 'wb-small wb-muted' }, '总分用于策略排序，不表示上涨概率。'));
   }
@@ -337,7 +344,13 @@ export function createWorkbench(React, services) {
         pick.bias5 != null ? h('span', { className: 'wb-muted' }, 'MA5乖离 ', pnl(pick.bias5, true)) : null,
         pick.bias20 != null ? h('span', { className: 'wb-muted' }, 'MA20乖离 ', pnl(pick.bias20, true)) : null,
         pick.bars_count != null ? h('span', { className: 'wb-muted' }, '日K ', mono(number(pick.bars_count, 0) + ' 根')) : null,
-        pick.limit_up_count != null ? h('span', { className: 'wb-muted' }, '涨停基因 ', pick.limit_up_count > 0 ? h(Badge, { tone: 'buy' }, `${pick.limit_up_count}次` + (pick.last_limit_up_date ? ` · ${pick.last_limit_up_date.slice(5)}` : '')) : mono('无')) : null) : null,
+        pick.rank_score != null ? h('span', null, '排名分 ', mono(pick.rank_score), ' · 加分 +', mono(pick.factor_bonus)) : null) : null,
+      Object.values(pick.factors ?? {}).map(f => h('div', { key: f.id, className: 'wb-estimate wb-small' },
+        h(Badge, { tone: f.pass ? 'primary' : f.pass === null ? 'warning' : 'neutral' }, f.name, ' · ', f.value, ' +', f.awarded),
+        h('span', null, f.desc), f.required ? h('span', null, '必选') : null,
+        f.evidence?.length ? h('details', null, h('summary', null, f.evidenceTitle ?? '查看记录'),
+          f.evidence.map(r => h('p', { key: r.date }, r.text ?? [r.date, ' · 收盘 ', money(r.closeCents / 100), ' · 涨停价 ', money(r.limitCents / 100), ' · ', sourceName(f.provider),
+            r.origin === 'tencent-day' ? '不复权日 K（前收 ' + money(r.prevCents / 100) + '，限幅 ' + r.limitPct + '%）' : '收盘记录']))) : null)),
       h('p', { className: 'wb-small wb-muted' }, '评分对应推荐快照；图表来源：' + sourceName(detail?.source) + ' · ' + (detail?.adjustment ?? '归档口径')),
       error ? h(Notice, { tone: 'error' }, error) : null,
       !detail && !error ? h('div', { className: 'wb-loading', role: 'status' }, '正在读取个股图表…') : null,
@@ -369,7 +382,8 @@ export function createWorkbench(React, services) {
   }
   function Compare({ picks, onClose }) {
     const fields = [
-      ['评分', (p) => mono(number(score(p), 0) + ' / 100')],
+      ['排名分', rankCell],
+      ['基础分', (p) => mono(number(score(p), 0) + ' / 100')],
       ['价格', (p) => mono(money(p.price))],
       ['涨幅', (p) => pnl(change(p), true)],
       ['量比', (p) => mono(number(p.vol_ratio ?? p.volumeRatio))],
@@ -377,9 +391,13 @@ export function createWorkbench(React, services) {
       ['流通市值', (p) => mono(number(p.float_mv / 1e8) + ' 亿')],
       ['收盘位置', (p) => p.close_pos != null ? mono(number(p.close_pos * 100, 0) + '%') : '—'],
       ['MA5 / MA20 乖离', (p) => p.bias5 != null || p.bias20 != null ? h('span', { className: 'wb-mono' }, (p.bias5 != null ? pct(p.bias5) : '—') + ' / ' + (p.bias20 != null ? pct(p.bias20) : '—')) : '—'],
-      ['涨停基因', (p) => p.limit_up_count != null ? (p.limit_up_count > 0 ? h(Badge, { tone: 'buy' }, `${p.limit_up_count}次` + (p.last_limit_up_date ? ` (${p.last_limit_up_date.slice(5)})` : '')) : mono('无')) : '—'],
+      ...[...new Set(picks.flatMap(p => Object.keys(p.factors ?? {})))].map(id => [
+        picks.find(p => p.factors?.[id]).factors[id].name, p => {
+          const f = p.factors?.[id];
+          return f ? f.value + ' · +' + f.awarded + ' · ' + f.desc : '—';
+        }]),
       ['通过步骤', (p) => h('span', { className: 'wb-row' }, h(StepDots, { steps: p.steps }), mono((p.passed_count ?? '—') + ' / 8'))],
-      ['数据完整性', (p) => Object.values(p.steps ?? {}).some((s) => s.pass == null) ? h(Badge, { tone: 'warning' }, '存在未评估') : h(Badge, { tone: 'primary' }, '已评估')],
+      ['数据完整性', (p) => [...Object.values(p.steps ?? {}), ...Object.values(p.factors ?? {})].some((s) => s.pass == null) ? h(Badge, { tone: 'warning' }, '存在未评估') : h(Badge, { tone: 'primary' }, '已评估')],
     ];
     const keys = [...new Set(picks.flatMap((p) => Object.keys(p.steps ?? {})))];
     keys.forEach((key) => fields.push([picks.find((p) => p.steps?.[key])?.steps[key].name, (p) => {
@@ -550,7 +568,8 @@ export function createWorkbench(React, services) {
           h('div', null,
             h('div', { className: 'wb-row', style: { gap: '6px', marginTop: 0 } }, h('span', { className: 'wb-rank-tag' }, '#' + (p.rank ?? i + 1)), h('h3', null, p.name)),
             h('span', { className: 'wb-mono wb-small wb-muted' }, p.code)),
-          h('div', { className: 'wb-mono wb-pick-score' }, number(score(p), 0), h('small', null, '分'))),
+          h('div', { className: 'wb-mono wb-pick-score' }, number(p.rank_score ?? score(p), 0), h('small', null, '分'))),
+        p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', score(p), ' · 排名加分 +', p.factor_bonus) : null,
         h('div', { className: 'wb-row' }, mono(money(p.price), { className: 'wb-mono wb-price' }), pnl(change(p), true)),
         h('div', { className: 'wb-between wb-small wb-muted', style: { marginTop: '8px', gap: '6px' } },
           h('span', { className: 'wb-row', style: { gap: '5px', marginTop: 0 } }, h(StepDots, { steps: p.steps }), mono((p.passed_count ?? '—') + '/8')),
@@ -638,7 +657,7 @@ export function createWorkbench(React, services) {
                   h('div', null, h('h3', null, task.title), h('p', { className: 'wb-small wb-muted' }, task.description))),
                 h(Button, { primary: i === 0, sm: true, disabled: state.busy, onClick: task.action }, task.label));
             })),
-          h(Card, { title: 'Top 3 推荐摘要', subtitle: '按八步评分排序 · 价格为筛选时的快照', action: h(Button, { quiet: true, sm: true, onClick: () => navigate('screen') }, '全部候选 →') },
+          h(Card, { title: 'Top 3 推荐摘要', subtitle: '按排名分排序 · 价格为筛选时的快照', action: h(Button, { quiet: true, sm: true, onClick: () => navigate('screen') }, '全部候选 →') },
             screen ? h(Picks, { picks: screen.top.slice(0, 3), plan, account, canTrade, onOrder, onDetail, busy: state.busy }) :
               h(Empty, { title: '尚无推荐记录', description: '生成最新推荐后，查看评分与建仓计划。', action: h(Button, { primary: true, disabled: state.busy, onClick: generate }, '生成最新推荐') }))),
         h(RiskRail, { screen, plan, account, config, failedCodes: state.failedCodes })));
@@ -653,7 +672,7 @@ export function createWorkbench(React, services) {
       if (key === 'rank') return p.rank ?? 0;
       if (key === 'price') return Number(p.price) || 0;
       if (key === 'pct') return Number(change(p)) || 0;
-      if (key === 'score') return Number(score(p)) || 0;
+      if (key === 'score') return Number(p.rank_score ?? score(p)) || 0;
       if (key === 'passed') return Number(p.passed_count) || 0;
       if (key === 'vr') return Number(p.vol_ratio ?? p.volumeRatio) || 0;
       if (key === 'turn') return Number(p.turnover ?? p.turnoverRate) || 0;
@@ -682,19 +701,20 @@ export function createWorkbench(React, services) {
       { key: 'name', label: '股票', render: (p) => { const a = allocMap.get(p.code); return stockCellWith(p, a ? h(Badge, { tone: 'plan' }, '计划') : null); } },
       { key: 'price', label: '快照价格', header: sortHeader('price', '快照价格'), numeric: true, render: (p) => money(p.price) },
       { key: 'pct', label: '涨幅', header: sortHeader('pct', '涨幅'), numeric: true, render: (p) => pnl(change(p), true) },
-      { key: 'score', label: '评分', header: sortHeader('score', '评分'), numeric: true, render: (p) => mono(number(score(p), 0), { style: { fontWeight: 600, color: 'var(--t-primary)' } }) },
+      { key: 'score', label: '排名分', header: sortHeader('score', '排名分'), numeric: true, render: rankCell },
+      ...(top.some(p => Object.keys(p.factors ?? {}).length) ? [{ key: 'factors', label: '扩展因子', render: factorCell }] : []),
       { key: 'passed', label: '通过步骤', header: sortHeader('passed', '通过步骤'), numeric: true, render: (p) => h('span', { className: 'wb-row', style: { justifyContent: 'flex-end', gap: '6px' } }, h(StepDots, { steps: p.steps }), mono((p.passed_count ?? '—') + '/8')) },
       { key: 'vr', label: '量比', header: sortHeader('vr', '量比'), numeric: true, render: (p) => number(p.vol_ratio ?? p.volumeRatio) },
       { key: 'turn', label: '换手率', header: sortHeader('turn', '换手率'), numeric: true, render: (p) => number(p.turnover ?? p.turnoverRate) + '%' },
       { key: 'mv', label: '流通市值', header: sortHeader('mv', '流通市值'), numeric: true, render: (p) => number(p.float_mv / 1e8) + ' 亿' },
-      { key: 'data', label: '数据状态', render: (p) => { const missing = Object.values(p.steps ?? {}).some((s) => s.pass == null); return h(Badge, { tone: missing ? 'warning' : 'primary' }, missing ? '存在未评估' : '已评估'); } },
+      { key: 'data', label: '数据状态', render: (p) => { const missing = [...Object.values(p.steps ?? {}), ...Object.values(p.factors ?? {})].some((s) => s.pass == null); return h(Badge, { tone: missing ? 'warning' : 'primary' }, missing ? '存在未评估' : '已评估'); } },
       { key: 'action', label: '操作', render: (p) => h(Button, { quiet: true, sm: true, disabled: state.busy || !canTrade, onClick: () => onOrder({ code: p.code, name: p.name, side: 'buy', shares: allocMap.get(p.code)?.shares ?? 100, price: p.price }) }, '准备模拟买入') },
     ];
     return h('div', { className: 'wb-stack' },
       h('div', { className: 'wb-metrics compact' }, [
         ['扫描股票', total, '当前配置板块'],
         ['筛选通过', kept, passRate],
-        ['候选榜', top.length, '按八步总分排名'],
+        ['候选榜', top.length, '基础分 + 因子加分'],
         ['计划标的', plan?.allocation?.length, '满足整手与仓位上限'],
       ].map(([label, value, sub]) => h(Card, { key: label, className: 'wb-metric', body: false },
         h('span', { className: 'wb-small wb-muted' }, label),
@@ -716,7 +736,7 @@ export function createWorkbench(React, services) {
             query ? h(Button, { quiet: true, sm: true, onClick: () => setQuery('') }, '清除') : null,
             h('label', { className: 'wb-row wb-small', style: { cursor: 'pointer' } }, h('input', { type: 'checkbox', checked: onlyPlan, onChange: (e) => setOnlyPlan(e.target.checked) }), '仅计划标的'),
             h('select', { className: 'wb-input', 'aria-label': '候选排序', value: ['rank', 'score', 'pct'].includes(sort) ? sort : 'rank', onChange: (e) => { setSort(e.target.value); setSortDir(e.target.value === 'rank' ? 'asc' : 'desc'); } },
-              h('option', { value: 'rank' }, '排名排序'), h('option', { value: 'score' }, '评分降序'), h('option', { value: 'pct' }, '涨幅降序')),
+              h('option', { value: 'rank' }, '排名排序'), h('option', { value: 'score' }, '排名分降序'), h('option', { value: 'pct' }, '涨幅降序')),
             top.length ? h('span', { className: 'wb-small wb-muted' }, `显示 ${picks.length} / ${top.length} 只`) : null),
           h('div', { className: 'wb-row' },
             checked.map((p) => h(Badge, { key: p.code, tone: 'primary' }, p.name, h('button', { type: 'button', style: { border: 0, background: 'transparent', color: 'inherit', padding: '0 2px', lineHeight: 1 }, 'aria-label': '取消对比 ' + p.name, onClick: () => toggle(p.code) }, '×'))),
@@ -938,7 +958,7 @@ export function createWorkbench(React, services) {
               columns: [
                 { key: 'name', label: '股票', render: stockCell },
                 { key: 'price', label: '当时价格', numeric: true, render: (p) => money(p.price) },
-                { key: 'score', label: '评分', numeric: true, render: (p) => mono(number(score(p), 0), { style: { fontWeight: 600, color: 'var(--t-primary)' } }) },
+                { key: 'score', label: '排名分', numeric: true, render: rankCell },
                 { key: 'steps', label: '八步状态', render: (p) => h(StepDots, { steps: p.steps }) },
                 { key: 'action', label: '操作', render: (p) => h(Button, { quiet: true, sm: true, onClick: () => onDetail(p, selected.screen.top) }, '查看八步评分') },
               ],
@@ -1064,6 +1084,20 @@ export function createWorkbench(React, services) {
               ],
               empty: '包含市场情绪的历史推荐回填后展示',
             }))),
+        h(Card, { title: '扩展因子表现', subtitle: '仅统计已推荐样本，按版本、参数和来源分组。未评估记录不参与收益比较。', body: false },
+          h(Table, { dense: true, rowKey: r => r.key, rows: audit.byFactor ?? [],
+            columns: [
+              { key: 'name', label: '因子与参数', render: r => h('div', null, r.name, ' v', r.version,
+                h('div', { className: 'wb-muted wb-small' }, Object.entries(r.params).map(([k,v]) => k + '=' + v).join(' · '),
+                  ' · +', r.bonus, r.required ? ' · 必选' : '', ' · ', sourceName(r.provider))) },
+              ...[['hit', '命中'], ['miss', '未命中']].flatMap(([k, label]) => [
+                { key: k, label: label + '样本', numeric: true, render: r => r[k].count },
+                { key: k+'Win', label: '开盘胜率', numeric: true, render: r => r[k].openWinRatePct == null ? '—' : number(r[k].openWinRatePct, 1) + '%' },
+                { key: k+'Return', label: '开盘均值', numeric: true, render: r => r[k].avgOpenPct == null ? '—' : pnl(r[k].avgOpenPct, true) },
+              ]),
+              { key: 'lift', label: '开盘均值差', numeric: true, render: r => r.liftOpenPct == null ? '—' : pnl(r.liftOpenPct, true) },
+              { key: 'unknownCount', label: '未评估', numeric: true },
+            ], empty: '回填含扩展因子的推荐后展示表现' })),
         h(Card, { title: '八步因子归因贡献', subtitle: '单步「通过」与「未通过」样本的 T+1 开盘溢价差（正 Lift 表示该因子具备正向过滤贡献）', body: false },
           h(Table, {
             dense: true,
@@ -1097,6 +1131,33 @@ export function createWorkbench(React, services) {
             empty: audit.total ? '所选日期范围内无回填明细' : '尚无 T+1 后验记录，可点击上方「回填 T+1 表现」拉取次日日K',
           }))) : null);
   }
+  function ClosingTools({ data, state, provider }) {
+    const [status, setStatus] = React.useState('');
+    const disabled = state.busy || state.status !== 'ready';
+    async function run(file) {
+      try {
+        setStatus(file ? '正在导入…' : '正在采集…');
+        const result = await data.closingData(file ? 'import' : 'collect', file ? JSON.parse(await file.text()) : undefined);
+        setStatus((result.calendarYear ? result.calendarYear + ' 年日历已更新 · ' : '') +
+          '新增 ' + result.saved + ' 条 · 重复 ' + result.duplicates + ' 条 · 跳过 ' + result.skipped + ' 条' +
+          (result.partial ? ' · 部分批次失败' : '') + (result.skipped ? '。请核对交易日、收盘时间和涨停价。' : ''));
+      } catch (e) { setStatus(e.message); }
+    }
+    return h('div', { className: 'wb-closing' },
+      h('div', { className: 'wb-between' }, h('div', null, h('strong', null, '收盘数据 · ', sourceName(provider)),
+        h('p', { className: 'wb-small wb-muted' }, '腾讯筛选自动取日 K。盘后归档及导入可补充缺失记录。')),
+        h('div', { className: 'wb-row' },
+          h(Button, { sm: true, disabled, onClick: () => run() }, '采集收盘行情'),
+          h('label', { className: 'wb-file' }, '导入历史 JSON',
+            h('input', { type: 'file', accept: '.json,application/json', disabled, onChange: e => {
+              const file = e.target.files?.[0]; e.target.value = ''; if (file) run(file);
+            } })))),
+      status ? h('p', { role: 'status', className: 'wb-small' }, status) : null,
+      h('details', { className: 'wb-small wb-muted' }, h('summary', null, '查看导入格式'),
+        h('p', null, '仅导入相同来源的未复权收盘价和当日涨停价。以下为格式示例。'),
+        h('code', null, JSON.stringify({ provider, records: [{ code: '300001', date: '2026-12-10', close: 12, limit_up: 12 }] }))));
+  }
+
   function StrategyPage({ ctx, t, data }) {
     const fallback = React.useMemo(() => ({ getSnapshot: () => ({ ids: [], byId: {} }), subscribe: () => () => {} }), []);
     const catalog = useSnapshot(ctx.sessions?.list ?? ctx.get('sessions')?.list ?? fallback), active = useSnapshot(ctx.uiSession?.adapter?.current ?? ctx.get('uiSession')?.adapter?.current ?? fallback);
@@ -1189,7 +1250,8 @@ export function createWorkbench(React, services) {
         current && state.account && page === 'plan' ? h(BuildPlan, { state, config, canTrade, onOrder: openOrder }) : null,
         current && state.account && page === 'positions' ? h(Positions, { key: current.id, state, config, data, tab: positionTab, setTab: setPositionTab, onOrder: openOrder, onReceipt: setReceipt, onToast: showToast }) : null,
         current && state.account && page === 'history' ? h(History, { key: current.id, state, data, tab: historyTab, setTab: setHistoryTab, onDetail: openDetail, onReceipt: setReceipt, onToast: showToast }) : null,
-        visitedSettings || page === 'settings' ? h('div', { hidden: page !== 'settings' }, form ? h(ConfigEditor, { form, t, compact: true, served: pickForm(configService(ctx)).served, embedded: true }) : h(Notice, { tone: 'error' }, '配置服务不可用，暂时无法读取或保存策略参数。')) : null,
+        visitedSettings || page === 'settings' ? h('div', { hidden: page !== 'settings' }, form ? h(ConfigEditor, { form, t, compact: true, served: pickForm(configService(ctx)).served, embedded: true,
+          closingTools: current ? h(ClosingTools, { key: current.id, state, data, provider: config.market?.provider ?? 'tencent' }) : null }) : h(Notice, { tone: 'error' }, '配置服务不可用，暂时无法读取或保存策略参数。')) : null,
         h('footer', { className: 'wb-footer' }, '行情按实际日期标注 · 上海时区 CST · 模拟成交按参考报价计算 · 所有买卖逐笔确认')),
       orderDraft && orderDraft.sessionId === current?.id ? h(OrderDialog, { draft: orderDraft, data, account: state.account, config, provider: config.market?.provider, onClose: () => setOrderDraft(null), onToast: showToast }) : null,
       detailState ? h(StockDrawer, { pick: detailState.pick, picks: detailState.picks, plan: state.selected?.plan, canTrade, busy: state.busy, recommendationId: selectedId, data, onSelect: (p) => setDetailState((cur) => ({ ...cur, pick: p })), onOrder: openOrder, onClose: () => setDetailState(null) }) : null,

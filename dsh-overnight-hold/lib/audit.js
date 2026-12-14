@@ -83,6 +83,23 @@ export function summarizeOutcomes(outcomes = []) {
     };
   }).filter((s) => s.passCount > 0 || s.failCount > 0);
 
+  // 按快照而非当前配置归因。旧推荐和关闭因子的批次没有观测，不放入未命中组。
+  const groups = new Map();
+  for (const row of rows) for (const f of Object.values(row.factors ?? {})) {
+    const key = JSON.stringify([f.id, f.version, f.params, f.bonus, f.required, f.provider]);
+    if (!groups.has(key)) groups.set(key, { key, name: f.name, version: f.version, params: f.params,
+      bonus: f.bonus, required: f.required, provider: f.provider, hit: [], miss: [], unknownCount: 0 });
+    const g = groups.get(key);
+    if (f.pass === true) g.hit.push(row);
+    else if (f.pass === false) g.miss.push(row);
+    else g.unknownCount++;
+  }
+  const byFactor = [...groups.values()].map(({ hit, miss, ...meta }) => {
+    const a = aggregate(hit), b = aggregate(miss);
+    return { ...meta, hit: a, miss: b, liftOpenPct: a.avgOpenPct !== null && b.avgOpenPct !== null
+      ? round(a.avgOpenPct - b.avgOpenPct, 2) : null };
+  });
+
   const regimeLabels = { strong: "强势可配", neutral: "震荡适度", weak: "弱势减仓", avoid: "普跌避险", unknown: "未记录情绪" };
   const byRegime = Object.entries(regimeLabels).map(([level, label]) => ({
     level, label,
@@ -93,9 +110,9 @@ export function summarizeOutcomes(outcomes = []) {
     total: rows.length,
     overall: aggregate(rows),
     byScoreBand,
-    byStep,
+    byStep, byFactor,
     byRegime,
-    recent: rows.slice(0, 60).map(({ steps: _s, ...row }) => row),
+    recent: rows.slice(0, 60).map(({ steps: _s, factors: _f, ...row }) => row),
   };
 }
 

@@ -18,6 +18,11 @@ export class TradingDatabase {
     this.path = join(stateDir, "overnight.sqlite");
     this.db = new DatabaseSync(this.path);
     this.db.exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;
+      CREATE TABLE IF NOT EXISTS closing_quotes(
+        provider TEXT NOT NULL, code TEXT NOT NULL, trade_date TEXT NOT NULL,
+        close_cents INTEGER NOT NULL, limit_cents INTEGER NOT NULL, quote_time TEXT NOT NULL, origin TEXT NOT NULL,
+        PRIMARY KEY(provider,code,trade_date));
+      CREATE TABLE IF NOT EXISTS trading_calendars(year TEXT PRIMARY KEY, sessions TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS recommendation_runs(id TEXT PRIMARY KEY,trade_date TEXT NOT NULL,generated_at TEXT NOT NULL,saved_at TEXT NOT NULL,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS recommendation_stocks(run_id TEXT NOT NULL REFERENCES recommendation_runs(id),code TEXT NOT NULL,name TEXT NOT NULL,rank INTEGER,price_cents INTEGER,score REAL,payload TEXT NOT NULL,PRIMARY KEY(run_id,code));
       CREATE TABLE IF NOT EXISTS recommendation_plans(id INTEGER PRIMARY KEY AUTOINCREMENT,run_id TEXT NOT NULL REFERENCES recommendation_runs(id),saved_at TEXT NOT NULL,payload TEXT NOT NULL);
@@ -259,7 +264,7 @@ export class TradingDatabase {
           close: row.close_cents == null ? null : money(row.close_cents),
           openPct: row.open_pct, highPct: row.high_pct, lowPct: row.low_pct, closePct: row.close_pct,
           source: row.source, evaluatedAt: row.evaluated_at,
-          steps: stock.steps ?? {}, regimeLevel: run.market?.regime?.level ?? "unknown",
+          steps: stock.steps ?? {}, factors: stock.factors ?? {}, regimeLevel: run.market?.regime?.level ?? "unknown",
         };
       });
   }

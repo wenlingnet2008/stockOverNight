@@ -46,7 +46,7 @@ assert.equal(fallback.points[1].avg, 20.5); assert.equal(fallback.avg_estimated,
 assert.throws(() => parseMinutes({}, code), /分时响应格式异常/);
 const params = { ...DEFAULT_PARAMS, market: { provider: "tencent" }, topN: 3, capital: 100000, cashBufferPct: 20, maxPositionPct: 35 };
 const live = await screenLive(params, { fetch, codes: [code], tradeDate, retries: 0 });
-assert.equal(live.top[0].score, 95); assert.equal(live.market.indexes[0].code, "sz399006"); assert.equal(live.quoteSnapshot.length, 1);
+assert.equal(live.top[0].score, 100); assert.equal(live.market.indexes[0].code, "sz399006"); assert.equal(live.quoteSnapshot.length, 1);
 const noKline = await screenLive({ ...params, params: { ...params.params, s6_required: true } }, { codes: [code], tradeDate, retries: 0,
   fetch: async (url) => String(url).includes("fqkline") ? { ok: false, status: 503 } : fetch(url) });
 assert.equal(noKline.top.length, 0); assert.ok(noKline.warnings.some((w) => w.includes("HTTP 503"))); assert.ok(noKline.rejected[0].reasons.some((r) => r.includes("⑥")));

@@ -1,5 +1,6 @@
 /** Bundle shared UI into the host loader; design tokens have one source: root tailwind.config.js. */
 import {readFileSync,writeFileSync} from 'node:fs';
+import { factorDefinitions } from '../lib/factors.js';
 import config from '../../tailwind.config.js';
 const root=new URL('../',import.meta.url),theme=config.theme.extend;
 const vars={};
@@ -15,6 +16,7 @@ const [fontImport,...rest]=css.split('\n');
 const stylesheet=fontImport+'\n.oh-page{'+Object.entries(vars).map(([k,v])=>'--'+k+':'+v+';').join('')+'}\n'+rest.join('\n');
 const component=readFileSync(new URL('components/workbench.js',root),'utf8').replace('export function createWorkbench','function createWorkbench');
 const blocks={
+ FACTORS:'    const FACTORS = '+JSON.stringify(factorDefinitions,null,2)+';\n',
  STYLES:'    const CSS = '+JSON.stringify(stylesheet)+';\n',
  COMPONENTS:component+'\n    const WorkbenchUI = createWorkbench(React, {useSnapshot,pickForm,configService,ConfigEditor,StyleTag});\n    const StrategyPage = WorkbenchUI.StrategyPage;\n',
 };

@@ -1,5 +1,7 @@
 /** 腾讯行情接入，移植 market.py；仅访问固定公共行情端点，无额外运行依赖。 */
 import { BOARD_CONFIG, INDEX_NAMES, fullCode, indexFor, limitOf, number, normDate, prepareCandidates, screenCandidates, shanghaiDate, strategyParams } from "./strategy.js";
+import { isoDay, previousTradingDays } from "./trading-calendar.js";
+import { requiredHistoryDays } from "./factors.js";
 export class MarketDataError extends Error {
   constructor(message, retryable = true) { super(message); this.name = "MarketDataError"; this.retryable = retryable; }
 }
@@ -122,19 +124,43 @@ export async function fetchBoardSnapshot(board, options = {}) {
   if (!stocks.length) throw new MarketDataError(`${BOARD_CONFIG[board].name}行情数据为空，请检查网络或证券代码`);
   return { board, board_name: BOARD_CONFIG[board].name, stocks, quote_fetch: diagnostics };
 }
-export function parseKline(data, code) {
+export function parseKline(data, code, raw = false) {
   const node = data?.data?.[code];
   if (!node) throw new MarketDataError(`${code} 日K响应缺少数据节点`);
-  const rows = node.qfqday?.length ? node.qfqday : node.day ?? [];
+  if (raw && !node.day?.length) throw new MarketDataError(code + " 缺少不复权日K，涨停基因仅使用同源收盘记录", false);
+  const rows = raw ? node.day : node.qfqday?.length ? node.qfqday : node.day ?? [];
   if (!Array.isArray(rows)) throw new MarketDataError(`${code} 日K格式异常`);
-  return rows.filter((r) => Array.isArray(r) && r.length >= 6).map((r) => ({ date: String(r[0]), open: number(r[1]), close: number(r[2]), high: number(r[3]), low: number(r[4]), volume: number(r[5]) }))
+  return rows.filter((r) => Array.isArray(r) && r.length >= 6).map((r) => ({ date: String(r[0]), open: number(r[1]), close: number(r[2]), high: number(r[3]), low: number(r[4]), volume: number(r[5]),
+    ...(raw && r.slice(6).some(v => v && typeof v === "object") ? { corporateAction: true } : {}) }))
     .filter((b) => b.close > 0 && b.volume !== null && b.volume >= 0 && normDate(b.date).length === 8).sort((a, b) => a.date.localeCompare(b.date));
 }
 export async function fetchKline(code, options = {}) {
   code = fullCode(code); const count = options.count ?? 80;
   if (!Number.isInteger(count) || count < 20 || count > 320) throw new Error("日K数量必须是 20–320 的整数");
-  return (await retry(async () => parseKline(await request(`${ENDPOINTS.kline}?param=${code},day,,,${count},qfq`, options), code), options)).value;
+  const raw = options.adjustment === "raw";
+  return (await retry(async () => parseKline(await request(`${ENDPOINTS.kline}?param=${code},day,,,${count},${raw ? "" : "qfq"}`, options), code, raw), options)).value;
 }
+// 腾讯 day 为未复权元价。保留至少五个先前成交日，避开新股上市初期。
+// 同日收盘快照有直接涨停价时优先使用。不能用 qfqday 或近似涨幅替代。
+export function tencentDailyCloses(stock, bars, date, calendars) {
+  const rows = new Map(), limitPct = limitOf(stock.full_code);
+  if (stock.isST || /^(N|C)/.test(stock.name)) return rows;
+  const toCents = v => v > 0 && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6 ? Math.round(v * 100) : null;
+  const end = isoDay(date);
+  const history = [...new Map(bars.filter(b => isoDay(b.date) && isoDay(b.date) < end && b.volume > 0)
+    .map(b => [isoDay(b.date), { ...b, date: isoDay(b.date) }])).values()].sort((a,b) => a.date.localeCompare(b.date));
+  for (let i = 5; i < history.length; i++) {
+    const row = history[i], prev = history[i-1];
+    if (row.corporateAction || previousTradingDays(row.date, 1, calendars)[0] !== prev.date) continue;
+    const prevCents = toCents(prev.close), closeCents = toCents(row.close), highCents = toCents(row.high);
+    if (!prevCents || !closeCents || !highCents) continue;
+    const limitCents = Math.max(prevCents + 1, Math.floor((prevCents * (100 + limitPct) + 50) / 100));
+    if (closeCents > highCents || highCents > limitCents) continue;
+    rows.set(row.date, { closeCents, limitCents, prevCents, limitPct, origin: "tencent-day" });
+  }
+  return rows;
+}
+
 export function parseMinutes(data, code) {
   const node = data?.data?.[code]?.data;
   if (!node || !Array.isArray(node.data)) throw new MarketDataError(`${code} 分时响应格式异常`);
@@ -183,9 +209,12 @@ export async function screenLive(config, options = {}) {
   const p = strategyParams(config), snapshot = await fetchBoardSnapshot(p.board, options), prepared = prepareCandidates(snapshot.stocks, p);
   const neededIndexes = [...new Set(prepared.candidates.map((s) => indexFor(s.full_code)))];
   const { indexes, warnings } = neededIndexes.length ? await fetchIndexData({ ...options, indexCodes: neededIndexes }) : { indexes: {}, warnings: [] };
-  const deepData = {}, deepErrors = [];
+  const deepData = {}, deepErrors = [], rawDays = new Map(), count = requiredHistoryDays(p);
   await mapLimit(prepared.candidates, options.deepWorkers ?? 8, async (s) => {
-    const results = await Promise.allSettled([fetchKline(s.full_code, options), fetchMinutes(s.full_code, options)]);
+    const jobs = [fetchKline(s.full_code, options), fetchMinutes(s.full_code, options)];
+    if (count) jobs.push(fetchKline(s.full_code, { ...options, count: Math.max(20, count), adjustment: "raw" }));
+    const results = await Promise.allSettled(jobs);
+    if (results[2]?.status === "fulfilled") rawDays.set(s.full_code, results[2].value);
     deepData[s.full_code] = { kline: results[0].status === "fulfilled" ? results[0].value : [], minutes: results[1].status === "fulfilled" ? results[1].value : { date: "", points: [] } };
     for (const r of results) if (r.status === "rejected") deepErrors.push(`${s.code}：${r.reason.message}`);
     if (deepData[s.full_code].minutes.avg_estimated) deepErrors.push(`${s.code} 分时均价由分钟成交量加权估算`);
@@ -193,7 +222,30 @@ export async function screenLive(config, options = {}) {
   // 腾讯休市时返回最后交易日数据，不能把它标为今天的交易信号。
   const quoteDate = snapshot.stocks.reduce((d, s) => normDate(s.quote_time) > d ? normDate(s.quote_time) : d, "");
   const tradeDate = options.tradeDate ?? (quoteDate ? `${quoteDate.slice(0, 4)}-${quoteDate.slice(4, 6)}-${quoteDate.slice(6)}` : shanghaiDate());
-  const result = screenCandidates(snapshot.stocks, config, { ...options, tradeDate, indexData: indexes, deepData });
+  // 新年度若尚未配置休市表，用同源上证指数的交易日期补齐窗口，每轮最多取一次。
+  const sessions = {};
+  if (count && prepared.candidates.length && previousTradingDays(tradeDate, count).length < count) {
+    try {
+      const indexDays = await fetchKline("sh000001", { ...options, count: Math.max(20, count + 1), adjustment: "raw" });
+      if (!indexDays.some(b => isoDay(b.date) === tradeDate)) throw new Error("上证指数日 K 未覆盖选股日");
+      for (const b of indexDays) {
+        const d = isoDay(b.date);
+        if (d) (sessions[d.slice(0, 4)] ??= new Set()).add(d);
+      }
+    } catch (e) { warnings.push("补充交易日历失败：" + e.message); }
+  }
+  const loadHistory = candidates => {
+    const stored = options.loadHistory?.(candidates, tradeDate);
+    const closes = new Map(), calendars = { ...sessions, ...stored?.calendars };
+    for (const stock of candidates) {
+      const code = stock.full_code, end = normDate(stock.quote_time) || tradeDate;
+      const days = tencentDailyCloses(stock, rawDays.get(code) ?? [], end, calendars);
+      for (const [day, value] of stored?.closes?.get(code) ?? []) days.set(day, value);
+      closes.set(code, days);
+    }
+    return { provider: "tencent", closes, calendars };
+  };
+  const result = screenCandidates(snapshot.stocks, config, { ...options, tradeDate, indexData: indexes, deepData, loadHistory });
   if (snapshot.quote_fetch.partial) warnings.push(`行情不完整：${snapshot.quote_fetch.failed_batches}/${snapshot.quote_fetch.total_batches} 个批次失败，排名仅基于成功数据`);
   if (tradeDate !== shanghaiDate()) warnings.push(`当前行情属于 ${tradeDate}，不是今天的实时信号`);
   result.warnings.push(...warnings, ...deepErrors); result.market.quote_fetch = snapshot.quote_fetch;

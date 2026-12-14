@@ -1,12 +1,13 @@
+import { activeFactors, evaluateFactors, factorDefaults, validateFactors } from "./factors.js";
 /** 尾盘八步法：支持 v1（原 Python 基准）与 v2（增强风控与市场择时），纯计算层。 */
 export const DEFAULT_STRATEGY_PARAMS = Object.freeze({
+  ...factorDefaults,
   board: "cyb", pct_min: 2.5, pct_max: 6, vr_min: 1.5, turnover_min: 3, turnover_max: 10,
   mv_min: 50, mv_max: 200, amp_min: 3, amp_max: 9, buy_ratio_min: 1.1, exclude_st: true,
   s5_required: false, s6_required: false, s7_required: false, s8_required: false, s7_ratio: 80, top_n: 10,
   scoring_version: "v2", min_score: 72, min_amount_wan: 5000, min_list_bars: 20,
   max_bias_ma5: 10, max_bias_ma20: 22, max_tail_pullback: 1.0, min_close_pos: 0.72,
   max_vol_expand: 8.0, max_corr: 0.75, regime_control: true,
-  limit_up_days: 20, limit_up_required: false,
 });
 export const BOARD_CONFIG = {
   cyb: { name: "创业板", prefixes: ["sz300", "sz301", "sz302"], limit: 20 },
@@ -24,7 +25,7 @@ export const INDEX_NAMES = { sh000001: "上证指数", sz399001: "深证成指",
 export const MAX_DEEP_CHECK = 80;
 export const STEP_NAMES = {
   s1: "① 涨幅区间", s2: "② 量比", s3: "③ 换手率", s4: "④ 流通市值", s5: "⑤ 成交量持续放大",
-  s6: "⑥ 均线多头排列", s7: "⑦ 分时强于大盘", s8: "⑧ 尾盘创新高", x1: "外内比(主动买盘)", x2: "收盘强度与尾盘质量", x3: "涨停基因(近20日涨停)",
+  s6: "⑥ 均线多头排列", s7: "⑦ 分时强于大盘", s8: "⑧ 尾盘创新高", x1: "外内比(主动买盘)", x2: "收盘强度与尾盘质量",
 };
 export const FIELD_ALIASES = {
   code: ["code", "代码", "股票代码", "symbol", "ts_code"], full_code: ["full_code", "fullCode"],
@@ -48,7 +49,7 @@ export const number = (v) => {
 const bool = (v) => v === true || v === 1 || ["true", "1", "是", "yes"].includes(String(v).toLowerCase());
 const mean = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
 const step = (key, passed, score, max, value, desc, name) => ({ key, name: name ?? STEP_NAMES[key], pass: passed, score, max, value, desc });
-const missing = (key, desc, max = 15, name) => step(key, null, 0, max, "-", desc, name);
+const missing = (key, desc) => step(key, null, 0, 15, "-", desc);
 const pick = (row, aliases) => aliases.map((key) => row[key]).find((v) => v !== undefined && v !== null);
 export function fullCode(v) {
   const text = String(v ?? "").trim().toLowerCase();
@@ -74,12 +75,12 @@ export function strategyParams(config = {}) {
     }
   }
   for (const key of ["pct", "turnover", "mv", "amp"]) if (p[`${key}_min`] > p[`${key}_max`]) throw new Error(`${key}_min 不得大于 ${key}_max`);
+  validateFactors(p);
   if (p.s7_ratio > 100) throw new Error("s7_ratio 不得超过 100");
   if (p.min_score > 100) throw new Error("min_score 不得超过 100");
   if (p.min_close_pos > 1) throw new Error("min_close_pos 必须在 0–1 之间");
   if (p.max_corr < 0.1 || p.max_corr > 1) throw new Error("max_corr 必须在 0.1–1 之间");
   if (!Number.isInteger(p.min_list_bars) || p.min_list_bars > 120) throw new Error("min_list_bars 必须是 0–120 的整数");
-  if (!Number.isInteger(p.limit_up_days) || p.limit_up_days < 1 || p.limit_up_days > 120) throw new Error("limit_up_days 必须是 1–120 的整数");
   if (!Number.isInteger(p.top_n) || p.top_n < 1 || p.top_n > 80) throw new Error("top_n 必须是 1–80 的整数");
   return p;
 }
@@ -214,14 +215,14 @@ export function snapshotSteps(s, p) {
   const toIdealLow = p.turnover_min + toSpan * 0.25, toIdealHigh = p.turnover_min + toSpan * 0.72;
   const s3Score = bellScore(to, p.turnover_min, p.turnover_max, toIdealLow, toIdealHigh, 10, 0.5);
   const cp = closePosition(s);
-  const cpScore = cp === null ? 0 : cp >= 0.8 ? 2 : cp >= p.min_close_pos ? 1 : 0;
+  const cpScore = cp === null ? 0 : cp >= 0.8 ? 4 : cp >= p.min_close_pos ? 2 : 0;
   return {
     s1: step("s1", true, s1Score, 5, `${pct.toFixed(2)}%`, `动态健康带 ${round(pctIdealLow, 1)}%~${round(pctIdealHigh, 1)}%（配置 ${p.pct_min}%~${p.pct_max}%）`),
     s2: step("s2", true, s2Score, 10, vr.toFixed(2), `连续量比带 ${round(vrIdealLow, 1)}~${round(vrIdealHigh, 1)} 满分，超 ${round(vrIdealHigh + 1.2, 1)} 防异常天量`),
     s3: step("s3", true, s3Score, 10, `${to.toFixed(2)}%`, `连续换手带 ${round(toIdealLow, 1)}%~${round(toIdealHigh, 1)}% 满分（配置 ${p.turnover_min}%~${p.turnover_max}%）`),
     s4: step("s4", true, 0, 0, `${mv.toFixed(1)}亿`, `流通市值 ${p.mv_min}~${p.mv_max} 亿，仅过滤不计分`),
-    x1: step("x1", br >= 1.2, br >= 1.5 ? 3 : br >= 1.2 ? 2 : 0, 3, br.toFixed(2), "外盘/内盘 ≥1.5 得 3 分，≥1.2 得 2 分（v2 降权防盘口噪音）"),
-    x2: step("x2", s.open === null ? null : up && (cp === null || cp >= p.min_close_pos), (up ? 3 : 0) + cpScore, 7,
+    x1: step("x1", br >= 1.2, br >= 1.5 ? 5 : br >= 1.2 ? 3 : 0, 5, br.toFixed(2), "外盘/内盘 ≥1.5 得 5 分，≥1.2 得 3 分（v2 降权防盘口噪音）"),
+    x2: step("x2", s.open === null ? null : up && (cp === null || cp >= p.min_close_pos), (up ? 4 : 0) + cpScore, 10,
       cp === null ? `${s.price} / ${s.open ?? "-"}` : `收位 ${Math.round(cp * 100)}%`,
       `现价${up ? "≥" : "<"}今开；日内收盘位置 ${cp === null ? "—" : Math.round(cp * 100) + "%"}`),
   };
@@ -341,38 +342,7 @@ export function step8TailHigh(s, minutes, p = DEFAULT_STRATEGY_PARAMS) {
   return step("s8", passed, sc, 15, valText,
     `14:30 前最高 ${hb.toFixed(2)}，之后 ${ha.toFixed(2)}；距高点回落 ${pullbackPct.toFixed(2)}%${cp !== null ? `，收盘位 ${Math.round(cp * 100)}%` : ""}；最新价${hold ? "站稳" : "跌破或缺少"}均价线${!noFade ? "（上影/回落超限）" : ""}`);
 }
-export function isLimitUpBar(bar, prevClose, limitPct) {
-  if (!(prevClose > 0) || !(bar?.close > 0)) return false;
-  const pct = (bar.close / prevClose - 1) * 100;
-  const limitPrice = Math.round(prevClose * (1 + limitPct / 100) * 100) / 100;
-  const minPct = limitPct >= 20 ? 19.8 : limitPct >= 10 ? 9.85 : 4.8;
-  return bar.close >= limitPrice - 0.005 || pct >= minPct;
-}
-export function stepLimitUpGene(s, bars, p = DEFAULT_STRATEGY_PARAMS, tradeDate = "") {
-  const lookback = p.limit_up_days ?? 20;
-  const name = `涨停基因(近${lookback}日涨停)`;
-  const today = normDate(s.quote_time) || normDate(tradeDate);
-  const hist = today && bars.at(-1)?.date === today ? bars.slice(0, -1) : bars;
-  if (hist.length < 2) return missing("x3", `日K不足（${hist.length} 根），无法判断近 ${lookback} 日涨停基因`, 5, name);
-  const limit = s.isST ? 5 : limitOf(s.full_code);
-  const start = Math.max(1, hist.length - lookback);
-  const checkedDays = hist.length - start;
-  const hits = [];
-  for (let i = start; i < hist.length; i++) {
-    const prev = hist[i - 1].close;
-    if (isLimitUpBar(hist[i], prev, limit)) {
-      hits.push({ date: hist[i].date, pct: (hist[i].close / prev - 1) * 100 });
-    }
-  }
-  const count = hits.length, last = hits.at(-1) ?? null;
-  const lastText = last ? `${last.date.slice(0, 4)}-${last.date.slice(4, 6)}-${last.date.slice(6)}` : null;
-  const valText = count > 0 ? `${count}次 (${last.date.slice(4, 6)}-${last.date.slice(6)})` : "无涨停";
-  const desc = count > 0
-    ? `近 ${checkedDays} 个交易日出现 ${count} 次涨停（最近 ${lastText}，涨幅 +${last.pct.toFixed(1)}%），股性活跃 +5分`
-    : `近 ${checkedDays} 个交易日未出现涨停（${limit}% 涨停板${checkedDays < lookback ? `；日K仅覆盖 ${checkedDays} 日` : ""}）`;
-  return { ...step("x3", count > 0, count > 0 ? 5 : 0, 5, valText, desc, name), count, lastDate: lastText, checkedDays };
-}
-export function evaluateStock(s, p, indexData = {}, tradeDate = "") {
+export function evaluateStock(s, p, indexData = {}, tradeDate = "", active = activeFactors(p), history = {}) {
   const date = normDate(s.quote_time) || normDate(tradeDate) || normDate(s.minutes.date);
   const minutes = cleanMinutes(s.minutes, date), bars = barsWithToday(s, s.kline, minutes, date), idx = indexData[indexFor(s.full_code)];
   const indexInfo = idx ? { ...idx, minutes: cleanMinutes(idx.minutes, date) } : undefined, snapshot = snapshotSteps(s, p);
@@ -382,16 +352,14 @@ export function evaluateStock(s, p, indexData = {}, tradeDate = "") {
     const cp = closePosition(s);
     const tailLift = after.length >= 2 ? after.at(-1).price >= after[0].price : (cp !== null && cp >= 0.85);
     if (tailLift) {
-      x2Step.score = Math.min(7, x2Step.score + 2);
+      x2Step.score = Math.min(10, x2Step.score + 2);
       x2Step.desc += after.length >= 2 ? "；尾盘量价稳步抬升 +2分" : "；收盘贴近高点 +2分";
     }
   }
-  const x3Step = p.scoring_version === "v2" ? stepLimitUpGene(s, bars, p, date) : null;
   const steps = { s1: snapshot.s1, s2: snapshot.s2, s3: snapshot.s3, s4: snapshot.s4,
     s5: s.volume === null ? missing("s5", "缺少今日成交量，无法判断") : step5Volume(bars, minutes, p),
     s6: step6MA(bars, s.price, p), s7: step7Intraday(s, minutes, indexInfo, p.s7_ratio / 100),
-    s8: step8TailHigh(s, minutes, p), x1: snapshot.x1, x2: x2Step,
-    ...(x3Step ? { x3: x3Step } : {}) };
+    s8: step8TailHigh(s, minutes, p), x1: snapshot.x1, x2: x2Step };
   const score = Object.values(steps).reduce((sum, st) => sum + st.score, 0), { kline: _k, minutes: _m, ...stock } = s;
   const closes = bars.map((b) => b.close);
   const ma5 = closes.length >= 5 ? mean(closes.slice(-5)) : null;
@@ -399,9 +367,10 @@ export function evaluateStock(s, p, indexData = {}, tradeDate = "") {
   const bias5 = ma5 > 0 ? round((s.price / ma5 - 1) * 100, 2) : null;
   const bias20 = ma20 > 0 ? round((s.price / ma20 - 1) * 100, 2) : null;
   const cp = closePosition(s);
-  return { ...stock, score, quant_score: score, scoring_version: p.scoring_version, steps,
+  const extension = evaluateFactors(active, { stock: s, date, bars, minutes, indexInfo, steps, score,
+    provider: history.provider, calendars: history.calendars, closes: history.closes?.get(s.full_code) ?? new Map() });
+  return { ...stock, ...extension, score, quant_score: score, scoring_version: p.scoring_version, steps,
     close_pos: cp === null ? null : round(cp, 3), bias5, bias20, bars_count: bars.length,
-    limit_up_count: x3Step?.count ?? null, last_limit_up_date: x3Step?.lastDate ?? null,
     returns_20d: computeReturnSeries(bars, 20),
     passed_count: Object.entries(steps).filter(([k, st]) => k.startsWith("s") && st.pass === true).length,
     missingFactors: Object.keys(steps).filter((k) => steps[k].pass === null),
@@ -433,25 +402,29 @@ export function screenCandidates(rows, config, options = {}) {
   const tradeDate = options.tradeDate ?? shanghaiDate(), { candidates, stage1, rejected } = prepareCandidates(rows, p);
   const warnings = [], dataGaps = [], kept = [];
   if (stage1 > MAX_DEEP_CHECK) warnings.push(`初筛 ${stage1} 只，按快照质量仅深度校验前 ${MAX_DEEP_CHECK} 只`);
+  const active = activeFactors(p);
+  const history = active.some(f => f.needs.includes("closes")) && candidates.length
+    ? options.loadHistory?.(candidates, tradeDate) ?? options.history : undefined;
   for (const candidate of candidates) {
     const deep = options.deepData?.[candidate.full_code];
-    const st = evaluateStock(deep ? { ...candidate, ...deep } : candidate, p, options.indexData, tradeDate);
+    const st = evaluateStock(deep ? { ...candidate, ...deep } : candidate, p, options.indexData, tradeDate, active, history);
     for (const k of st.missingFactors) dataGaps.push(`${st.code} ${STEP_NAMES[k]}：${st.steps[k].desc}`);
     const reasons = [];
     if (p.scoring_version === "v2" && p.min_list_bars > 0 && st.bars_count > 1 && st.bars_count < p.min_list_bars) {
       reasons.push(`有效日K仅 ${st.bars_count} 根，少于次新门槛 ${p.min_list_bars} 根`);
     }
+    for (const f of Object.values(st.factors)) {
+      if (f.pass === null) dataGaps.push(st.code + " " + f.name + "：" + f.desc);
+      if (f.required && f.pass !== true) reasons.push(f.name + "为必须满足：" + f.desc);
+    }
     const bad = ["s5", "s6", "s7", "s8"].filter((k) => p[`${k}_required`] && st.steps[k].pass !== true);
     for (const k of bad) reasons.push(`${STEP_NAMES[k]}为必须满足：${st.steps[k].desc}`);
-    if (p.scoring_version === "v2" && p.limit_up_required && st.steps.x3?.pass !== true) {
-      reasons.push(`${st.steps.x3?.name ?? STEP_NAMES.x3}为必须满足：${st.steps.x3?.desc ?? "缺少日K数据"}`);
-    }
     if (reasons.length) rejected.push({ code: st.code, name: st.name, reasons }); else kept.push(st);
   }
   if (p.scoring_version === "v1") {
     kept.sort((a, b) => b.score - a.score || b.passed_count - a.passed_count || b.vol_ratio - a.vol_ratio || a.code.localeCompare(b.code));
   } else {
-    kept.sort((a, b) => b.score - a.score || b.passed_count - a.passed_count || (b.close_pos ?? -1) - (a.close_pos ?? -1) || Math.abs(a.bias5 ?? 99) - Math.abs(b.bias5 ?? 99) || a.code.localeCompare(b.code));
+    kept.sort((a, b) => b.rank_score - a.rank_score || b.score - a.score || b.passed_count - a.passed_count || (b.close_pos ?? -1) - (a.close_pos ?? -1) || Math.abs(a.bias5 ?? 99) - Math.abs(b.bias5 ?? 99) || a.code.localeCompare(b.code));
   }
   const top = kept.slice(0, topN).map((s, i) => ({ ...s, rank: i + 1 }));
   const quoteTime = rows.reduce((t, s) => String(s.quote_time ?? s.quoteTime ?? "") > t ? String(s.quote_time ?? s.quoteTime) : t, "");
@@ -465,8 +438,8 @@ export function screenCandidates(rows, config, options = {}) {
   market.regime = assessMarketRegime(market, options.indexData, p.board);
   if (p.regime_control && market.regime.level === "avoid") warnings.push(`市场情绪预警：${market.regime.label}（${market.regime.reason}），建仓计划将建议空仓`);
   else if (p.regime_control && market.regime.level === "weak") warnings.push(`市场情绪偏弱：${market.regime.reason}，建仓预算将按 ${Math.round(market.regime.budgetScale * 100)}% 缩减`);
-  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.6.0-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
+  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.7.0-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
     total: rows.length, accepted: kept.length, evaluated: candidates.length, rejected, top, dataGaps, warnings,
-    market, stats: { snapshot: rows.length, stage1, deep_checked: candidates.length, kept: kept.length }, paramsSnapshot: { params: p, topN },
+    market, stats: { snapshot: rows.length, stage1, deep_checked: candidates.length, kept: kept.length }, paramsSnapshot: { params: p, topN, factors: active },
     nextStep: top.length ? "用 overnight_plan 生成建仓计划" : "无标的通过筛选，当日空仓" };
 }

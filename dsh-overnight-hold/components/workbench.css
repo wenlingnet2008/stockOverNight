@@ -486,3 +486,11 @@
   .wb-today .wb-two-column>.wb-card{order:2}
 }
 @media(prefers-reduced-motion:reduce){.oh-page *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.oh-page .wb-closing { border-top: 1px solid var(--t-border); padding-top: 14px; display: grid; gap: 10px; min-width: 0; }
+.oh-page .wb-closing p { margin: 4px 0 0; }
+.oh-page .wb-closing code { overflow-wrap: anywhere; }
+.oh-page .wb-closing summary { cursor: pointer; }
+.oh-page .wb-file { position: relative; overflow: hidden; color: var(--t-primary); font-size: 13px; font-weight: 600; padding: 6px 8px; border-radius: 6px; }
+.oh-page .wb-file:focus-within { outline: 2px solid var(--t-primary); }
+.oh-page .wb-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }

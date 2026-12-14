@@ -26,7 +26,7 @@ with zipfile.ZipFile(archive) as package:
         assert path.suffix not in {'.sqlite', '.db', '.wal', '.tgz', '.zip'}
     files = {entry.removeprefix(name + '/'): package.read(entry) for entry in entries}
     for required in ['package.json', 'index.js', 'client.js', 'cordis.patch.yml', 'INSTALL.md', 'README.md',
-                     'lib/trading-service.js', 'lib/database.js', 'lib/config.js', 'docs/WORKBENCH.md', 'scripts/verify-install.mjs']:
+                     'lib/trading-service.js', 'lib/factors.js', 'lib/factor-limit-up.js', 'lib/close-history.js', 'lib/trading-calendar.js', 'lib/database.js', 'lib/config.js', 'docs/WORKBENCH.md', 'scripts/verify-install.mjs']:
         assert required in files, required
     packaged = json.loads(files['package.json'])
     assert packaged['name'] == name and packaged['version'] == version
@@ -61,7 +61,7 @@ const {withDatabase}=await import(new URL('lib/database.js',root));
 assert.equal(DEFAULT_PARAMS.market.provider,'tencent','组合包默认应使用腾讯财经');
 const config={...structuredClone(DEFAULT_PARAMS),stateDir:join(fileURLToPath(root),'isolated-account'),capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
 let service,mount;
-const methods=['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes'];
+const methods=['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes','closingData'];
 const child={invocation:{peer:{principal:{kind:'owner'}}},sessions:{get:id=>id==='package-test'?{header:{cwd:config.stateDir}}:undefined},workingDirectory:{get:()=>config.stateDir},get:()=>undefined,
  onRemoteServiceMount(instance,name){assert.equal(name,'overnightTrading');service=instance;assert.deepEqual(Object.getPrototypeOf(instance)['@deepseek-ai/dsh-typert-protocol/remote-methods'].methods.map(m=>m.method),methods);}};
 const ctx={inject(names,callback){if(names.includes('typert'))mount=callback;},tools:{register(){}},systemPrompt:{section(){}},get:()=>undefined};
@@ -80,7 +80,7 @@ assert.equal((await service.stockDetails({sessionId:'package-test',recommendatio
 let ui;
 globalThis.window={__ModuleLoader__:{load(definition){ui=definition.factory(id=>{assert.equal(id,'react');return {createElement(){}};});}}};
 await import(new URL('client.js',root));assert.ok(ui.inject.includes('connection'));assert.equal(typeof ui.apply,'function');
-console.log('解压组合包验证通过：客户端加载、十个 RPC 注册、推荐计划、逐笔确认、成交回执与历史详情');
+console.log('解压组合包验证通过：客户端加载、十一个 RPC 注册、推荐计划、逐笔确认、成交回执与历史详情');
 ''', encoding='utf-8')
         tested = subprocess.run(['node', '--import', str(root / 'test/stubs/loader.mjs'), str(smoke), installed.as_uri() + '/'],
                                 cwd=target, capture_output=True, text=True, check=True)

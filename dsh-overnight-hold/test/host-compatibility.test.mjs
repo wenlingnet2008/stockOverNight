@@ -19,6 +19,6 @@ assert.equal(semver.satisfies('0.3.0-rc.1','^0.2.2-rc.5 || ^0.3.0',{includePrere
 const definitions=[];apply({tools:{register(definition){definitions.push(definition);}},systemPrompt:{section(){}},inject(){}},{});
 assert.equal(definitions.length,6);assert.ok(Config);
 const ctx=new Context(),service=new OvernightTradingService(ctx,()=>({}));
-assert.deepEqual(remoteMethods(service).map(m=>m.method),['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes']);
+assert.deepEqual(remoteMethods(service).map(m=>m.method),['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes','closingData']);
 assert.equal(service.typertRemote.namespace,'overnightTrading');
 console.log(`host-compatibility.test.mjs: DSH SDK ${toolsPackage.version} / ${protocolPackage.version}、预发布版本范围、六工具与十 RPC 注册通过`);

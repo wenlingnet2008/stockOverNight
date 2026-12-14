@@ -22,6 +22,8 @@ try{
   await page.screenshot({path:join(output,`today-${width}.png`),fullPage:true});
  }
  await page.setViewportSize({width:1440,height:1100});await nav('尾盘选股');
+ await page.getByText('排名分',{exact:true}).first().waitFor();
+ assert.match(await page.locator('.wb-table').first().innerText(),/涨停基因/);
  assert.equal(await page.locator('.wb-table tbody tr').count(),10);
  await page.getByRole('searchbox').fill('300010');assert.equal(await page.locator('.wb-table tbody tr').count(),1);assert.ok((await body()).includes('样例通信'));await page.getByRole('searchbox').fill('');
  for(const i of [0,1,2])await page.locator('tbody input[type=checkbox]').nth(i).check();
@@ -39,7 +41,25 @@ try{
  await nav('复盘与历史');const historicalRow=page.locator('tbody tr').filter({hasText:'2026-12-10'}).first();await historicalRow.getByRole('button',{name:'查看详情',exact:true}).click();await page.getByText('正在查看历史推荐批次').waitFor();
  await page.getByRole('button',{name:'查看八步评分',exact:true}).first().click();await page.getByRole('heading',{name:'未保存当时图表数据',exact:true}).waitFor();await page.getByRole('button',{name:'关闭',exact:true}).click();await page.getByRole('button',{name:'返回最新',exact:true}).click();
  await tab('成交盈亏').click();assert.ok((await body()).includes('累计收益率'));await tab('估值历史').click();await page.locator('.wb-chart').waitFor();await page.screenshot({path:join(output,'review-history.png'),fullPage:true});
- await nav('策略设置');await page.locator('#oh-plan\\.forceExitTime').fill('99:00');await page.getByRole('button',{name:'保存设置',exact:true}).click();assert.ok((await body()).includes('参数无效'));await page.getByRole('button',{name:'放弃修改',exact:true}).click();
+ await page.getByRole('tab',{name:/^信号归因/}).click();
+ await page.getByRole('heading',{name:'扩展因子表现'}).waitFor();
+ assert.match(await body(),/涨停基因 v1/);
+ await nav('策略设置');
+ const factor=page.locator('#oh-factor-limit_up_gene');
+ await factor.scrollIntoViewIfNeeded();
+ await factor.screenshot({path:join(output,'factor-settings.png')});
+ assert.equal(await factor.locator('[id="oh-params.limit_up_days"]').inputValue(),'20');
+ assert.equal(await factor.locator('[id="oh-params.limit_up_enabled"]').isChecked(),true);
+ await factor.getByRole('button',{name:'采集收盘行情'}).click();
+ await factor.getByText(/新增 0 条 · 重复 8 条/).waitFor();
+ await factor.locator('input[type=file]').setInputFiles({name:'evidence.json',mimeType:'application/json',
+   buffer:Buffer.from(JSON.stringify({provider:'tencent',records:[{date:'2025-12-11',code:'300099',close:11,limit_up:11}]}))});
+ await factor.getByText(/新增 1 条/).waitFor();
+ await factor.locator('[id="oh-params.limit_up_bonus"]').fill('3');
+ await page.getByRole('button',{name:'保存设置',exact:true}).click();
+ await page.getByText('已保存',{exact:true}).waitFor();
+ assert.equal(await factor.locator('[id="oh-params.limit_up_bonus"]').inputValue(),'3');
+ await page.locator('#oh-plan\\.forceExitTime').fill('99:00');await page.getByRole('button',{name:'保存设置',exact:true}).click();assert.ok((await body()).includes('参数无效'));await page.getByRole('button',{name:'放弃修改',exact:true}).click();
  await page.locator('#oh-params\\.pct_min').fill('3.1');await nav('今日工作台');await nav('策略设置');assert.equal(await page.locator('#oh-params\\.pct_min').inputValue(),'3.1');await page.getByRole('button',{name:'保存设置',exact:true}).click();await page.getByText('已保存',{exact:true}).waitFor();await page.screenshot({path:join(output,'strategy-settings.png'),fullPage:true});
  // Error states use intercepted preview RPCs, with the real workbench and SQLite backend retained.
  await nav('尾盘选股');

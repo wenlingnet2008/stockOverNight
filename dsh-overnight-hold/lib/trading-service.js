@@ -3,7 +3,8 @@ import { TypertRemoteService, Remote } from "@deepseek-ai/dsh-typert-protocol";
 import { join, isAbsolute } from "node:path";
 import { withDatabase } from "./database.js";
 import { importRecommendationFiles, archiveRecommendation, archiveRecommendationPlan, recommendationSummary } from "./recommendations.js";
-import { fetchStocks, fetchKline, fetchMinutes, screenLive, marketOptions, MARKET_PROVIDERS } from "./market.js";
+import { historyLoader, storeClosingData, archiveClosingQuotes } from "./close-history.js";
+import { fetchBoardSnapshot, fetchStocks, fetchKline, fetchMinutes, screenLive, marketOptions, MARKET_PROVIDERS } from "./market.js";
 import { fullCode, shanghaiDate } from "./strategy.js";
 import { buildPlan } from "./engine.js";
 import { evaluatePendingOutcomes, summarizeOutcomes } from "./audit.js";
@@ -105,12 +106,26 @@ export class OvernightTradingService extends TypertRemoteService {
     return {account:withDatabase(stateDir,(db)=>quotes.length?db.markToMarket(quotes,params.capital):db.summary(params.capital)),warnings,
       positionQuotes,updatedCodes:quotes.map((q)=>q.code),failedCodes:positions.filter((p)=>!quotes.some((q)=>q.code===p.code)).map((p)=>p.code)};
   }
+  async closingData(request) {
+    const { stateDir, params } = await this.scope(request);
+    const { provider } = marketOptions(params);
+    if (request.action === "import") {
+      return withDatabase(stateDir, db => storeClosingData(db, request.input, provider));
+    }
+    if (request.action !== "collect") throw new Error("请选择采集或导入");
+    const result = await fetchBoardSnapshot(params.params.board, { provider });
+    const data = withDatabase(stateDir, db => storeClosingData(db, {
+      provider, stocks: result.stocks,
+    }, provider, "snapshot"));
+    return { ...data, partial: Boolean(result.quote_fetch?.partial) };
+  }
   async generateRecommendations(request) {
-    const {stateDir,params}=await this.scope(request),result=await screenLive(params);
+    const {stateDir,params}=await this.scope(request),result=await screenLive(params, { loadHistory: historyLoader(stateDir, marketOptions(params).provider) });
+    archiveClosingQuotes(stateDir, result);
     const {quoteSnapshot,...screen}=result;
     const saved=archiveRecommendation(stateDir,{...screen,paramsForPlan:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,params:params.params,plan:params.plan,fees:params.fees}});
     writeJsonAtomic(join(ensureDir(join(stateDir,"screens")),saved.tradeDate+".json"),saved);
-    if(quoteSnapshot)writeJsonAtomic(join(ensureDir(join(stateDir,"quotes")),saved.board+"-"+saved.tradeDate+".json"),{stocks:quoteSnapshot});
+    if(quoteSnapshot)writeJsonAtomic(join(ensureDir(join(stateDir,"quotes")),saved.board+"-"+saved.tradeDate+".json"),{provider: saved.marketProvider, tradeDate: saved.tradeDate, stocks:quoteSnapshot});
     const plan={...buildPlan({picks:saved.top,params,capital:params.capital,tradeDate:saved.tradeDate,marketRegime:saved.market?.regime}),recommendationId:saved.recommendationId,screenGeneratedAt:saved.generatedAt};
     archiveRecommendationPlan(stateDir,plan,saved);
     writeJsonAtomic(join(ensureDir(join(stateDir,"plans")),plan.tradeDate+".json"),plan);
@@ -130,7 +145,7 @@ export class OvernightTradingService extends TypertRemoteService {
 // 在实例进入 Cordis 服务注册前完成元数据；Gateway 首次发现就能读取全部端点。
 // Remote 标准初始化器只写入类原型，用无副作用的原型对象承载即可。
 const remoteDeclaration = Object.create(OvernightTradingService.prototype);
-for(const name of ["dashboard","prepareOrder","reviewOrder","confirmOrder","cancelOrder","refreshPnl","generateRecommendations","stockDetails","orderDetails","evaluateOutcomes"]){
+for(const name of ["dashboard","prepareOrder","reviewOrder","confirmOrder","cancelOrder","refreshPnl","generateRecommendations","stockDetails","orderDetails","evaluateOutcomes","closingData"]){
   const initializers=[];
   Remote(name)(OvernightTradingService.prototype[name],{kind:"method",name,private:false,static:false,addInitializer:(fn)=>initializers.push(fn)});
   for(const initialize of initializers)initialize.call(remoteDeclaration);

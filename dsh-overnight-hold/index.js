@@ -9,6 +9,8 @@ import { defineTool } from "@deepseek-ai/dsh-tools";
 import { isAbsolute, join } from "node:path";
 import { stat } from "node:fs/promises";
 import { fetchBoardSnapshot, fetchIndexData, fetchKline, fetchMinutes, screenLive, marketOptions, MARKET_PROVIDERS } from "./lib/market.js";
+import { activeFactors } from "./lib/factors.js";
+import { historyLoader, parseClosingData, archiveClosingQuotes } from "./lib/close-history.js";
 import { BOARD_CONFIG, BOARD_PRESETS, STEP_NAMES } from "./lib/strategy.js";
 import { Config, effectiveConfig } from "./lib/config.js";
 import { buildPlan, FIELD_ALIASES, screenCandidates } from "./lib/engine.js";
@@ -24,7 +26,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;
@@ -110,7 +112,7 @@ export function apply(ctx, config) {
           { stage: "execute", tool: "overnight_journal", output: "成交回报" },
           { stage: "review", tool: "overnight_journal", output: "胜率、均收益、盈亏比" },
         ],
-        scoring: { version: params.params.scoring_version, maxScore: 100, steps: STEP_NAMES, rubric: params.params.scoring_version === "v1" ? "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" : `v2: s1=5 s2=10 s3=10(连续健康带) s4=0 s5/s6/s7/s8=15 each(天量/乖离/回落风控) x1=3 x2=7(收盘强度与尾盘质量) x3=5(涨停基因:近${params.params.limit_up_days}日曾涨停)` },
+        scoring: { version: params.params.scoring_version, maxScore: 100, steps: STEP_NAMES, rubric: params.params.scoring_version === "v1" ? "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" : `v2: s1=5 s2=10 s3=10(连续健康带) s4=0 s5/s6/s7/s8=15 each(天量/乖离/回落风控) x1=5 x2=10，排名分为基础分加已命中的扩展因子分，建仓门槛和仓位使用基础分`, factors: activeFactors(params.params) },
         boards: BOARD_CONFIG,
         boardPresets: BOARD_PRESETS,
         extensions: ["回测：复用八步法纯函数，历史快照、日K与同期分时由调用方提供"],
@@ -132,6 +134,7 @@ export function apply(ctx, config) {
   });
 
   const saveScreen = (result, exec, persist, params) => {
+    if (persist !== false) archiveClosingQuotes(pathsFor(exec).stateDir, result);
     const { quoteSnapshot, ...screen } = result;
     if (persist === false) return { ...screen, snapshot: null, quoteSnapshotFile: null };
     const { screensDir } = pathsFor(exec);
@@ -141,7 +144,7 @@ export function apply(ctx, config) {
     const file = writeJsonAtomic(join(ensureDir(screensDir), `${checkedDate(result.tradeDate)}.json`), archived);
     let quoteSnapshotFile = null;
     if (quoteSnapshot) quoteSnapshotFile = writeJsonAtomic(join(ensureDir(join(pathsFor(exec).stateDir, "quotes")), `${result.board}-${result.tradeDate}.json`), {
-      board: result.board, tradeDate: result.tradeDate, stocks: quoteSnapshot, quote_fetch: result.market.quote_fetch,
+      board: result.board, provider: result.marketProvider, tradeDate: result.tradeDate, stocks: quoteSnapshot, quote_fetch: result.market.quote_fetch,
     });
     return { ...archived, snapshot: file, quoteSnapshotFile };
   };
@@ -175,9 +178,10 @@ export function apply(ctx, config) {
 
   register({
     name: "overnight_screen",
-    description: "尾盘八步法：不传 candidates 时按配置行情源自动扫描并取日K/分时；传快照时可带 kline/minutes 与 indexData 离线筛选。返回100分排名、逐步解释、拒绝原因及数据缺口。",
+    description: "尾盘八步法：不传 candidates 时按配置行情源自动扫描并取日K/分时；传快照时可带 kline/minutes 与 indexData 离线筛选。返回基础分、因子加分、排名分、逐步解释、拒绝原因及数据缺口。",
     parameters: {
       candidates: { type: "json", description: "可选快照数组，使用 market.py 字段：code、price、pct、vol_ratio、turnover、float_mv（元）、amplitude、buy_ratio、volume（手）、open、prev_close、quote_time，可嵌入 kline/minutes" },
+      closeHistory: { type: "json", description: "离线可选的同源收盘记录，含 provider 和 records 数组，每行 code/date/close/limit_up，均为未复权收盘数据" },
       indexData: { type: "json", description: "离线指数，按 sh000001/sz399001/sz399006 索引，含 prev_close/minutes" },
       board: { type: "string", enum: ["cyb", "main", "scb", "all"], description: "本次市场，省略取配置" },
       codes: { type: "json", description: "自动取数时可选代码范围；省略整板扫描" },
@@ -193,8 +197,9 @@ export function apply(ctx, config) {
       const config = args.board === undefined ? params : { ...params, params: { ...params.params, board: args.board } };
       if (args.codes !== undefined && (!Array.isArray(args.codes) || !args.codes.length)) throw new Error("codes 必须是非空数组");
       const result = args.candidates !== undefined
-        ? screenCandidates(args.candidates, config, { tradeDate: checkedDate(args.tradeDate), topN: args.topN, indexData: args.indexData })
-        : await screenLive(config, { codes: args.codes, tradeDate: args.tradeDate, topN: args.topN });
+        ? screenCandidates(args.candidates, config, { tradeDate: checkedDate(args.tradeDate), topN: args.topN, indexData: args.indexData,
+          history: args.closeHistory ? parseClosingData(args.closeHistory, config.market.provider) : undefined })
+        : await screenLive(config, { loadHistory: historyLoader(pathsFor(exec).stateDir, config.market.provider), codes: args.codes, tradeDate: args.tradeDate, topN: args.topN });
       return saveScreen(result, exec, args.persist, params);
     },
   });

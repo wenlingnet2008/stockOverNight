@@ -36,7 +36,7 @@ const archiveDetail=await service.stockDetails({sessionId:"session-test",recomme
 assert.equal(archiveDetail.historical,true);assert.deepEqual(archiveDetail.kline,[]);assert.equal(archiveDetail.minutes,null);
 await assert.rejects(()=>service.stockDetails({sessionId:"session-test",recommendationId:archived.recommendationId,code:"300099"}),/不在所选推荐/);
 const metadata=Object.getPrototypeOf(service)['@deepseek-ai/dsh-typert-protocol/remote-methods'];
-assert.deepEqual(metadata.methods.map((m)=>m.method),['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes']);
+assert.deepEqual(metadata.methods.map((m)=>m.method),['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes','closingData']);
 // 模拟下单复核与估值都跟随当前行情源；不会仅切换选股接口。
 service.quote=Object.getPrototypeOf(service).quote;
 const originalFetch=globalThis.fetch, originalKey=process.env.KLINEAPI_KEY, hosts=[];

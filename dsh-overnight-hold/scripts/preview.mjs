@@ -3,6 +3,8 @@ import './build-preview.mjs';
 import { createServer } from 'node:http';
 import { readFileSync,mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';import{join}from'node:path';
+import { previousTradingDays } from '../lib/trading-calendar.js';
+import { historyLoader, storeClosingData } from '../lib/close-history.js';
 import { TradingDatabase } from '../lib/database.js';
 import { DEFAULT_PARAMS,screenCandidates,buildPlan } from '../lib/engine.js';
 import {stock,indexes}from'../test/fixtures/strategy-data.mjs';
@@ -10,8 +12,17 @@ import {shanghaiDate}from'../lib/strategy.js';
 import {recommendationSummary}from'../lib/recommendations.js';
 import {summarizeOutcomes,computeOutcomeMetrics}from'../lib/audit.js';
 const params={...structuredClone(DEFAULT_PARAMS),capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
-const db=new TradingDatabase(mkdtempSync(join(tmpdir(),'overnight-preview-db-'))),today=shanghaiDate();
+const dir=mkdtempSync(join(tmpdir(),'overnight-preview-db-'));
+const db=new TradingDatabase(dir),today=shanghaiDate();
 const names=['样例科技','示例股份','演示电子','样例光电','示例材料','演示能源','样例软件','示例装备','演示智造','样例通信'];
+function previewCloses(day, count) {
+ const provider=params.market.provider;
+ const records=previousTradingDays(day,count).flatMap((date,j) => names.slice(0,8).map((_,i) => ({
+   code: String(300001+i),date,close:i<2 && j%10===0 ? 12 : 11.99,limit_up:12
+ })));
+ return storeClosingData(db,{provider,records},provider);
+}
+previewCloses(today,40);
 function synthKline(basePrice,idx,day){
   // 为每只样例股生成低相关性的 25 日多头趋势 K 线；索引 3（样例光电）刻意复用 0 号波形以演示相关性去重与自动递补。
   const seed = idx === 3 ? 0 : idx;
@@ -60,7 +71,7 @@ function createPicks(day=today, indexPct=1.15){
   return sample;
  });
  const idxData=Object.fromEntries(Object.entries(indexes).map(([id,index])=>[id,{...index,pct:indexPct,minutes:{...index.minutes,date:day.replaceAll('-','')}}]));
- const screen=screenCandidates(samples,params,{tradeDate:day,indexData:idxData});
+ const screen=screenCandidates(samples,params,{tradeDate:day,indexData:idxData,loadHistory:historyLoader(dir, params.market.provider)});
  const run=db.saveRecommendation({...screen,source:'本地演示样例',generatedAt:new Date().toISOString(),paramsForPlan:params});
  db.savePlan(buildPlan({picks:run.top,params,capital:params.capital,tradeDate:day,marketRegime:run.market?.regime}),run.recommendationId);return run;
 }
@@ -122,6 +133,7 @@ db.prepareOrder({code:'300002',side:'sell',shares:100},params,quote('300002','se
 let configRevision=0;
 async function dispatch(method,r){
  if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(recommendationSummary),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);const auditSummary={...summarizeOutcomes(db.listOutcomes(500)),pendingCount:db.pendingOutcomeTargets(today,1000).length};return{status:'ready',records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),linkedOrders:id?db.ordersForRecommendation(id):[],auditSummary,warnings:[],database:'SQLite',simulation:true}}
+ if(method==='closingData')return r.action==='import'?storeClosingData(db,r.input,params.market.provider):previewCloses(today,1);
  if(method==='evaluateOutcomes'){
   const targets=db.pendingOutcomeTargets(today,Number(r?.limit)||80);
   let evaluated=0;
@@ -164,7 +176,7 @@ const server=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');
  if(req.url==='/preview-api'&&req.method==='POST'){
   if(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`){res.writeHead(403);res.end();return}
-  let body='';try{for await(const chunk of req){body+=chunk;if(body.length>16384)throw Error('请求过大')}const {method,request}=JSON.parse(body);const value=await dispatch(method,request);res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:true,value}))}
+  let body='';try{for await(const chunk of req){body+=chunk;if(body.length>16777216)throw Error('请求过大')}const {method,request}=JSON.parse(body);const value=await dispatch(method,request);res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:true,value}))}
   catch(error){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:false,error:{message:error.message}}))}return;
  }
  if(req.url==='/favicon.ico'){res.writeHead(204);res.end();return}

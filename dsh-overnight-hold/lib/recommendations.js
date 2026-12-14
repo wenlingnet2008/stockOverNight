@@ -5,7 +5,7 @@ import { withDatabase } from "./database.js";
 const validScreen = (s) => s && /^\d{4}-\d{2}-\d{2}$/.test(s.tradeDate) && Array.isArray(s.top);
 const summary = (s) => ({ id: s.recommendationId, tradeDate: s.tradeDate, generatedAt: s.generatedAt ?? "", count: s.top.length, scanned: s.total ?? 0,
   accepted: s.accepted ?? s.top.length, boardName: s.board_name ?? "", source: s.source ?? "", sequence: s.sequence,
-  file: `${s.recommendationId}.json`, picks: s.top.slice(0,3).map(({code,name,price,score,pct,pctChange}) => ({code,name,price,score,pct:pct??pctChange??null})) });
+  file: `${s.recommendationId}.json`, picks: s.top.slice(0,3).map(({code,name,price,score,rank_score,factor_bonus,pct,pctChange}) => ({code,name,price,score,rank_score,factor_bonus,pct:pct??pctChange??null})) });
 /** 导入既有 JSON，保持原推荐id，重复加载不会产生重复记录。 */
 export function importRecommendationFiles(stateDir, db) {
   const index = readJson(join(stateDir,"recommendations","index.json"),null);
