@@ -195,7 +195,7 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
   return {
     tradeDate,
     generatedAt: new Date().toISOString(),
-    engine: `overnight-hold/0.8.2-${isV2 ? "v2" : "v1"}`,
+    engine: `overnight-hold/0.8.3-${isV2 ? "v2" : "v1"}`,
     scoringVersion: isV2 ? "v2" : "v1",
     capital,
     baseBudget: round(baseBudget, 2),

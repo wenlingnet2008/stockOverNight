@@ -11,7 +11,7 @@ export const METHODOLOGY = `## 隔夜持股：尾盘八步法（V2.1 交易风�
 6. 返回行情时间、市场情绪评估（上涨广度与指数强弱）、逐步解释、全部拒绝原因及数据缺口；失败批次表示扫描不完整，不能把部分市场统计当成全市场。休市返回上一交易日行情时，不得称为今天的实时信号。
 7. 调用 overnight_plan 生成包含费用的整手仓位：v2 自动执行最低入围分（min_score）、20日收益率相关性去重（防同题材扎堆）、评分与波动率加权，并按市场情绪系数（regime_control）自动缩放预算或普跌建议空仓。遵守单票上限与现金缓冲，无符合条件标的即空仓。
 8. 推荐与建仓计划保存到 SQLite，用户在工作台查看历史。模拟交易调用 overnight_simulation（account/prepare/review/confirm/cancel）。prepare 仅准备订单，不能声称已成交；confirm 在当前 chat 展示宿主确认卡片，只有用户明确确认才成交。模拟账本与实际成交日志独立。
-9. 真实成交后调用 overnight_journal（action=record/list/stats）记账与统计；调用 action=audit 回填历史推荐的 T+1 实际开盘/最高/收盘表现并查看按分数段与步骤的因子归因胜率。
+9. 真实成交后调用 overnight_journal（action=record/list/stats）记账与统计；调用 action=audit 回填历史推荐的 T+1 实际开盘/最高/收盘表现并查看归因。byRange 按 S1–S4 推荐快照值分组，区间含下限不含上限。byStep 对照 S5–S8、X1 和 X2 的通过组与未通过组。注明取样口径、交易日数和样本数，组间差异不代表因果。
 
 10. 正式模拟仅限当日全板扫描生成的最新有效计划。默认 14:30 至 14:55 前买入，行情时间起 30 秒内确认，持仓与待确认单均占用额度。核对压力损失和风险设置，禁止用离线或过期推荐买入。盘后情景请使用独立研究模式，指定价格只用 overnight_journal action=scenario 测算。
 11. 在选股日收盘后和下一交易日用 action=audit 采集分时，15:05 后结算日K。action=repair 按同源收盘证据校正早结并留痕。action=backtest 对照同样本 V2 和 V2.1，说明样本缺口、滑点、费用和样本外日期。平均最高价不能当作可实现收益。

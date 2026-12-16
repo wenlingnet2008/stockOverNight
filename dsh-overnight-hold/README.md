@@ -1,14 +1,14 @@
 # dsh-overnight-hold
 
-DeepSeek Harness 隔夜持股插件，v0.8.2。按用户提供的 `strategy.py` / `market.py` 实现尾盘八步法：**可切换行情源 → 快照初筛 → 日K与分时深度校验 → 基础评分与扩展因子排名 → 整手建仓 → 用户确认模拟交易 → 盈亏复盘**。Node 原生实现，无需 Python或requests。KLineAPI需要API Key，腾讯接口不需要。
+DeepSeek Harness 隔夜持股插件，v0.8.3。按用户提供的 `strategy.py` / `market.py` 实现尾盘八步法：**可切换行情源 → 快照初筛 → 日K与分时深度校验 → 基础评分与扩展因子排名 → 整手建仓 → 用户确认模拟交易 → 盈亏复盘**。Node 原生实现，无需 Python或requests。KLineAPI需要API Key，腾讯接口不需要。
 
 **V2.1 交易风控与策略验证** 保留原有 V2 评分，新增独立研究账本、压力预算、次日提醒和同日分钟对照。请先阅读 [V2.1 操作说明](./docs/V2.1.md)，特别是选股日与次日的分时归档步骤。
 
 ## 安装与更新
 
-其他电脑安装请使用 `dist/0.8.2/dsh-overnight-hold-0.8.2.zip`，解压后按 [INSTALL.md](./INSTALL.md) 在 Harness 中添加插件目录。Windows、macOS、Linux 使用同一份插件代码（需要对应系统的 Harness 和兼容运行时）。安装不需要克隆仓库、编译或安装 Python；宿主提供生产依赖。
+其他电脑安装请使用 `dist/0.8.3/dsh-overnight-hold-0.8.3.zip`，解压后按 [INSTALL.md](./INSTALL.md) 在 Harness 中添加插件目录。Windows、macOS、Linux 使用同一份插件代码（需要对应系统的 Harness 和兼容运行时）。安装不需要克隆仓库、编译或安装 Python；宿主提供生产依赖。
 
-开发目录执行 `npm run package -- dist/0.8.2` 会先构建共享工作台组件，再生成 ZIP、标准 npm `.tgz` 包和 `SHA256SUMS.txt`。打包使用 `package.json` 的文件白名单，排除本机状态、密钥、`node_modules`、测试和预览文件。`npm run verify` 可在解压目录检查文件、JavaScript 语法和当前 Node.js 的 SQLite 支持；它不替代宿主加载验证。
+开发目录执行 `npm run package -- dist/0.8.3` 会先构建共享工作台组件，再生成 ZIP、标准 npm `.tgz` 包和 `SHA256SUMS.txt`。打包使用 `package.json` 的文件白名单，排除本机状态、密钥、`node_modules`、测试和预览文件。`npm run verify` 可在解压目录检查文件、JavaScript 语法和当前 Node.js 的 SQLite 支持；它不替代宿主加载验证。
 
 在 Harness **Plugins → Add plugin** 中选择本目录的绝对路径。安装器将包链接到当前 profile 的 `node_modules`，包内 `cordis.patch.yml` 按包名插入 `overnight-hold` 行。它不改变 loader 的解析目录；未安装时直接用 `--patch` 加载源码，需要在覆盖层中写 `index.js` 的绝对路径。
 
@@ -127,6 +127,8 @@ v0.1 的 `filters` 与 `weights` 已由 `params` 和固定八步评分替代，�
 ```
 
 导入的 `close` 必须是已收盘的未复权价格。重复记录跳过，冲突时撤销整批。内置 2024–2026 沪深日历。腾讯筛选在日历不足时尝试读取上证指数交易日期。可在导入文件中提供 `calendar`，其中 `year` 为年份，`sessions` 为按日期升序排列的全年交易日数组，格式为 YYYY-MM-DD。
+
+在「复盘与历史 → 信号归因」的「初筛条件 · 区间表现」切换涨幅、量比、换手率和流通市值，可比较开盘胜率、开盘均值、最差开盘及相对整体的差异。统计直接读取历史推荐快照，沿用顶部筛选口径。[查看分界值和计算方法](./docs/V2.1.md#初筛条件的区间表现)。
 
 在「复盘与历史 → 信号归因」查看按版本、参数及来源分组的命中、未命中、未评估样本。统计仅覆盖已推荐且已回填的股票，存在选样偏差。历史推荐保留当时的分数和因子证据。
 

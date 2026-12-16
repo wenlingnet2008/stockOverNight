@@ -61,6 +61,47 @@ function aggregate(rows) {
   };
 }
 
+// 固定分界便于跨日期、参数和版本比较。两端开放，分界值归入右侧区间。
+// 涨幅和换手率按百分数记录，流通市值由元换算成亿元。
+const SCREEN_RANGES = {
+  s1: { name: "涨幅", unit: "%", field: "pct", cuts: [2.5, 3, 4, 5, 6] },
+  s2: { name: "量比", unit: "倍", field: "vol_ratio", cuts: [1.5, 2, 2.5, 3, 5] },
+  s3: { name: "换手率", unit: "%", field: "turnover", cuts: [3, 4, 5, 6, 8, 10] },
+  s4: { name: "流通市值", unit: "亿元", field: "float_mv", cuts: [50, 75, 100, 150, 200], divisor: 1e8 },
+};
+
+function summarizeRanges(rows, overall) {
+  return Object.entries(SCREEN_RANGES).map(([key, {name, unit, field, cuts, divisor = 1}]) => {
+    const groups = Array.from({length: cuts.length + 1}, () => []);
+    let missingValue = 0, missingOpen = 0;
+    for (const r of rows) {
+      const raw = r[field];
+      if (!Number.isFinite(raw) || (key !== "s1" && raw < 0) || (key === "s4" && raw === 0)) {
+        missingValue++;
+        continue;
+      }
+      if (!Number.isFinite(r.openPct)) {
+        missingOpen++;
+        continue;
+      }
+      const i = cuts.findIndex(cut => raw < cut * divisor);
+      groups[i < 0 ? cuts.length : i].push(r);
+    }
+    const bins = groups.flatMap((group, i) => {
+      if (!group.length) return [];
+      const { count, openWinRatePct, avgOpenPct } = aggregate(group);
+      return [{
+        min: cuts[i - 1] ?? null, max: cuts[i] ?? null, count,
+        days: new Set(group.map(r => r.tradeDate).filter(Boolean)).size,
+        openWinRatePct, avgOpenPct,
+        worstOpenPct: group.reduce((worst, r) => Math.min(worst, r.openPct), Infinity),
+        vsOverallPp: round(avgOpenPct - overall.avgOpenPct, 2),
+      }];
+    });
+    return { key, name, unit, count: rows.length - missingValue - missingOpen, missingValue, missingOpen, bins };
+  });
+}
+
 /** 对历史推荐 T+1 表现做总览、分数段、单步骤与市场情绪归因汇总。 */
 export function summarizeOutcomes(outcomes = [],filters = {},batches = []) {
   const source=Array.isArray(outcomes)?outcomes:[];
@@ -100,13 +141,15 @@ export function summarizeOutcomes(outcomes = [],filters = {},batches = []) {
     ...aggregate(rows.filter((r) => Number.isFinite(r.score) && match(r.score))),
   })).filter((b) => b.count > 0);
 
-  const byStep = Object.entries(STEP_NAMES).map(([key, name]) => {
+  const overall = aggregate(rows);
+  const byRange = summarizeRanges(rows, overall);
+  const byStep = Object.entries(STEP_NAMES).filter(([key]) => !Object.hasOwn(SCREEN_RANGES, key)).map(([key, name]) => {
     const passed = rows.filter((r) => r.steps?.[key]?.pass === true);
     const failed = rows.filter((r) => r.steps?.[key]?.pass === false);
     const pAgg = aggregate(passed), fAgg = aggregate(failed);
     const liftOpenPct = pAgg.avgOpenPct !== null && fAgg.avgOpenPct !== null ? round(pAgg.avgOpenPct - fAgg.avgOpenPct, 2) : null;
     return {
-      key, name,
+      key, name, unknownCount: rows.length - passed.length - failed.length,
       passCount: passed.length, passWinRatePct: pAgg.openWinRatePct, passAvgOpenPct: pAgg.avgOpenPct, passAvgClosePct: pAgg.avgClosePct,
       failCount: failed.length, failWinRatePct: fAgg.openWinRatePct, failAvgOpenPct: fAgg.avgOpenPct, failAvgClosePct: fAgg.avgClosePct,
       liftOpenPct,
@@ -144,7 +187,7 @@ export function summarizeOutcomes(outcomes = [],filters = {},batches = []) {
       const v=rows.map(r=>r.intraday?.[time]).filter(Number.isFinite);
       return {time,count:v.length,avgPct:v.length?round(v.reduce((a,b)=>a+b,0)/v.length,3):null};
     }),
-    overall: aggregate(rows),
+    overall, byRange,
     byScoreBand,
     byStep, byFactor,
     byRegime,

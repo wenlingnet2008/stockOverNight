@@ -26,7 +26,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
-const VERSION = "0.8.2";
+const VERSION = "0.8.3";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;

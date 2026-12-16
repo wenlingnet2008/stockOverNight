@@ -333,7 +333,10 @@ export class TradingDatabase {
         const result={...run,runId:row.run_id,code:row.code,name:row.name??row.code,rank:row.rank,score:row.score,
           tradeDate:row.trade_date,nextTradeDate:row.next_trade_date,entryPrice:price("entry_price"),stage,
           source:row.source,evaluatedAt:row.evaluated_at,intraday:decode(row.metrics??"{}"),filled:!!row.filled,
-          planned:plan.some(p=>p.code===row.code),steps:stock.steps??{},factors:stock.factors??{}};
+          planned:plan.some(p=>p.code===row.code),steps:stock.steps??{},factors:stock.factors??{},
+          // 直接读取推荐时的数值。步骤文案中的市值等已舍入，不能用来判断区间边界。
+          pct:stock.pct??stock.pctChange,vol_ratio:stock.vol_ratio??stock.volumeRatio,
+          turnover:stock.turnover??stock.turnoverRate,float_mv:stock.float_mv??stock.floatMv};
         for(const key of ["open","high","low","close"]){
           const visible=key==="open"||stage==="final";
           result[key]=visible?price(key):null;

@@ -1041,6 +1041,49 @@ export function createWorkbench(React, services) {
       h('div',{className:'wb-row',style:{flexWrap:'wrap'}},(audit.morning??[]).map(r=>h('span',{className:'wb-small',key:r.time},
         ({max:'最大浮盈',min:'最大浮亏'}[r.time]??r.time.slice(0,2)+':'+r.time.slice(2))+' '+pct(r.avgPct)+' ('+r.count+')'))));
   }
+  function ScreenRangeAudit({ audit }) {
+    const [key, setKey] = React.useState('s1');
+    const ranges = audit.byRange ?? [];
+    const active = ranges.find(g => g.key === key) ?? ranges[0];
+    if (!active) return h(Card, { title: '初筛条件 · 区间表现' },
+      h('p', {className:'wb-muted'}, audit.total ? '请重新启动宿主以加载区间统计。' : '回填 T+1 开盘行情后展示区间统计。'));
+    const label = ({min, max}) => min == null ? '< ' + max + active.unit
+      : max == null ? '≥ ' + min + active.unit : min + active.unit + ' – ' + max + active.unit;
+    const cell = (key, label, render) => ({ key, label, numeric:true, render:r=>h('div', {className:'wb-range-cell'},
+      h('span', {className:'wb-range-mobile-label wb-small wb-muted', 'aria-hidden':true}, label), render(r)) });
+    const fixed = audit.filters?.mode === 'fixed';
+    return h(Card, {
+      title:'初筛条件 · 区间表现', className:'wb-range-audit', body:false,
+      subtitle:'按推荐快照分组，比较次日开盘相对推荐价的涨跌幅。仅统计已推荐样本，未扣费用。',
+      action:h('div', {className:'wb-range-baseline'}, h('span',{className:'wb-small wb-muted'},'整体开盘均值'), pnl(audit.overall?.avgOpenPct,true)),
+    },
+      h('div',{className:'wb-between wb-range-controls'},
+        h(Tabs, {label:'初筛指标', value:active.key, onChange:setKey,
+          items:ranges.map(g=>({id:g.key,label:g.key.toUpperCase()+' '+g.name}))}),
+        h('span',{className:'wb-small wb-muted','aria-live':'polite'},
+          '已分组 ', active.count, ' / ', audit.total, ' 条',
+          active.missingValue ? ' · 指标缺失 '+active.missingValue+' 条' : '',
+          active.missingOpen ? ' · 缺开盘收益 '+active.missingOpen+' 条' : '')),
+      h(Table, {dense:true, rows:active.bins, rowKey:r=>String(r.min),
+        columns:[
+          {key:'interval', label:active.name+'区间', render:r=>h('strong',{className:'wb-mono'},label(r))},
+          cell('count','样本数',r=>h('div',{className:'wb-range-samples'},
+            h('span',{className:'wb-range-track','aria-hidden':true},h('span',{style:{width:r.count/active.count*100+'%'}})),
+            h('span',{className:'wb-range-count'},number(r.count,0)))),
+          cell('days','交易日',r=>number(r.days,0)+' 天'),
+          cell('win','开盘胜率',r=>number(r.openWinRatePct,1)+'%'),
+          cell('avg','开盘均值',r=>pnl(r.avgOpenPct,true)),
+          cell('worst','最差开盘',r=>pnl(r.worstOpenPct,true)),
+          cell('diff','较整体（百分点）',r=>pnl(r.vsOverallPp)),
+        ],
+        empty:audit.total ? '筛选结果中没有同时具备该指标和次日开盘收益的记录。' : '暂无样本，请调整筛选条件或回填 T+1 表现。',
+      }),
+      h('div',{className:'wb-range-note wb-small wb-muted'},
+        h('p',null,'区间含下限、不含上限，空区间隐藏。最差开盘取组内最低值，较整体为该组与全部筛选样本的开盘均值差。'),
+        h('p',null,'当前筛选覆盖 ',audit.days,' 个交易日。', fixed
+          ? '每个交易日取截至 '+(audit.filters.time || '14:50')+' 的最后一批尾盘推荐。'
+          : '推荐可能包含盘后快照。复盘尾盘决策可在上方「取样」选择「固定时点前最后一批」。')));
+  }
   function History({ state, data, tab, setTab, onDetail, onReceipt, onToast }) {
     const [from, setFrom] = React.useState(''), [to, setTo] = React.useState(''), [page, setPage] = React.useState(0);
     const inRange = (day) => (!from || day >= from) && (!to || day <= to);
@@ -1215,7 +1258,7 @@ export function createWorkbench(React, services) {
           h('div', { className: 'wb-metrics compact' }, [
             ['已回填样本', number(audit.total, 0) + ' 条', null, `待回填 ${number(audit.pendingCount ?? 0, 0)} 条`],
             ['T+1 开盘胜率', ov.openWinRatePct != null ? number(ov.openWinRatePct, 1) + '%' : '—', ov.openWinRatePct != null ? ov.openWinRatePct - 50 : null, `收盘胜率 ${ov.closeWinRatePct != null ? number(ov.closeWinRatePct, 1) + '%' : '—'}`],
-            ['平均开盘溢价', pct(ov.avgOpenPct), ov.avgOpenPct, '次日开盘价相对尾盘快照'],
+            ['平均开盘溢价', pct(ov.avgOpenPct), ov.avgOpenPct, '次日开盘价相对推荐快照'],
             ['平均次日最高', pct(ov.avgHighPct), ov.avgHighPct, `收盘均值 ${pct(ov.avgClosePct)} · 最低均值 ${pct(ov.avgLowPct)}`],
           ].map(([label, value, sign, foot]) => h(Card, { key: label, className: 'wb-metric', body: false },
             h('span', { className: 'wb-small wb-muted' }, label),
@@ -1264,20 +1307,22 @@ export function createWorkbench(React, services) {
               { key: 'lift', label: '开盘均值差', numeric: true, render: r => r.liftOpenPct == null ? '—' : pnl(r.liftOpenPct, true) },
               { key: 'unknownCount', label: '未评估', numeric: true },
             ], empty: '回填含扩展因子的推荐后展示表现' })),
-        h(Card, { title: '八步因子归因贡献', subtitle: '单步「通过」与「未通过」样本的 T+1 开盘溢价差，仅反映样本差异，不代表因果关系', body: false },
+        h(ScreenRangeAudit, {audit}),
+        h(Card, { title: '深度校验与附加因子 · 通过组对照', subtitle: '开盘均值差为通过组减去未通过组。未评估样本单列，差异不能证明因果关系。', body: false },
           h(Table, {
             dense: true,
             rowKey: (r) => r.key,
-            rows: audit.byStep ?? [],
+            rows: (audit.byStep ?? []).filter(r=>!/^s[1-4]$/.test(r.key)),
             columns: [
               { key: 'name', label: '步骤因子', render: (r) => h('span', null, mono(r.key.toUpperCase(), { className: 'wb-mono wb-muted' }), ' ', r.name) },
               { key: 'passCount', label: '通过样本', numeric: true, render: (r) => number(r.passCount, 0) },
               { key: 'passOpen', label: '通过开盘均值', numeric: true, render: (r) => r.passAvgOpenPct != null ? pnl(r.passAvgOpenPct, true) : '—' },
               { key: 'failCount', label: '未通过样本', numeric: true, render: (r) => number(r.failCount, 0) },
               { key: 'failOpen', label: '未通过开盘均值', numeric: true, render: (r) => r.failAvgOpenPct != null ? pnl(r.failAvgOpenPct, true) : '—' },
-              { key: 'lift', label: '贡献差 Lift', numeric: true, render: (r) => r.liftOpenPct != null ? pnl(r.liftOpenPct, true) : h('span', { className: 'wb-muted' }, '样本不足') },
+              { key: 'unknownCount', label: '未评估', numeric:true, render:r=>number(r.unknownCount ?? audit.total-r.passCount-r.failCount,0) },
+              { key: 'lift', label: '开盘均值差（百分点）', numeric: true, render: (r) => r.liftOpenPct != null ? pnl(r.liftOpenPct) : h('span', { className: 'wb-muted' }, '样本不足') },
             ],
-            empty: '暂无可归因的八步历史样本',
+            empty: '暂无可比较的历史样本',
           })),
         h(Card, { title: '最近 T+1 回填明细', subtitle: '按推荐日倒序展示最近 60 条后验记录（支持顶部日期筛选）', body: false },
           h(Table, {

@@ -305,6 +305,36 @@
 .wb-table .clickable{cursor:pointer}
 .wb-table tbody tr.selected{background:var(--wb-mint-soft);box-shadow:inset 3px 0 0 var(--t-primary)}
 .wb-table input[type=checkbox]{accent-color:var(--t-primary);width:15px;height:15px}
+.wb-range-controls,.wb-range-note{padding:0 var(--gutter-lg)}
+.wb-range-controls{border-bottom:1px solid var(--wb-border);gap:6px}
+.wb-range-baseline,.wb-range-samples{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+.wb-range-baseline .wb-mono{font-size:var(--headline-md-size);font-weight:600}
+.wb-range-audit .wb-table :is(th,td):first-child{padding-left:var(--gutter-lg)}
+.wb-range-audit .wb-table :is(th,td):last-child{padding-right:var(--gutter-lg)}
+.wb-range-track{display:block;height:6px;width:clamp(50px,9cqi,116px);background:var(--t-track);border-radius:var(--radius-full)}
+.wb-range-count{min-width:3ch}
+.wb-range-track span{display:block;height:100%;border-radius:inherit;background:var(--t-primary);min-width:2px}
+.wb-range-note{display:grid;gap:3px;padding-block:12px;border-top:1px solid var(--wb-border)}
+.wb-range-mobile-label{display:none}
+@container(max-width:840px){
+  .wb-range-controls,.wb-range-note{padding-inline:var(--gutter-md)}
+  .wb-range-controls{padding-block:3px 9px}
+  .wb-range-track{display:none}
+  .wb-range-audit .wb-table.dense :is(th,td){padding-inline:7px}
+}
+@container(max-width:700px){
+  .wb-range-controls .wb-tabs{width:100%;justify-content:space-between;gap:6px;flex-wrap:wrap}
+  .wb-range-audit .wb-table,.wb-range-audit tbody{display:block}
+  .wb-range-audit thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .wb-range-audit tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:12px var(--gutter-md);gap:9px;border-top:1px solid var(--wb-border)}
+  .wb-range-audit tbody tr:first-child{border:0}
+  .wb-range-audit .wb-table.dense td{padding:0;text-align:left;white-space:normal;border:0}
+  .wb-range-audit .wb-table.dense td:first-child{grid-column:1/-1}
+  .wb-range-mobile-label{display:block;font-family:var(--font-body);margin-bottom:2px;letter-spacing:-.03em}
+  .wb-range-audit .wb-range-samples{justify-content:flex-start}
+  .wb-range-track{display:block;width:48%;margin:0}
+  .wb-range-count{min-width:0}
+}
 .wb-sort-btn{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;padding:0;color:inherit;font:inherit;cursor:pointer}
 .wb-sort-btn:hover{color:var(--t-primary)}
 .wb-sort-btn.active{color:var(--t-primary);font-weight:600}

@@ -51,8 +51,31 @@ try{
  await page.getByRole('tab',{name:/^信号归因/}).click();
  await page.getByRole('heading',{name:'扩展因子表现'}).waitFor();
  assert.match(await body(),/涨停基因 v1/);
+ const ranges=page.locator('.wb-range-audit');
+ const stepAudit=page.locator('section.wb-card').filter({has:page.getByRole('heading',{name:'深度校验与附加因子 · 通过组对照'})});
+ assert.equal(await stepAudit.locator('tbody tr').count(),6);
+ assert.doesNotMatch(await stepAudit.innerText(),/S[1-4]/);
+ assert.match(await stepAudit.innerText(),/未评估/);
+ for (const [name,unit] of [['S1 涨幅','%'],['S2 量比','倍'],['S3 换手率','%'],['S4 流通市值','亿元']]) {
+   await ranges.getByRole('tab',{name,exact:true}).click();
+   assert.match(await ranges.innerText(),/已分组 27 \/ 27 条/);
+   assert.ok((await ranges.locator('tbody td:first-child').first().innerText()).includes(unit));
+   assert.equal(await ranges.locator('tbody td:nth-child(2)').evaluateAll(cells=>cells.reduce((n,c)=>n+Number(c.innerText),0)),27);
+ }
+ await ranges.getByRole('tab',{name:'S1 涨幅'}).click();
+ for (const [width,scheme] of [[1440,'light'],[768,'dark'],[390,'light']]) {
+   await page.setViewportSize({width,height:width<700?1900:1450});
+   await page.emulateMedia({colorScheme:scheme});
+   await ranges.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+   assert.ok(await ranges.evaluate(el=>[el,...el.querySelectorAll('.wb-tabs,.wb-table-wrap,td')].every(n=>n.scrollWidth<=n.clientWidth)), '区间统计溢出 '+width);
+   await page.screenshot({path:join(output,'screen-ranges-'+width+'.png'),clip:await ranges.boundingBox()});
+ }
+ await page.setViewportSize({width:1440,height:1100});
  await page.getByLabel('取样').selectOption('fixed');
  await page.getByLabel('决策').selectOption('14:45');
+ await ranges.getByText(/暂无样本/).waitFor();
+ await page.getByLabel('取样').selectOption('unique');
+ await ranges.getByText(/已分组 27 \/ 27 条/).waitFor();
  await tab('分钟回测').click();
  await page.getByRole('button',{name:'运行对照回测'}).click();
  await page.getByText(/暂无可比较的分钟样本/).waitFor();
@@ -196,5 +219,5 @@ try{
  await details.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
  await page.screenshot({path:join(output,'entry-reasons.png'),clip:await details.boundingBox()});
  await nav('今日工作台');await page.locator('#oh-workspace').selectOption('');await page.getByRole('heading',{name:'未选择工作区',exact:true}).waitFor();assert.equal(await page.locator('.wb-pick').count(),0);
- assert.deepEqual(errors,[]);console.log('workbench-browser.test.mjs: 1440/1024/768/390px、建仓过滤保存与新旧批次隔离、三只对比、分时/K线、整手校验、确认回执、T+1、历史归档、设置草稿与空工作区通过');console.log('Screenshots: '+output);
+ assert.deepEqual(errors,[]);console.log('workbench-browser.test.mjs: 1440/1024/768/390px、初筛分组与归因筛选、建仓过滤保存与新旧批次隔离、三只对比、分时/K线、整手校验、确认回执、T+1、历史归档、设置草稿与空工作区通过');console.log('Screenshots: '+output);
 }catch(error){console.error((await body()).slice(-5000));console.error('page errors:',errors);await page.screenshot({path:join(output,'failure.png'),fullPage:true});throw error;}finally{await browser.close();}
