@@ -1,3 +1,4 @@
+import {clipEvidence} from "./archive.js";
 /** 腾讯行情接入，移植 market.py；仅访问固定公共行情端点，无额外运行依赖。 */
 import { BOARD_CONFIG, INDEX_NAMES, fullCode, indexFor, limitOf, number, normDate, prepareCandidates, screenCandidates, shanghaiDate, strategyParams } from "./strategy.js";
 import { isoDay, previousTradingDays } from "./trading-calendar.js";
@@ -130,7 +131,7 @@ export function quoteToStock(code, f) {
   return { full_code: code, code: f[2], name: f[1], price, prev_close: pc, open: n(5), high, low, pct,
     turnover, vol_ratio: vr, volume: n(36), amount_wan: n(37), amount: n(37) === null ? null : n(37) * 1e4,
     float_mv: n(44) === null ? null : n(44) * 1e8, amplitude: pc > 0 && high !== null && low !== null ? (high - low) / pc * 100 : null,
-    buy_ratio: inner > 0 && outer !== null ? outer / inner : inner === 0 ? 0 : null, limit_up: n(47), quote_time: f[30] };
+    buy_ratio: inner > 0 && outer !== null ? outer / inner : inner === 0 ? 0 : null, limit_up: n(47), limit_down: n(48), quote_time: f[30] };
 }
 export async function fetchBoardSnapshot(board, options = {}) {
   if (!Object.hasOwn(BOARD_CONFIG, board)) throw new Error("board 必须是 cyb、main、scb 或 all");
@@ -289,11 +290,12 @@ export async function screenLive(config, options = {}) {
   const neededIndexes = [...new Set(prepared.candidates.map((s) => indexFor(s.full_code)))];
   const minuteOptions = { ...options, minuteFallbacks: [], regularSessionOnly: true };
   const { indexes, warnings } = neededIndexes.length ? await fetchIndexData({ ...minuteOptions, indexCodes: neededIndexes }) : { indexes: {}, warnings: [] };
-  const deepData = {}, deepErrors = [], rawDays = new Map(), count = requiredHistoryDays(p);
+  // 即使关闭加分或切到 V1，连板风控也要有 5 个交易日及计算涨停价所需的前序日 K。
+  const deepData = {}, deepErrors = [], rawDays = new Map(), count = Math.max(20, requiredHistoryDays(p));
   const klineOptions = { ...options, klineFallbacks: [] };
   await mapLimit(prepared.candidates, options.deepWorkers ?? 8, async (s) => {
     const jobs = [fetchKline(s.full_code, klineOptions), fetchMinutes(s.full_code, minuteOptions)];
-    if (count) jobs.push(fetchKline(s.full_code, { ...klineOptions, count: Math.max(20, count), adjustment: "raw" }));
+    jobs.push(fetchKline(s.full_code, { ...klineOptions, count, adjustment: "raw" }));
     const results = await Promise.allSettled(jobs);
     if (results[2]?.status === "fulfilled") rawDays.set(s.full_code, results[2].value);
     deepData[s.full_code] = { kline: results[0].status === "fulfilled" ? results[0].value : [], minutes: results[1].status === "fulfilled" ? results[1].value : { date: "", points: [] } };
@@ -305,7 +307,7 @@ export async function screenLive(config, options = {}) {
   const tradeDate = options.tradeDate ?? (quoteDate ? `${quoteDate.slice(0, 4)}-${quoteDate.slice(4, 6)}-${quoteDate.slice(6)}` : shanghaiDate());
   // 新年度若尚未配置休市表，用同源上证指数的交易日期补齐窗口，每轮最多取一次。
   const sessions = {};
-  if (count && prepared.candidates.length && previousTradingDays(tradeDate, count).length < count) {
+  if (prepared.candidates.length && previousTradingDays(tradeDate, count).length < count) {
     try {
       const indexDays = await fetchKline("sh000001", { ...klineOptions, count: Math.max(20, count + 1), adjustment: "raw" });
       if (!indexDays.some(b => isoDay(b.date) === tradeDate)) throw new Error("上证指数日 K 未覆盖选股日");
@@ -324,8 +326,10 @@ export async function screenLive(config, options = {}) {
       for (const [day, value] of stored?.closes?.get(code) ?? []) days.set(day, value);
       closes.set(code, days);
     }
+    evidence.closes=[...closes].map(([code,values])=>[code,[...values]]);
     return { provider: "tencent", closes, calendars };
   };
+  const evidence=clipEvidence(snapshot.stocks,deepData,indexes,tradeDate);
   const result = screenCandidates(snapshot.stocks, config, { ...options, tradeDate, indexData: indexes, deepData, loadHistory });
   result.market.kline_fallbacks = klineOptions.klineFallbacks;
   result.market.minute_fallbacks = minuteOptions.minuteFallbacks;
@@ -336,5 +340,5 @@ export async function screenLive(config, options = {}) {
   result.warnings.push(...warnings, ...deepErrors); result.market.quote_fetch = snapshot.quote_fetch;
   result.market.indexes = Object.values(indexes).map(({ minutes: _m, ...i }) => i);
   result.market.data_warnings = [...warnings, ...deepErrors]; result.market.flat = result.total - result.market.up - result.market.down;
-  return { ...result, source: "腾讯财经", quoteSnapshot: snapshot.stocks };
+  return { ...result, source: "腾讯财经", quoteSnapshot: snapshot.stocks, evidence };
 }

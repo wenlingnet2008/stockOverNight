@@ -1,4 +1,5 @@
 /** SQLite 为推荐的主存储；JSON 是兼容旧工具及工作区读取接口的镜像。 */
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ensureDir, listFilesNewestFirst, readJson, writeJsonAtomic } from "./store.js";
 import { withDatabase } from "./database.js";
@@ -11,6 +12,7 @@ export function importRecommendationFiles(stateDir, db) {
   const index = readJson(join(stateDir,"recommendations","index.json"),null);
   for (const record of index?.records ?? []) {
     if (typeof record.file !== "string" || !/^[a-zA-Z0-9-]+\.json$/.test(record.file)) continue;
+    if(record.id && db.hasRecommendation(record.id) && (!record.planFile || db.getPlan(record.id))) continue;
     const s = readJson(join(stateDir,"recommendations",record.file),null);
     if (!validScreen(s)) continue;
     const id=s.recommendationId??record.id;
@@ -29,12 +31,13 @@ export function importRecommendationFiles(stateDir, db) {
       && (!plan.recommendationId||plan.recommendationId===id)) db.savePlan(plan,id);
   }
 }
-function mirror(stateDir,db) {
+function mirror(stateDir,db,planId) {
   const dir=ensureDir(join(stateDir,"recommendations"));
   const records=db.listRecommendations(100000).map((s)=>{
-    writeJsonAtomic(join(dir,`${s.recommendationId}.json`),s);
+    const path=join(dir,`${s.recommendationId}.json`);
+    if(!existsSync(path)) writeJsonAtomic(path,s);
     const r=summary(s),plan=db.getPlan(s.recommendationId);
-    if(plan){r.planFile=`${s.recommendationId}.plan.json`;writeJsonAtomic(join(dir,r.planFile),plan)}
+    if(plan){r.planFile=`${s.recommendationId}.plan.json`;if (s.recommendationId===planId || !existsSync(join(dir,r.planFile))) writeJsonAtomic(join(dir,r.planFile),plan)}
     return r;
   });
   writeJsonAtomic(join(dir,"index.json"),{version:1,updatedAt:new Date().toISOString(),records});
@@ -45,6 +48,6 @@ export function archiveRecommendation(stateDir,screen) {
 }
 export function archiveRecommendationPlan(stateDir,plan,screen) {
   if(!screen?.recommendationId)return null;
-  return withDatabase(stateDir,(db)=>{if(!db.savePlan(plan,screen.recommendationId))return null;mirror(stateDir,db);return `${screen.recommendationId}.plan.json`;});
+  return withDatabase(stateDir,(db)=>{if(!db.savePlan(plan,screen.recommendationId))return null;mirror(stateDir,db,screen.recommendationId);return `${screen.recommendationId}.plan.json`;});
 }
 export { summary as recommendationSummary };

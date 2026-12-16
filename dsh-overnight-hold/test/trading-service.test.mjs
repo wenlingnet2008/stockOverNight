@@ -1,3 +1,5 @@
+import {freezeClock,setupRun} from "./fixtures/live.mjs";
+freezeClock();
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,8 +14,8 @@ const params={...DEFAULT_PARAMS,stateDir:dir,capital:100000,topN:3,maxPositionPc
 const ctx={invocation:{peer:{principal:{kind:"owner"}}},sessions:{get:(id)=>id==="session-test"?{header:{cwd:dir}}:undefined},workingDirectory:{get:()=>dir},get:()=>undefined};
 const service=new OvernightTradingService(ctx,()=>params);
 const today=shanghaiDate(),stamp=today.replaceAll("-","")+"144000";
-const saved=withDatabase(dir,(db)=>db.saveRecommendation({tradeDate:today,generatedAt:new Date().toISOString(),top:[{code:"300001",name:"Sample",price:20,score:90}]}));
-service.quote=async(code)=>({code,name:"Sample",price:20,tradeDate:today,quoteTime:stamp});
+const saved=withDatabase(dir,(db)=>setupRun(db,params));
+service.quote=async(code)=>({code,name:"Sample",price:20,prev_close:19.2,volume:10000,tradeDate:today,quoteTime:stamp});
 const before=await service.dashboard({sessionId:"session-test"});assert.equal(before.records.length,1);assert.equal(before.account.cash,100000);
 const prepared=await service.prepareOrder({sessionId:"session-test",recommendationId:saved.recommendationId,code:"300001",side:"buy",shares:100});
 assert.equal(prepared.order.status,"pending");

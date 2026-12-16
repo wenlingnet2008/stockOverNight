@@ -65,7 +65,7 @@ const first = await evaluatePendingOutcomes({
   writeOutcomes: (_rows, finalize) => withDatabase(dir, (db) => finalize(db)),
   fetchKline,
   source: "测试源",
-  today: "2026-12-14",
+  today: "2026-12-14", now:"2026-12-14T08:00:00.000Z",
 });
 assert.equal(first.evaluated, 3, "应回填 3 条历史推荐（不含今日）");
 assert.equal(first.pendingCount, 0);
@@ -77,7 +77,7 @@ const second = await evaluatePendingOutcomes({
   writeOutcomes: (_rows, finalize) => withDatabase(dir, (db) => finalize(db)),
   fetchKline,
   source: "测试源",
-  today: "2026-12-14",
+  today: "2026-12-14", now:"2026-12-14T08:00:00.000Z",
 });
 assert.equal(second.evaluated, 0);
 assert.equal(fetchedCodes.length, 2, "已回填记录不应重复触发行情请求");

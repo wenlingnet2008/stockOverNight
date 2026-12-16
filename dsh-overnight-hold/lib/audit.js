@@ -1,3 +1,8 @@
+import {localTime} from "./risk.js";
+import {isTradingDay} from "./trading-calendar.js";
+import {cutMinutes} from "./archive.js";
+import {readJson} from "./store.js";
+import {join} from "node:path";
 /** 推荐后验验证（Signal Audit）：用真实 T+1 日K 回填历史推荐表现并做分数段/步骤/市场情绪因子归因。 */
 import { STEP_NAMES, normDate, round, shanghaiDate } from "./strategy.js";
 import { mapLimit } from "./market-tencent.js";
@@ -57,8 +62,33 @@ function aggregate(rows) {
 }
 
 /** 对历史推荐 T+1 表现做总览、分数段、单步骤与市场情绪归因汇总。 */
-export function summarizeOutcomes(outcomes = []) {
-  const rows = Array.isArray(outcomes) ? outcomes : [];
+export function summarizeOutcomes(outcomes = [],filters = {},batches = []) {
+  const source=Array.isArray(outcomes)?outcomes:[];
+  const fields=["version","setup","board","regimeLevel","provider"];
+  const choices=Object.fromEntries(fields.map(k=>[k,[...new Set(source.map(r=>r[k]).filter(Boolean))]]));
+  const eligible=r=>fields.every(k=>!filters[k]||r[k]===filters[k]) &&
+    (!filters.from||r.tradeDate>=filters.from) && (!filters.to||r.tradeDate<=filters.to);
+  let rows=source.filter(eligible);
+  if(filters.mode==="fixed"||filters.mode==="unique"){
+    const cutoff=filters.time||"14:50";
+    if(!/^14:(3[0-9]|4[0-9]|5[0-5])$/.test(cutoff)) throw Error("请选择14:30至14:55的决策时点");
+    const latest=(a,b)=>Date.parse(b.generatedAt)-Date.parse(a.generatedAt)||(b.sequence??0)-(a.sequence??0);
+    const selected=new Map();
+    const candidates=batches.length?batches.filter(eligible):rows.map(r=>({...r,codes:[r.code]}));
+    for(const r of candidates.sort(latest)){
+      if(filters.mode==="fixed"){
+        if(!Number.isFinite(Date.parse(r.generatedAt)))continue;
+        const t=localTime(r.generatedAt);
+        if(t>=r.tradeDate+"T14:30:00" && t<=r.tradeDate+"T"+cutoff+":00" && !selected.has(r.tradeDate))
+          selected.set(r.tradeDate,r.runId);
+      }else for(const code of r.codes){
+        const key=r.tradeDate+code;
+        if(!selected.has(key))selected.set(key,r.runId);
+      }
+    }
+    rows=rows.filter(r=>selected.get(filters.mode==="fixed"?r.tradeDate:r.tradeDate+r.code)===r.runId).sort(latest);
+  }
+  rows=rows.filter(r=>(!filters.planned||r.planned) && (!filters.filled||r.filled));
   const bands = [
     ["90–100", (s) => s >= 90],
     ["80–89", (s) => s >= 80 && s < 90],
@@ -107,7 +137,13 @@ export function summarizeOutcomes(outcomes = []) {
   })).filter((g) => g.count > 0);
 
   return {
-    total: rows.length,
+    choices,filters,rawCount:source.length,total:rows.length,
+    uniqueCount:new Set(rows.map(r=>r.tradeDate+r.code)).size,days:new Set(rows.map(r=>r.tradeDate)).size,
+    finalCount:rows.filter(r=>r.stage==="final").length,earlyCount:rows.filter(r=>r.stage==="early").length,
+    morning:["0930","0935","0940","0945","1000","max","min"].map(time=>{
+      const v=rows.map(r=>r.intraday?.[time]).filter(Number.isFinite);
+      return {time,count:v.length,avgPct:v.length?round(v.reduce((a,b)=>a+b,0)/v.length,3):null};
+    }),
     overall: aggregate(rows),
     byScoreBand,
     byStep, byFactor,
@@ -116,42 +152,104 @@ export function summarizeOutcomes(outcomes = []) {
   };
 }
 
-/** 批量回填尚未评估的历史推荐 T+1 表现（按证券代码合并请求，节约行情额度；网络拉取在数据库事务外执行）。 */
-export async function evaluatePendingOutcomes({ db, readTargets, writeOutcomes, fetchKline, source = "未知来源", today = shanghaiDate(), limit = 80, workers = 4 }) {
-  const targets = readTargets ? readTargets(today, limit) : db.pendingOutcomeTargets(today, limit);
-  const byCode = new Map();
-  for (const t of targets) {
-    const list = byCode.get(t.code) ?? [];
-    list.push(t);
-    byCode.set(t.code, list);
+function nextSession(day,calendars) {
+  for(let i=1;i<=30;i++){
+    const d=new Date(Date.parse(day)+86400000*i).toISOString().slice(0,10);
+    const valid=isTradingDay(d,calendars);
+    if(valid===null) return null;
+    if(valid) return d;
   }
-  const rowsToSave = [];
-  let skipped = 0, failed = 0;
-  const warnings = [];
-  await mapLimit([...byCode.entries()], workers, async ([code, list]) => {
-    let bars;
-    try {
-      bars = await fetchKline(code, { count: 80 });
-    } catch (error) {
-      failed += list.length;
-      warnings.push(`${code} 日K回填失败：${error.message}`);
-      return;
+  return null;
+}
+export function morningMetrics(points,entry){
+  const ret=price=>round((price/entry-1)*100,3);
+  const valid=points.filter(p=>/^(09[345]\d|1000)$/.test(p.time) && p.price>0);
+  const data=[...new Map(valid.map(p=>[p.time,p])).values()];
+  const out={};
+  for(const time of ["0930","0935","0940","0945","1000"]){
+    const p=data.find(p=>p.time===time);
+    if(p)out[time]=ret(p.price);
+  }
+  if(data.length===31) {
+    const values=data.map(p=>p.price);
+    out.max=ret(Math.max(...values));out.min=ret(Math.min(...values));
+  }
+  return out;
+}
+/** 日K仅收盘后结算，实时分时和最终日K分开保存。旧版提前结算记录仍可重算。 */
+export async function evaluatePendingOutcomes({ db, readTargets, writeOutcomes, fetchKline, fetchMinutes, source="未知来源",
+  provider, calendars=db?.calendars()??{}, today=shanghaiDate(), now=new Date().toISOString(), limit=80, workers=4 }) {
+  const targets=readTargets?readTargets(today,limit,provider):db.pendingOutcomeTargets(today,limit,provider);
+  const byCode=new Map(),warnings=[],rows=[],archives=[];
+  const local=localTime(now), hour=local.slice(11,16);
+  for(const t of targets) {
+    const expected=nextSession(t.tradeDate,calendars);
+    if(!expected || expected>local.slice(0,10) || expected>today || (expected===today && hour<"09:30")) continue;
+    const list=byCode.get(t.code)??[];
+    list.push({...t,expected});byCode.set(t.code,list);
+  }
+  let failed=0;
+  await mapLimit([...byCode],workers,async ([code,list])=>{
+    // 日 K 可能尚未更新，先保留只能当日采集的分钟路径。
+    let minutes;
+    if(fetchMinutes && list.some(i=>i.expected===today)) {
+      try {
+        minutes=cutMinutes(await fetchMinutes(code),today,hour.replace(":",""));
+        if(minutes.points.length) archives.push({code,minutes});
+      }catch(e){warnings.push(code+" 分时缺失 "+e.message);}
     }
-    for (const item of list) {
-      const nextBar = findNextBar(bars, item.tradeDate);
-      if (!nextBar) { skipped++; continue; }
-      const metrics = computeOutcomeMetrics(item.entryPrice, nextBar);
-      if (!metrics) { skipped++; continue; }
-      rowsToSave.push({ runId: item.runId, code: item.code, tradeDate: item.tradeDate, ...metrics, source });
+    let bars;
+    try {bars=await fetchKline(code,{count:320,adjustment:"raw"});}
+    catch(e){failed+=list.length;warnings.push(code+" 日K失败 "+e.message);return;}
+    for(const t of list) {
+      const bar=bars.find(b=>isoDate(b.date)===t.expected);
+      if(!(bar?.open>0) || bar.volume===0) continue;
+      const metrics=computeOutcomeMetrics(t.entryPrice,bar);
+      const current=t.expected===local.slice(0,10);
+      const final=(!current || hour>="15:05") && bar.high>0 && bar.low>0 && bar.close>0 && bar.low<=Math.min(bar.open,bar.close) && bar.high>=Math.max(bar.open,bar.close);
+      const intraday=current && minutes ? morningMetrics(minutes.points,t.entryPrice):{};
+      const stage=final?"final":intraday["1000"]!=null?"morning":intraday["0935"]!=null?"partial":"open";
+      rows.push({...t,...metrics,source,stage,intraday,evaluatedAt:now});
     }
   });
-  const finalize = (database) => {
-    for (const row of rowsToSave) database.saveOutcome(row);
-    return {
-      evaluated: rowsToSave.length, skipped, failed,
-      pendingCount: database.pendingOutcomeTargets(today, 1000).length,
-      warnings, summary: summarizeOutcomes(database.listOutcomes(500)),
-    };
+  const finalize=database=>{
+    database.transaction(()=>{
+      for(const a of archives) database.storeMinutes(provider??source,a.code,today,a.minutes,now);
+      for(const row of rows) {
+        const stored=database.minutes(provider??source,row.code,row.nextTradeDate);
+        if(stored) row.intraday=morningMetrics(stored.points,row.entryPrice);
+        database.saveOutcome(row);
+      }
+    });
+    return {evaluated:rows.length,skipped:targets.length-rows.length-failed,failed,warnings,
+      pendingCount:database.pendingOutcomeTargets(today,-1).length,summary:summarizeOutcomes(database.listOutcomes(-1))};
   };
-  return writeOutcomes ? writeOutcomes(rowsToSave, finalize) : finalize(db);
+  return writeOutcomes?writeOutcomes(rows,finalize):finalize(db);
+}
+
+/** 仅用相同来源、相同日期、收盘后且完整的行情修正早结记录。 */
+export function repairEarly(db,dir,now=new Date().toISOString()){
+  const early=db.listOutcomes(-1).filter(r=>r.stage==="early");
+  const calendars=db.calendars();
+  const files=new Map(),replacements=[];
+  for(const r of early) {
+    const day=r.nextTradeDate;
+    if(nextSession(r.tradeDate,calendars)!==day || !r.provider || !/^\d{4}-\d\d-\d\d$/.test(day) || day+"T15:05:00">localTime(now)) continue;
+    for(const board of ["main","cyb","scb","all"]){
+      const file=join(dir,"quotes",board+"-"+day+".json");
+      if(!files.has(file)){
+        const snap=readJson(file);
+        const rows=Array.isArray(snap?.stocks)?snap.stocks:[];
+        files.set(file,new Map(rows.map(s=>[s.code,{...s,provider:snap.provider??snap.marketProvider}])));
+      }
+      const q=files.get(file).get(r.code);
+      if(!q || q.provider!==r.provider || isoDate(q.quote_time)!==day || q.quote_time.slice(8,12)<"1500" ||
+        !(q.open>0 && q.low>0 && q.volume>0 && q.price>0 && q.high>=Math.max(q.price,q.open) && q.low<=Math.min(q.price,q.open))) continue;
+      replacements.push({runId:r.runId,tradeDate:r.tradeDate,code:r.code,source:r.source,stage:"final",reason:"同源盘后快照校正",
+        evaluatedAt:now,...computeOutcomeMetrics(r.entryPrice,{...q,close:q.price,date:day})});
+      break;
+    }
+  }
+  db.transaction(()=>{for(const r of replacements)db.saveOutcome(r);});
+  return {repaired:replacements.length,unresolved:early.length-replacements.length};
 }

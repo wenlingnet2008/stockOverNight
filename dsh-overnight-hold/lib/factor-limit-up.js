@@ -2,7 +2,7 @@ import { previousTradingDays } from "./trading-calendar.js";
 
 export const limitUpGene = {
   id: "limit_up_gene", prefix: "limit_up", version: 1, name: "涨停基因",
-  description: "选股日前 N 个交易日内至少一次收盘封板。腾讯自动读取不复权日 K，按分核对涨停价，多次命中只加一次。",
+  description: "选股日前 N 个交易日内至少一次收盘封板。多次命中只加一次。连板风控独立检查前 5 个交易日。",
   bonus: 5, needs: ["closes"],
   params: { days: { label: "回看交易日", default: 20, min: 1, max: 120 } },
   historyDays: ({ days }) => days + 6,

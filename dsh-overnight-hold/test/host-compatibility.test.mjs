@@ -21,4 +21,4 @@ assert.equal(definitions.length,6);assert.ok(Config);
 const ctx=new Context(),service=new OvernightTradingService(ctx,()=>({}));
 assert.deepEqual(remoteMethods(service).map(m=>m.method),['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes','closingData']);
 assert.equal(service.typertRemote.namespace,'overnightTrading');
-console.log(`host-compatibility.test.mjs: DSH SDK ${toolsPackage.version} / ${protocolPackage.version}、预发布版本范围、六工具与十 RPC 注册通过`);
+console.log(`host-compatibility.test.mjs: DSH SDK ${toolsPackage.version} / ${protocolPackage.version}、预发布版本范围、六工具与十一 RPC 注册通过`);

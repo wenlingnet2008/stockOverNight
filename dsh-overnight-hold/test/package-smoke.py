@@ -26,7 +26,7 @@ with zipfile.ZipFile(archive) as package:
         assert path.suffix not in {'.sqlite', '.db', '.wal', '.tgz', '.zip'}
     files = {entry.removeprefix(name + '/'): package.read(entry) for entry in entries}
     for required in ['package.json', 'index.js', 'client.js', 'cordis.patch.yml', 'INSTALL.md', 'README.md',
-                     'lib/trading-service.js', 'lib/factors.js', 'lib/factor-limit-up.js', 'lib/close-history.js', 'lib/trading-calendar.js', 'lib/database.js', 'lib/config.js', 'docs/WORKBENCH.md', 'scripts/verify-install.mjs']:
+                     'lib/sizing.js', 'lib/risk.js', 'lib/execution.js', 'lib/trading-service.js', 'lib/factors.js', 'lib/factor-limit-up.js', 'lib/close-history.js', 'lib/trading-calendar.js', 'lib/database.js', 'lib/config.js', 'docs/WORKBENCH.md', 'scripts/verify-install.mjs']:
         assert required in files, required
     packaged = json.loads(files['package.json'])
     assert packaged['name'] == name and packaged['version'] == version
@@ -34,7 +34,7 @@ with zipfile.ZipFile(archive) as package:
     assert packaged['exports']['./client'] == './client.js'
     assert packaged['dsh']['client']['platform'] == 'web'
     client = files['client.js'].decode()
-    for label in ['今日工作台', '尾盘选股', '建仓计划', '持仓与订单', '复盘与历史', '策略设置']:
+    for label in ['今日工作台', '尾盘选股', '建仓计划', '持仓与订单', '复盘与历史', '策略设置', '建仓资格过滤', '套用三组过滤预设', '必须满足并加分', '单票仓位试算', '组合剩余风险', '数据管理']:
         assert label in client, label
     assert 'BEGIN STITCH STYLES' in client and '--light-primary:#005C55' in client
     assert '../../tailwind.config.js' not in client and '../components/' not in client
@@ -65,9 +65,10 @@ const methods=['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOr
 const child={invocation:{peer:{principal:{kind:'owner'}}},sessions:{get:id=>id==='package-test'?{header:{cwd:config.stateDir}}:undefined},workingDirectory:{get:()=>config.stateDir},get:()=>undefined,
  onRemoteServiceMount(instance,name){assert.equal(name,'overnightTrading');service=instance;assert.deepEqual(Object.getPrototypeOf(instance)['@deepseek-ai/dsh-typert-protocol/remote-methods'].methods.map(m=>m.method),methods);}};
 const ctx={inject(names,callback){if(names.includes('typert'))mount=callback;},tools:{register(){}},systemPrompt:{section(){}},get:()=>undefined};
-apply(ctx,config);await mount(child);
+config.risk.research=true;apply(ctx,config);await mount(child);
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date());
 const run=withDatabase(config.stateDir,db=>{const r=db.saveRecommendation({tradeDate:today,source:'隔离安装样例',top:[{code:'300001',name:'安装验证样例',price:20,score:90}]});db.savePlan(buildPlan({picks:r.top,params:config,capital:config.capital,tradeDate:today}),r.recommendationId);return r;});
+withDatabase(config.stateDir,db=>db.saveRecommendation(run),true);
 service.quote=async(code)=>({code,name:'安装验证样例',price:20,tradeDate:today,quoteTime:today.replaceAll('-','')+'144000',source:'隔离样例'});
 const initial=await service.dashboard({sessionId:'package-test'});assert.equal(initial.account.cash,100000);assert.equal(initial.selected.plan.recommendationId,run.recommendationId);
 const prepared=await service.prepareOrder({sessionId:'package-test',recommendationId:run.recommendationId,code:'300001',side:'buy',shares:100});

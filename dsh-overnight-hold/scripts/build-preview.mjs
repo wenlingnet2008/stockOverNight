@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { DEFAULT_PARAMS } from '../lib/engine.js';
 import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
-const config = { ...DEFAULT_PARAMS, capital: 100000, topN: 3, maxPositionPct: 35, cashBufferPct: 20 };
+const config = { ...DEFAULT_PARAMS, risk:{...DEFAULT_PARAMS.risk,research:true}, capital: 100000, topN: 3, maxPositionPct: 35, cashBufferPct: 20 };
 const runtime = `
 const state = new Map(), effects = new Map(), stateSeen = new Set();
 let currentPath = '', cursor = 0, schedule = false, mounted = false, factory;

@@ -1,4 +1,5 @@
 /** 配置：用户给定 params 原名保存，候选榜 top_n 与建仓 topN 分开。 */
+import { riskConfig, riskFields } from "./risk.js";
 import { factorFields } from "./factors.js";
 import Schema from "@deepseek-ai/schemastery";
 import { DEFAULT_PARAMS } from "./engine.js";
@@ -15,6 +16,9 @@ export const Config = Schema.object({
   promptOrder: num(6100, "策略提示排序"), capital: num(100000, "单日可用资金（元）", 1).volatile(),
   topN: num(3, "实际持股数量上限，与候选榜数量分开", 1, 10).volatile(),
   maxPositionPct: num(35, "单票市值上限（%）", 5, 100).volatile(), cashBufferPct: num(20, "现金缓冲（%）", 0, 90).volatile(),
+  risk: Schema.object(Object.fromEntries(Object.entries(riskFields).map(([k,[v,label,min,max]])=>[k,
+    typeof v==="boolean" ? Schema.boolean().default(v).description(label) : num(v,label,min,max)
+  ]))).description("V2.1 账户风控与研究").volatile(),
   params: Schema.object({
     board: Schema.string().default(p.board).description("市场：cyb 创业板 / main 沪深主板 / scb 科创板 / all 两者"),
     pct_min: num(p.pct_min, "涨幅下限（%）"), pct_max: num(p.pct_max, "涨幅上限（%）"),
@@ -28,13 +32,13 @@ export const Config = Schema.object({
     s8_required: Schema.boolean().default(false).description("⑧ 尾盘创新高且站稳均价线必须满足"),
     s7_ratio: num(p.s7_ratio, "第⑦步时间占比阈值（%）", 0, 100), top_n: num(p.top_n, "候选榜数量", 1, 80),
     scoring_version: Schema.string().default(p.scoring_version).description("评分引擎版本：v2（增强风控） / v1（原Python基准）"),
-    min_score: num(p.min_score, "建仓最低入围分（0-100）", 0, 100),
+    min_score: num(p.min_score, "常规最低基础分（0-100）", 0, 100),
     min_amount_wan: num(p.min_amount_wan, "最小日成交额（万元）", 0),
     min_list_bars: num(p.min_list_bars, "次新股门槛（最少有效日K根数）", 0, 120),
-    max_bias_ma5: num(p.max_bias_ma5, "现价偏离 MA5 上限（%）", 0),
-    max_bias_ma20: num(p.max_bias_ma20, "现价偏离 MA20 上限（%）", 0),
-    max_tail_pullback: num(p.max_tail_pullback, "尾盘距日内高点最大回落（%）", 0),
-    min_close_pos: num(p.min_close_pos, "收盘日内位置下限（0-1）", 0, 1),
+    max_bias_ma5: num(p.max_bias_ma5, "评分用 · MA5 最大乖离（%）", 0),
+    max_bias_ma20: num(p.max_bias_ma20, "评分用 · MA20 最大乖离（%）", 0),
+    max_tail_pullback: num(p.max_tail_pullback, "评分用 · 尾盘最大回落（%）", 0),
+    min_close_pos: num(p.min_close_pos, "评分用 · 最低日内位置（0-1）", 0, 1),
     max_vol_expand: num(p.max_vol_expand, "今日量相对前5日均量上限（倍）", 0),
     max_corr: num(p.max_corr, "建仓标的20日收益最大相关性（0.1-1）", 0.1, 1),
     regime_control: Schema.boolean().default(p.regime_control).description("启用大盘情绪与市场广度动态仓位风控"),
@@ -66,7 +70,7 @@ export function effectiveConfig(config = {}) {
   const result = { stateDir: String(config.stateDir ?? ".overnight-hold"), promptOrder: Number(config.promptOrder ?? 6100),
     market: { provider: String(config.market?.provider ?? "tencent") },
     capital: Number(config.capital ?? 100000), topN: Number(config.topN ?? 3), maxPositionPct: Number(config.maxPositionPct ?? 35), cashBufferPct: Number(config.cashBufferPct ?? 20),
-    params: strategyParams({ params: config.params ?? {} }), plan: { ...DEFAULT_PARAMS.plan, ...config.plan }, fees: { ...DEFAULT_PARAMS.fees, ...config.fees } };
+    risk:riskConfig(config.risk), params: strategyParams({ params: config.params ?? {} }), plan: { ...DEFAULT_PARAMS.plan, ...config.plan }, fees: { ...DEFAULT_PARAMS.fees, ...config.fees } };
   if (!Number.isFinite(result.capital) || result.capital <= 0) throw new Error("capital 必须是正数");
   if (!["tencent", "klineapi"].includes(result.market.provider)) throw new Error("行情接口必须是 tencent 或 klineapi");
   if (!Number.isInteger(result.topN) || result.topN < 1 || result.topN > 10) throw new Error("持股数量必须是 1–10 的整数");

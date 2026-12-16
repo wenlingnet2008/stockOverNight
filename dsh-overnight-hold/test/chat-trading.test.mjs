@@ -1,3 +1,5 @@
+import {freezeClock,setupRun} from "./fixtures/live.mjs";
+freezeClock();
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,11 +8,11 @@ import { confirmChatOrder } from "../lib/chat-trading.js";
 import { withDatabase } from "../lib/database.js";
 import { DEFAULT_PARAMS } from "../lib/engine.js";
 import { shanghaiDate } from "../lib/strategy.js";
-const day=shanghaiDate(),quote={code:"300001",name:"Sample",price:20,tradeDate:day,quoteTime:day.replaceAll("-","")+"144000"};
+const day=shanghaiDate(),quote={code:"300001",name:"Sample",price:20,prev_close:19.2,volume:10000,tradeDate:day,quoteTime:day.replaceAll("-","")+"144000"};
 function setup(ask){
   const stateDir=mkdtempSync(join(tmpdir(),"overnight-chat-")),params={...DEFAULT_PARAMS,capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
   const order=withDatabase(stateDir,(db)=>{
-    const run=db.saveRecommendation({tradeDate:day,top:[{code:"300001",name:"Sample",price:20}]});
+    const run=setupRun(db,params);
     return db.prepareOrder({recommendationId:run.recommendationId,code:"300001",side:"buy",shares:100},params,quote).order;
   });
   const signal=new AbortController();

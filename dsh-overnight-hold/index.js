@@ -1,3 +1,4 @@
+import {capture,withAccount,buildSavedPlan} from "./lib/archive.js";
 /**
  * dsh-overnight-hold：隔夜持股量化策略插件。
  *
@@ -10,15 +11,14 @@ import { isAbsolute, join } from "node:path";
 import { stat } from "node:fs/promises";
 import { fetchBoardSnapshot, fetchIndexData, fetchKline, fetchMinutes, screenLive, marketOptions, MARKET_PROVIDERS } from "./lib/market.js";
 import { activeFactors } from "./lib/factors.js";
-import { historyLoader, parseClosingData, archiveClosingQuotes } from "./lib/close-history.js";
+import { historyLoader, parseClosingData } from "./lib/close-history.js";
 import { BOARD_CONFIG, BOARD_PRESETS, STEP_NAMES } from "./lib/strategy.js";
 import { Config, effectiveConfig } from "./lib/config.js";
 import { buildPlan, FIELD_ALIASES, screenCandidates } from "./lib/engine.js";
 import { listEntries, recordEntries, summarizeJournal } from "./lib/journal.js";
-import { evaluatePendingOutcomes, summarizeOutcomes } from "./lib/audit.js";
-import { withDatabase } from "./lib/database.js";
+import { review } from "./lib/review.js";
 import { confirmChatOrder } from "./lib/chat-trading.js";
-import { archiveRecommendation, archiveRecommendationPlan, importRecommendationFiles } from "./lib/recommendations.js";
+import { archiveRecommendationPlan, importRecommendationFiles } from "./lib/recommendations.js";
 import { METHODOLOGY } from "./lib/prompt.js";
 import { ensureDir, readJson, writeJsonAtomic } from "./lib/store.js";
 
@@ -26,7 +26,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
-const VERSION = "0.7.1";
+const VERSION = "0.8.2";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;
@@ -91,7 +91,7 @@ export function apply(ctx, config) {
     parameters: {
       section: {
         type: "string",
-        enum: ["all", "params", "plan", "fees", "fields"],
+        enum: ["all", "params", "plan", "fees", "fields", "risk"],
         description: "只看某一段配置；默认返回全部",
       },
     },
@@ -115,7 +115,7 @@ export function apply(ctx, config) {
         scoring: { version: params.params.scoring_version, maxScore: 100, steps: STEP_NAMES, rubric: params.params.scoring_version === "v1" ? "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" : `v2: s1=5 s2=10 s3=10(连续健康带) s4=0 s5/s6/s7/s8=15 each(天量/乖离/回落风控) x1=5 x2=10，排名分为基础分加已命中的扩展因子分，建仓门槛和仓位使用基础分`, factors: activeFactors(params.params) },
         boards: BOARD_CONFIG,
         boardPresets: BOARD_PRESETS,
-        extensions: ["回测：复用八步法纯函数，历史快照、日K与同期分时由调用方提供"],
+        extensions: ["V2.1 · 风险预算、分阶段归因、分钟回放、独立研究账本"],
         config: {
           market: params.market,
           capital: params.capital,
@@ -124,7 +124,7 @@ export function apply(ctx, config) {
           cashBufferPct: params.cashBufferPct,
           params: params.params,
           plan: params.plan,
-          fees: params.fees,
+          fees: params.fees, risk: params.risk,
         },
       };
       if (section === "all") return { ...base, fields: FIELD_ALIASES };
@@ -132,22 +132,6 @@ export function apply(ctx, config) {
       return { [section]: base.config[section] };
     },
   });
-
-  const saveScreen = (result, exec, persist, params) => {
-    if (persist !== false) archiveClosingQuotes(pathsFor(exec).stateDir, result);
-    const { quoteSnapshot, ...screen } = result;
-    if (persist === false) return { ...screen, snapshot: null, quoteSnapshotFile: null };
-    const { screensDir } = pathsFor(exec);
-    const archived = archiveRecommendation(pathsFor(exec).stateDir, {
-      ...screen, paramsForPlan: { capital: params.capital, topN: params.topN, maxPositionPct: params.maxPositionPct, cashBufferPct: params.cashBufferPct, plan: params.plan, fees: params.fees },
-    });
-    const file = writeJsonAtomic(join(ensureDir(screensDir), `${checkedDate(result.tradeDate)}.json`), archived);
-    let quoteSnapshotFile = null;
-    if (quoteSnapshot) quoteSnapshotFile = writeJsonAtomic(join(ensureDir(join(pathsFor(exec).stateDir, "quotes")), `${result.board}-${result.tradeDate}.json`), {
-      board: result.board, provider: result.marketProvider, tradeDate: result.tradeDate, stocks: quoteSnapshot, quote_fetch: result.market.quote_fetch,
-    });
-    return { ...archived, snapshot: file, quoteSnapshotFile };
-  };
 
   register({
     name: "overnight_fetch",
@@ -202,7 +186,11 @@ export function apply(ctx, config) {
         ? screenCandidates(args.candidates, config, { tradeDate: checkedDate(args.tradeDate), topN: args.topN, indexData: args.indexData,
           history: args.closeHistory ? parseClosingData(args.closeHistory, config.market.provider) : undefined })
         : await screenLive(config, { loadHistory: historyLoader(pathsFor(exec).stateDir, config.market.provider), codes: args.codes, tradeDate: args.tradeDate, topN: args.topN });
-      return saveScreen(result, exec, args.persist, params);
+      if(args.persist===false) {
+        const {quoteSnapshot,evidence,...screen}=result;
+        return {...screen,snapshot:null,quoteSnapshotFile:null};
+      }
+      return capture(pathsFor(exec).stateDir,result,config,args.candidates===undefined && !args.codes && !args.tradeDate);
     },
   });
 
@@ -243,6 +231,8 @@ export function apply(ctx, config) {
       const capital = Number(args.capital ?? params.capital);
       if (!Number.isFinite(capital) || capital <= 0) throw new Error("capital 必须是正数（元）");
       const effective = args.topN === undefined ? params : { ...params, topN: args.topN };
+      if(sourceScreen) return buildSavedPlan(pathsFor(exec).stateDir,sourceScreen,{...effective,capital},
+        args.capital!==undefined || args.topN!==undefined,args.persist!==false);
       const plan = { ...buildPlan({ picks, params: effective, capital, tradeDate, marketRegime: sourceScreen?.market?.regime }),
         ...(sourceScreen?.recommendationId ? { recommendationId: sourceScreen.recommendationId, screenGeneratedAt: sourceScreen.generatedAt } : {}) };
 
@@ -270,29 +260,29 @@ export function apply(ctx, config) {
     output: { schema: { type: "json" }, render: (_args, value) => asJsonResult(value) },
     async execute(args, exec) {
       const params = currentParams(), { stateDir } = pathsFor(exec);
-      if (args.action === "account") return withDatabase(stateDir, (db) => db.summary(params.capital));
+      if (args.action === "account") return withAccount(stateDir,params, (db) => db.summary(params.capital));
       if (["cancel", "review", "confirm"].includes(args.action) && (typeof args.orderId !== "string" || !args.orderId)) throw new Error("需要有效的模拟订单orderId");
-      if (args.action === "cancel") return withDatabase(stateDir, (db) => db.cancelOrder(args.orderId));
+      if (args.action === "cancel") return withAccount(stateDir,params, (db) => db.cancelOrder(args.orderId));
       const quoteFor = async (code, config) => {
         const quotes = await fetchBoardSnapshot("all", { ...marketOptions(config), codes: [code] });
-        const quote = quotes.stocks[0];
+        const quote = quotes.stocks.find(s=>s.code===code);
         if (!quote) throw new Error("未获取有效行情");
         const day = quote.quote_time.slice(0,8), tradeDate = day.slice(0,4) + "-" + day.slice(4,6) + "-" + day.slice(6);
         if (tradeDate !== shanghaiDate() || !/^\d{14}$/.test(quote.quote_time)) throw new Error("行情不是当前交易日或缺少日期，不能准备模拟订单");
-        return { code, name: quote.name, price: quote.price, quoteTime: quote.quote_time, tradeDate };
+        return { ...quote, code, quoteTime: quote.quote_time, tradeDate };
       };
       if (args.action === "confirm") return confirmChatOrder({ ctx, exec, stateDir, orderId: args.orderId, currentParams, quote: quoteFor });
       if (args.action === "review") {
-        const order = withDatabase(stateDir, (db) => db.getOrder(args.orderId));
+        const order = withAccount(stateDir,params, (db) => db.getOrder(args.orderId));
         if (!order) throw new Error("模拟订单不存在");
         const quote = await quoteFor(order.code, params);
-        const reviewed = withDatabase(stateDir, (db) => db.reviewOrder(args.orderId, params, quote));
+        const reviewed = withAccount(stateDir,params, (db) => db.reviewOrder(args.orderId, params, quote));
         return { order: reviewed.order, nextStep: "向用户展示订单详情；调用confirm可在当前chat中请求用户确认，尚未成交" };
       }
       if (args.action !== "prepare") throw new Error("模拟账户action无效");
       if (!/^\d{6}$/.test(args.code ?? "")) throw new Error("需要六位股票代码");
       const quote = await quoteFor(args.code, params);
-      const prepared = withDatabase(stateDir, (db) => {
+      const prepared = withAccount(stateDir,params, (db) => {
         importRecommendationFiles(stateDir, db);
         return db.prepareOrder(args, params, quote);
       });
@@ -303,19 +293,28 @@ export function apply(ctx, config) {
   register({
     name: "overnight_journal",
     description:
-      "记录成交回报、回看历史记录、汇总已平仓交易的胜率与盈亏比，或用 action=audit 回填历史推荐的 T+1 表现做因子归因。记录动作只追加，不回改历史。",
+      "记录成交回报、回看历史记录、汇总已平仓交易的胜率与盈亏比，或用 action=audit 分阶段回填 T+1 并做归因。repair 用同源收盘证据修正早结，backtest 只读对照 V2 与 V2.1。",
     parameters: {
       action: {
         type: "string",
-        enum: ["record", "list", "stats", "audit"],
+        enum: ["record", "list", "stats", "audit","repair","backtest","scenario"],
         required: true,
-        description: "record 追加成交；list 看最近记录；stats 汇总已平仓交易；audit 回填并汇总历史推荐的 T+1 实际表现与因子归因",
+        description: "record 追加成交；list 看最近记录；stats 汇总已平仓交易；audit 回填归因，repair 修正早结并保留原值，backtest 分钟回放，scenario 指定价测算",
       },
       entries: {
         type: "json",
         description: "record 时必填：数组，元素含 tradeDate、code、name、action（buy/sell）、price、shares，可选 score、note",
       },
       limit: { type: "integer", description: "list 返回条数（默认 20），或 audit 单次最多回填条数（默认 80）" },
+      filters:{type:"json",description:"归因筛选 mode=all/unique/fixed、time、board、version、setup、planned、filled、regimeLevel"},
+      entryPrice:{type:"number",description:"研究模式 scenario 假设买价"},
+      exitPrice:{type:"number",description:"研究模式 scenario 假设卖价"},
+      shares:{type:"integer",description:"研究模式 scenario 假设股数，整手测算且不记账"},
+      decision:{type:"string",description:"backtest 决策时间，默认14:50"},
+      strategy:{type:"string",description:"all、open、0935、0940、0945、1000、rules 或 trail"},
+      from:{type:"string",description:"回测起始日期"},
+      to:{type:"string",description:"回测结束日期"},
+      split:{type:"string",description:"样本外起始日期"},
       refresh: { type: "boolean", description: "audit 时是否拉取日K回填未评估记录，默认 true" },
     },
     output: { schema: { type: "json" }, render: (_args, value) => asJsonResult(value) },
@@ -329,23 +328,7 @@ export function apply(ctx, config) {
         return recordEntries(stateDir, args.entries);
       }
       if (args.action === "list") return listEntries(stateDir, args.limit ?? 20);
-      if (args.action === "audit") {
-        const opts = marketOptions(params), today = shanghaiDate();
-        if (args.refresh === false) {
-          return withDatabase(stateDir, (db) => {
-            importRecommendationFiles(stateDir, db);
-            return { evaluated: 0, skipped: 0, failed: 0, pendingCount: db.pendingOutcomeTargets(today, 1000).length, warnings: [], summary: summarizeOutcomes(db.listOutcomes(500)) };
-          });
-        }
-        return evaluatePendingOutcomes({
-          readTargets: (day, lim) => withDatabase(stateDir, (db) => { importRecommendationFiles(stateDir, db); return db.pendingOutcomeTargets(day, lim); }),
-          writeOutcomes: (_rows, finalize) => withDatabase(stateDir, (db) => finalize(db)),
-          fetchKline: (code, o) => fetchKline(code, { ...opts, ...o }),
-          source: MARKET_PROVIDERS[opts.provider] ?? opts.provider,
-          today,
-          limit: args.limit ?? 80,
-        });
-      }
+      if(["audit","repair","backtest","scenario"].includes(args.action)) return review(stateDir,params,args);
       return summarizeJournal(stateDir, params);
     },
   });

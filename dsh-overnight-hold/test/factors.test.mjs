@@ -54,6 +54,31 @@ assert.equal(plan([{...hit,score:69,rank_score:74}]).allocation.length,0);
 assert.deepEqual(plan([miss]).allocation,plan([hit]).allocation);
 assert.deepEqual(plan([unknown]).allocation,plan([hit]).allocation);
 
+// 连板风险只取固定五日窗口。因子开关、排名窗口和评分版本不改变证据。
+const invalidHistory={provider,closes:new Map([[code,new Map([[days[0],{}],[days[1],{closeCents:0,limitCents:0}]])]])};
+const invalid=screenCandidates([stock],{params:{}},{tradeDate,indexData:indexes,history:invalidHistory}).top[0];
+assert.equal(invalid.tail.limitUpCoverage,0);
+assert.equal(invalid.factors.limit_up_gene.pass,null);
+assert.equal(unknown.tail.consecutive,null);
+assert.equal(unknown.tail.limitUpCoverage,1);
+assert.equal(at([0,2]).tail.consecutive,false);
+assert.equal(at([4,5]).tail.consecutive,false);
+assert.equal(screen([row(days[3]),row(days[4])]).top[0].tail.consecutive,true);
+assert.deepEqual(screen([row(days[1],11.99)],{limit_up_required:true}).stats.limitUp,
+  {days:20,total:1,complete:0,hits:0,unknown:1});
+assert.deepEqual(screen([row(days[1])]).stats.limitUp,{days:20,total:1,complete:0,hits:1,unknown:0});
+const adjusted = {...stock,kline:stock.kline.map(b=>({...b,open:b.open+1.5,close:b.close+1.5,high:b.high+1.5,low:b.low+1.5}))};
+for(const change of [{},{limit_up_enabled:false},{limit_up_days:1},{scoring_version:"v1"}]){
+  const pair=screen(records.map((r,i)=>[2,3].includes(i)?row(r.date):r),change,[adjusted]).top[0];
+  assert.deepEqual(pair.tail.limitUpDays,[days[2],days[3]]);
+  assert.equal(pair.tail.consecutive,true);
+  assert.equal(pair.tail.limitUpCoverage,5);
+  assert.deepEqual(pair.risk.notes,["近5日有连板"]);
+  assert.equal(pair.risk.gap,5);
+  const estimate=buildPlan({picks:[pair],params:{...params,params:strategyParams(change)},capital:100000,tradeDate,marketRegime:{level:"weak",budgetScale:0.35}});
+  assert.equal(estimate.allocation[0].shares,200);
+  assert.equal(estimate.allocation[0].stressGap,5);
+}
 const bars = days.slice().reverse().map(date => ({ date, close:10, high:10, volume:100 }));
 const candidate = (patch, s = stock) => tencentDailyCloses(s, [...bars.slice(0,-1),{...bars.at(-1),...patch}],tradeDate).get(days[0]);
 assert.equal(candidate({close:12,high:12}).limitCents,1200);
@@ -90,7 +115,8 @@ await run({limit_up_days:120});
 assert.ok(calls.at(-1).endsWith(",126,"));
 await run({limit_up_enabled:false});
 await run({scoring_version:"v1"});
-assert.equal(calls.length,3);
+assert.equal(calls.length,5);
+assert.ok(calls.slice(-2).every(url=>url.endsWith(",20,")), "关闭因子和 V1 仍须独立采集连板证据");
 
 const dir = mkdtempSync(join(tmpdir(),"overnight-closes-"));
 const load = () => historyLoader(dir,provider)([stock]).closes.get(code);

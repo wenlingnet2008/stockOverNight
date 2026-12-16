@@ -1,3 +1,5 @@
+import {liveRun} from "./fixtures/live.mjs";
+import {planFor} from "../lib/execution.js";
 /** 工作台真实数据读取、首页/设置导航、历史选择与设置保存契约。 */
 import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync } from "node:fs";
@@ -25,10 +27,11 @@ const dir = mkdtempSync(join(tmpdir(), "overnight-client-"));
 const otherDir = mkdtempSync(join(tmpdir(), "overnight-client-other-"));
 archiveRecommendation(otherDir, { ...screenCandidates([{ ...stock, name: "Other workspace pick" }], config, { tradeDate: "2026-12-11", indexData: indexes }) });
 const older = archiveRecommendation(dir, { ...screenCandidates([stock], config, { tradeDate: "2026-12-10", indexData: indexes }), generatedAt: "2026-12-10T06:40:00Z", paramsForPlan: { ...config } });
-const newer = archiveRecommendation(dir, { ...screenCandidates([{ ...stock, name: "Today pick" }], config, { tradeDate: "2026-12-11", indexData: indexes }), generatedAt: "2026-12-11T06:40:00Z", paramsForPlan: { ...config } });
-archiveRecommendationPlan(dir, { ...buildPlan({ picks: newer.top, params: config, capital: config.capital, tradeDate: newer.tradeDate }), recommendationId: newer.recommendationId }, newer);
+const newer = archiveRecommendation(dir,liveRun(config,{...screenCandidates([{...stock,name:"Today pick"}],config,{tradeDate:"2026-12-11",indexData:indexes}),paramsForPlan:{...config}}));
+archiveRecommendationPlan(dir,withDatabase(dir,db=>planFor(db,newer,config)),newer);
 const calls = [], writes = [], services = new Map(), registrations = []; let dictionaries;
-const form = { getSnapshot: () => ({ status: "ready", value: config, revision: 7, writable: true }), subscribe: () => () => {}, mutate: async (ops, revision) => { writes.push({ ops, revision }); return true; } };
+const formSnapshot = { status: "ready", value: config, revision: 7, writable: true };
+const form = { getSnapshot: () => formSnapshot, subscribe: () => () => {}, mutate: async (ops, revision) => { writes.push({ ops, revision }); return true; } };
 const ctx = {
   effect(fn) { return fn() ?? (() => {}); }, reflect: { provide(name, service) { services.set(name, service); return () => services.delete(name); } },
   locale: { register(_ns, dict) { dictionaries = dict; }, bind: () => (key) => dictionaries.zh[key] ?? key },
@@ -44,7 +47,7 @@ const ctx = {
     if(!["session-stock", "session-other"].includes(payload.args.request.sessionId))return {ok:false,error:{code:"remote-access/denied",message:"读取未获授权"}};
     return withDatabase(payload.args.request.sessionId === "session-other" ? otherDir : dir,(db)=>{
       const request=payload.args.request,method=endpoint.split("/")[1];
-      const quote={code:request.code,name:"Today pick",price:20,tradeDate:"2026-12-11",quoteTime:"20261211144000"};
+      const quote={code:request.code,name:"Today pick",price:20,prev_close:19.2,volume:10000,tradeDate:"2026-12-11",quoteTime:"20261211144000"};
       const now="2026-12-11T06:40:00.000Z";
       if(method==="prepareOrder")return {ok:true,value:db.prepareOrder(request,config,quote,now)};
       if(method==="confirmOrder"){
@@ -114,6 +117,90 @@ await button(settings,"保存设置").props.onClick();assert.equal(writes.length
 assert.deepEqual(writes[0].ops.filter((op)=>op.path[0]==="params"),[{op:"set",path:["params","board"],value:"main"},{op:"set",path:["params","pct_min"],value:3.1},{op:"set",path:["params","s5_required"],value:true}]);
 change("plan.forceExitTime","99:00");await button(settings,"保存设置").props.onClick();home=draw();assert.equal(writes.length,1);assert.ok(text(home).includes("参数无效"));
 button(home,"放弃修改").props.onClick();home=draw();const configPage=expand(row({view:"page"}),"plugin-config");assert.ok(nodes(configPage,(n)=>n.props.id==="oh-params.board").length);
+{
+  settings=home;
+  const props=id=>nodes(settings,n=>n.props.id==="oh-"+id)[0].props;
+  const redraw=()=>{settings=home=draw();};
+  const click=async label=>{await button(settings,label).props.onClick();redraw();};
+  assert.ok(text(configPage).includes("建仓资格过滤"));
+  assert.equal(props("risk.minPosition").value,"75");
+  assert.equal(props("params.min_close_pos").value,"72");
+  assert.equal(props("risk.minPosition").max,100);
+  assert.equal(props("risk.minPosition").disabled,true);
+  assert.equal(writes[0].ops.some(op=>op.path[0]==="risk"),false);
+  change("risk.singlePct","0.4");
+  await click("套用三组过滤预设");
+  assert.equal(props("risk.singlePct").value,"0.4");
+  assert.equal(props("risk.minPosition").disabled,false);
+  change("risk.minPosition","80");
+  change("risk.tailFilter",false);
+  assert.equal(props("risk.maxPullback").disabled,true);
+  assert.equal(props("risk.maxBias20").disabled,false);
+  change("risk.tailFilter",true);
+  assert.equal(props("risk.minPosition").value,"80");
+  change("risk.maxBias5","6.25");
+  change("risk.maxBias20","0");
+  change("risk.maxPullback","1.7");
+  change("risk.weakScore","83");
+  change("params.min_score","87");
+  assert.ok(text(settings).includes("弱市基础分 ≥ 87 分"));
+  change("params.scoring_version","v1");
+  assert.ok(text(settings).includes("弱市基础分 ≥ 83 分"));
+  change("params.scoring_version","v2");
+  change("params.min_close_pos","72.5");
+  await click("保存设置");
+  assert.equal(writes.length,2);
+  assert.deepEqual(Object.fromEntries(writes.at(-1).ops.map(o=>[o.path.join("."),o.value])),{
+    "params.min_close_pos":0.725, "params.min_score":87, "risk.singlePct":0.4,
+    "risk.tailFilter":true, "risk.minPosition":0.8, "risk.maxPullback":1.7,
+    "risk.highFilter":true, "risk.maxBias5":6.25, "risk.maxBias20":0, "risk.weakFilter":true, "risk.weakScore":83,
+  });
+  change("risk.minPosition","100.1");
+  await click("保存设置");
+  assert.equal(writes.length,2);
+  assert.equal(props("risk.minPosition")["aria-invalid"],true);
+  change("risk.tailFilter",false);
+  assert.equal(props("risk.minPosition").value,"75");
+  await click("放弃修改");
+  assert.equal(props("risk.tailFilter").checked,false);
+  change("risk.tailFilter",true);
+  change("risk.maxPullback","");
+  change("risk.tailFilter",false);
+  await click("保存设置");
+  assert.equal(writes.length,2);
+  assert.equal(props("risk.maxPullback").value,"1.5");
+  await click("套用三组过滤预设");
+  // The mock renderer has no subscriptions. Advance its snapshot before the next render.
+  Object.assign(formSnapshot,{revision:8,value:{...config,risk:{...config.risk,minPosition:0.83,tailFilter:true}}});
+  redraw();
+  await click("保存设置");
+  assert.equal(writes.length,2);
+  assert.ok(text(settings).includes("保存冲突"));
+  await click("放弃修改");
+  assert.equal(props("risk.minPosition").value,"83");
+  await click("套用三组过滤预设");
+  await click("保存设置");
+  assert.deepEqual(writes.at(-1).ops.find(o=>o.path[1]==="minPosition"),{op:"set",path:["risk","minPosition"],value:0.75});
+  await click("恢复默认值");
+  assert.equal(props("risk.tailFilter").checked,false);
+  assert.equal(props("risk.minPosition").value,"75");
+  assert.equal(props("params.min_close_pos").value,"72");
+  await click("放弃修改");
+  assert.equal(props("risk.slippageBps").value,"0.05");
+  change("risk.slippageBps","0.0625");
+  change("gene-mode","required");
+  await click("保存设置");
+  assert.deepEqual(writes.at(-1).ops.map(x=>[x.path.join("."),x.value]).sort(),[["params.limit_up_required",true],["risk.slippageBps",6.25]]);
+  change("params.limit_up_days","13");
+  change("params.limit_up_bonus","");
+  change("gene-mode","off");
+  assert.equal(props("params.limit_up_days").disabled,true);
+  assert.equal(props("params.limit_up_days").value,"13");
+  assert.equal(props("params.limit_up_bonus").value,"5");
+  await click("保存设置");
+  assert.ok(writes.at(-1).ops.some(o=>o.path[1]==="limit_up_enabled" && !o.value));
+  Object.assign(formSnapshot,{revision:7,value:config});
+}
 const cash=()=>withDatabase(dir,(db)=>db.summary(config.capital).cash);
 hookState.clear();home=draw();const buyButton=button(home,"准备模拟买入");assert.equal(buyButton.props.disabled,false);buyButton.props.onClick();home=draw();assert.equal(cash(),100000);
 nodes(home,(n)=>n.props.id==="oh-order-shares")[0].props.onChange({target:{value:"150"}});home=draw();await button(home,"获取报价并复核").props.onClick();home=draw();assert.ok(text(home).includes("100 股整手"));assert.equal(cash(),100000);
@@ -121,7 +208,7 @@ nodes(home,(n)=>n.props.id==="oh-order-shares")[0].props.onChange({target:{value
 assert.equal(button(home,"确认模拟买入").props.disabled,false);await button(home,"确认模拟买入").props.onClick();home=draw();assert.equal(cash(),97994.98);assert.equal(withDatabase(dir,(db)=>db.positions()[0].shares),100);assert.ok(text(home).includes("模拟成交回执"));button(home,"完成").props.onClick();home=draw();assert.equal(nodes(home,(n)=>n.props.role==="dialog").length,0);
 withDatabase(dir,(db)=>{const position=db.positions()[0];for(const [time,equity,price]of [["10:00:00",100000,20],["10:01:00",110000,20],["10:02:00",110100,21]])db.db.prepare("INSERT INTO simulation_valuations(valued_at,payload) VALUES(?,?)").run(`2026-12-11T${time}Z`,JSON.stringify({valuedAt:`2026-12-11T${time}Z`,equity,realizedPnl:0,unrealizedPnl:0,totalPnl:0,positions:[{...position,price}]}));});
 await data.refresh();hookState.clear();home=draw();nav("复盘与历史");button(home,"估值历史").props.onClick();home=draw();const tables=nodes(home,(n)=>n.type==="table");assert.equal(nodes(tables[0],(n)=>n.type==="tbody")[0].children.length,2);assert.ok(text(home).includes("21.00"));
-const expired=withDatabase(dir,(db)=>{const p=db.prepareOrder({side:"sell",code:"300001",shares:100},config,{code:"300001",name:"Today pick",price:20,tradeDate:"2026-12-14",quoteTime:"20261214094000"},"2026-12-14T01:40:00.000Z");db.expireOrders("2026-12-14T01:50:00.000Z");return p.order;});
+const expired=withDatabase(dir,(db)=>{const p=db.prepareOrder({side:"sell",code:"300001",shares:100},config,{code:"300001",name:"Today pick",price:20,prev_close:19.2,volume:10000,tradeDate:"2026-12-14",quoteTime:"20261214094000"},"2026-12-14T01:40:00.000Z");db.expireOrders("2026-12-14T01:50:00.000Z");return p.order;});
 await data.refresh();hookState.clear();home=draw();nav("持仓与订单");nodes(home,(n)=>n.props.role==="tab"&&text(n).startsWith("模拟订单"))[0].props.onClick();home=draw();button(home,"重新报价 / 复核").props.onClick();home=draw();await button(home,"取消该订单").props.onClick();assert.equal(withDatabase(dir,(db)=>db.getOrder(expired.id).status),"cancelled");
 const originalCall=ctx.connection.rpc.call;
 ctx.connection.rpc.call=async()=>{throw Error('transport failure for /api/overnightTrading/stockDetails: HTTP 404');};

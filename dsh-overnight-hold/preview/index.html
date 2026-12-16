@@ -5,7 +5,7 @@
 <script>
 const state = new Map(), effects = new Map(), stateSeen = new Set();
 let currentPath = '', cursor = 0, schedule = false, mounted = false, factory;
-let value = {"market":{"provider":"tencent"},"params":{"limit_up_enabled":true,"limit_up_days":20,"limit_up_bonus":5,"limit_up_required":false,"board":"cyb","pct_min":2.5,"pct_max":6,"vr_min":1.5,"turnover_min":3,"turnover_max":10,"mv_min":50,"mv_max":200,"amp_min":3,"amp_max":9,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":true},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20}, revision = 0;
+let value = {"risk":{"research":true,"quoteSeconds":30,"singlePct":0.3,"portfolioPct":0.8,"normalGap":3,"elevatedGap":5,"highGap":6,"slippageBps":5,"redistribute":false,"tailFilter":false,"minPosition":0.75,"maxPullback":1.5,"highFilter":false,"maxBias5":0,"maxBias20":12,"weakFilter":false,"weakScore":85},"market":{"provider":"tencent"},"params":{"limit_up_enabled":true,"limit_up_days":20,"limit_up_bonus":5,"limit_up_required":false,"board":"cyb","pct_min":2.5,"pct_max":6,"vr_min":1.5,"turnover_min":3,"turnover_max":10,"mv_min":50,"mv_max":200,"amp_min":3,"amp_max":9,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":true},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20}, revision = 0;
 const listeners = new Set();
 const snapshot = () => ({status:'ready',value,revision,writable:true});
 const form = { getSnapshot:snapshot, subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)}, async mutate(ops,expected){
@@ -303,7 +303,7 @@ window.__ModuleLoader__.load({
   "quoteTime": "报价时间",
   "quoteExpires": "确认截止",
   "preparePriceNotice": "下一步从所选接口获取行情并生成待确认订单，账户资金暂不变动。",
-  "confirmPriceNotice": "按这里展示的参考报价模拟即时成交，不保证真实市场成交。报价有效期2分钟，只有确认后才改变模拟账户。",
+  "confirmPriceNotice": "按这里展示的参考报价模拟即时成交，不保证真实市场成交。有效期以订单倒计时为准，只有确认后才改变模拟账户。",
   "cancelOrder": "取消该订单",
   "cancelAction": "取消",
   "reviewLiveQuote": "获取报价并复核",
@@ -355,13 +355,13 @@ window.__ModuleLoader__.load({
   "scoringVersion": "评分引擎版本",
   "versionV2": "v2 · 增强风控（推荐）",
   "versionV1": "v1 · 原 Python 基准",
-  "minScore": "建仓最低入围分",
+  "minScore": "常规最低基础分",
   "minAmountWan": "最小日成交额（万）",
   "minListBars": "次新门槛（最少日K）",
-  "maxBiasMa5": "MA5 最大乖离（%）",
-  "maxBiasMa20": "MA20 最大乖离（%）",
-  "maxTailPullback": "尾盘最大回落（%）",
-  "minClosePos": "收盘日内位置下限",
+  "maxBiasMa5": "评分用 · MA5 最大乖离",
+  "maxBiasMa20": "评分用 · MA20 最大乖离",
+  "maxTailPullback": "评分用 · 尾盘最大回落",
+  "minClosePos": "评分用 · 最低日内位置",
   "maxVolExpand": "天量放量上限（倍）",
   "maxCorr": "20日相关性上限",
   "regimeControl": "大盘情绪动态仓位风控",
@@ -586,7 +586,7 @@ window.__ModuleLoader__.load({
   "quoteTime": "Quote time",
   "quoteExpires": "Confirm before",
   "preparePriceNotice": "The next step fetches a quote and prepares an order. Account cash is unchanged.",
-  "confirmPriceNotice": "Simulated instant fill at the reviewed reference quote; this does not guarantee an actual market fill. Confirm within two minutes.",
+  "confirmPriceNotice": "Simulated instant fill at the reviewed reference quote; this does not guarantee an actual market fill. Check the quote countdown.",
   "cancelOrder": "Cancel this order",
   "cancelAction": "Cancel",
   "reviewLiveQuote": "Get quote and review",
@@ -638,13 +638,13 @@ window.__ModuleLoader__.load({
   "scoringVersion": "Scoring engine",
   "versionV2": "v2 · Enhanced risk controls",
   "versionV1": "v1 · Legacy Python baseline",
-  "minScore": "Min plan score",
+  "minScore": "Regular minimum base score",
   "minAmountWan": "Min daily turnover value (10k)",
   "minListBars": "Min K-line bars",
-  "maxBiasMa5": "Max MA5 bias (%)",
-  "maxBiasMa20": "Max MA20 bias (%)",
-  "maxTailPullback": "Max tail pullback (%)",
-  "minClosePos": "Min intraday close pos",
+  "maxBiasMa5": "Scoring · Max MA5 bias",
+  "maxBiasMa20": "Scoring · Max MA20 bias",
+  "maxTailPullback": "Scoring · Max tail pullback",
+  "minClosePos": "Scoring · Min intraday position",
   "maxVolExpand": "Max volume climax (x)",
   "maxCorr": "Max 20d correlation",
   "regimeControl": "Market regime sizing",
@@ -928,12 +928,13 @@ window.__ModuleLoader__.load({
 };
 
     // BEGIN STITCH FACTORS
+    const RISK_FIELDS = {"research":[false,"研究模式（独立账本）"],"quoteSeconds":[30,"报价有效秒数",1,120],"singlePct":[0.3,"单票压力损失上限（净资产 %）",0.01,100],"portfolioPct":[0.8,"组合压力损失上限（净资产 %）",0.01,100],"normalGap":[3,"常规压力跌幅 %",0.1,100],"elevatedGap":[5,"偏高压力跌幅 %",0.1,100],"highGap":[6,"高风险压力跌幅 %",0.1,100],"slippageBps":[5,"单边滑点（基点）",0,500],"redistribute":[false,"允许剩余标的使用空余名额预算"],"tailFilter":[false,"尾盘质量过滤"],"minPosition":[0.75,"最低日内位置（0–1）",0,1],"maxPullback":[1.5,"最大高点回落（%）",0,100],"highFilter":[false,"高位追涨过滤"],"maxBias5":[0,"MA5 乖离上限（%，0 关闭）",0,100],"maxBias20":[12,"MA20 乖离上限（%，0 关闭）",0,100],"weakFilter":[false,"弱势市场过滤"],"weakScore":[85,"弱市最低基础分",0,100]};
     const FACTORS = [
   {
     "id": "limit_up_gene",
     "version": 1,
     "name": "涨停基因",
-    "description": "选股日前 N 个交易日内至少一次收盘封板。腾讯自动读取不复权日 K，按分核对涨停价，多次命中只加一次。",
+    "description": "选股日前 N 个交易日内至少一次收盘封板。多次命中只加一次。连板风控独立检查前 5 个交易日。",
     "needs": [
       "closes"
     ],
@@ -978,6 +979,50 @@ window.__ModuleLoader__.load({
       zh[label] = f.name + " · " + item.label;
       en[label] = f.id + " · " + item.key;
     }
+    const ENTRY_GROUPS = [
+      {
+        id: "risk.tailFilter", fields: ["risk.minPosition", "risk.maxPullback"],
+        intro: "排除冲高回落、现价偏低的股票。",
+        help: ["日内位置 = (现价 − 最低价) ÷ (最高价 − 最低价) × 100%", "高点回落 = (最高价 − 现价) ÷ 最高价 × 100%"],
+        rule: ([pos, drop]) => "位置 ≥ " + pos + "% 且回落 ≤ " + drop + "%",
+      },
+      {
+        id: "risk.highFilter", fields: ["risk.maxBias5", "risk.maxBias20"],
+        intro: "限制现价高出均线的幅度。",
+        help: ["乖离 = (现价 ÷ 对应均线 − 1) × 100%", "填 0 关闭对应均线的限制。低于均线时不拦截。"],
+        rule: ([five, twenty]) => {
+          if (!five && !twenty) return "两项均为 0，本组不限制";
+          const cap = (ma, limit) => ma + (limit ? " 乖离 ≤ " + limit + "%" : " 不限");
+          return cap("MA5", five) + (five && twenty ? " 且 " : " · ") + cap("MA20", twenty);
+        },
+      },
+      {
+        id: "risk.weakFilter", fields: ["risk.weakScore"],
+        intro: "仅在市场判定为弱势时提高分数线。",
+        help: ["弱市门槛取常规和弱市最低基础分中的较高值。", "只看基础分，扩展因子加分不计入。"],
+        rule: ([score], base) => "弱市基础分 ≥ " + Math.max(score, base) + " 分",
+      },
+    ];
+    const ENTRY_FIELDS = new Set(ENTRY_GROUPS.flatMap(g => [g.id, ...g.fields]));
+    for (const [key,[value,label,min,max]] of Object.entries(RISK_FIELDS)) {
+      const id="risk."+key;
+      FIELD_META[id]=typeof value==="boolean"?{kind:"boolean"}:{kind:"number",min,max,step:0.01};
+      LABELS[id]="risk_"+key;
+      zh[LABELS[id]]=ENTRY_FIELDS.has(id) ? label.split("（")[0] : label;
+      en[LABELS[id]]=key;
+    }
+    Object.assign(en, {
+      risk_tailFilter: "Late-session quality", risk_minPosition: "Min intraday position", risk_maxPullback: "Max pullback from high",
+      risk_highFilter: "Price extension", risk_maxBias5: "Max MA5 bias", risk_maxBias20: "Max MA20 bias",
+      risk_weakFilter: "Weak market", risk_weakScore: "Min base score in weak markets",
+    });
+    // Two independent thresholds share a 0–1 storage format. Both editors show percentages.
+    for (const id of ["risk.minPosition", "params.min_close_pos"]) {
+      Object.assign(FIELD_META[id], { max: 100, step: 0.01, scale: 100 });
+    }
+    Object.assign(FIELD_META["risk.slippageBps"], {max:5, step:0.0001, scale:0.01});
+    zh.risk_slippageBps = "单边滑点（%）";
+    en.risk_slippageBps = "Slippage per side (%)";
     const ALL_FIELDS = Object.keys(FIELD_META);
 
     const getPath = (value, path) => {
@@ -990,6 +1035,7 @@ window.__ModuleLoader__.load({
     };
 
     const DEFAULT_FIELD_VALUES = {
+      ...Object.fromEntries(Object.entries(RISK_FIELDS).map(([k,[v]])=>["risk."+k,v])),
       ...Object.fromEntries(FACTORS.flatMap(f => f.fields.map(i => ["params." + i.param, i.default]))),
       "params.scoring_version": "v2", "params.min_score": 72, "params.min_amount_wan": 5000, "params.min_list_bars": 20,
       "params.max_bias_ma5": 10, "params.max_bias_ma20": 22, "params.max_tail_pullback": 1.0, "params.min_close_pos": 0.72,
@@ -1001,7 +1047,9 @@ window.__ModuleLoader__.load({
       for (const field of ALL_FIELDS) {
         let raw = getPath(value, field.split("."));
         if (raw === undefined || raw === null) raw = DEFAULT_FIELD_VALUES[field];
-        const boolean = FIELD_META[field].kind === "boolean";
+        const { kind, scale } = FIELD_META[field];
+        const boolean = kind === "boolean";
+        if (scale && raw != null) raw = Number((raw * scale).toPrecision(15));
         draft[field] = raw === undefined || raw === null ? "" : boolean ? Boolean(raw) : String(raw);
       }
       return draft;
@@ -1018,7 +1066,7 @@ window.__ModuleLoader__.load({
     };
 
     // BEGIN STITCH STYLES
-    const CSS = "@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500;600;700&display=swap');\n.oh-page{--rise:#C62828;--on-rise:#FFFFFF;--rise-container:#FDECEC;--on-rise-container:#8E1111;--fall:#157A3D;--on-fall:#FFFFFF;--fall-container:#E8F5EE;--on-fall-container:#0B4F25;--warning:#A15C07;--on-warning:#FFFFFF;--warning-container:#FEF3C7;--on-warning-container:#6B3B04;--light-primary:#005C55;--light-on-primary:#FFFFFF;--light-primary-container:#0F766E;--light-on-primary-container:#A3FAEF;--light-secondary:#466460;--light-on-secondary:#FFFFFF;--light-secondary-container:#C5E6E1;--light-on-secondary-container:#4A6864;--light-tertiary:#7F4025;--light-on-tertiary:#FFFFFF;--light-tertiary-container:#9C573A;--light-on-tertiary-container:#FFE5DB;--light-error:#BA1A1A;--light-on-error:#FFFFFF;--light-error-container:#FFDAD6;--light-on-error-container:#93000A;--light-background:#F7FAF8;--light-on-background:#181C1C;--light-surface:#F7FAF8;--light-surface-dim:#D7DBD9;--light-surface-bright:#F7FAF8;--light-surface-container-lowest:#FFFFFF;--light-surface-container-low:#F1F4F3;--light-surface-container:#EBEFED;--light-surface-container-high:#E5E9E7;--light-surface-container-highest:#E0E3E1;--light-on-surface:#181C1C;--light-surface-variant:#D9E5E2;--light-on-surface-variant:#3E4947;--light-outline:#6E7977;--light-outline-variant:#BDC9C6;--light-inverse-surface:#2D3130;--light-inverse-on-surface:#EEF1F0;--light-inverse-primary:#80D5CB;--dark-primary:#80D5CB;--dark-on-primary:#003733;--dark-primary-container:#0F766E;--dark-on-primary-container:#A3FAEF;--dark-secondary:#ACCDC8;--dark-on-secondary:#173532;--dark-secondary-container:#304E4B;--dark-on-secondary-container:#9EBFBA;--dark-tertiary:#FFB598;--dark-on-tertiary:#552007;--dark-tertiary-container:#9C573A;--dark-on-tertiary-container:#FFE5DB;--dark-error:#FFB4AB;--dark-on-error:#690005;--dark-error-container:#93000A;--dark-on-error-container:#FFDAD6;--dark-background:#101414;--dark-on-background:#E0E3E1;--dark-surface:#101414;--dark-surface-dim:#101414;--dark-surface-bright:#363A39;--dark-surface-container-lowest:#0B0F0E;--dark-surface-container-low:#181C1C;--dark-surface-container:#1C2020;--dark-surface-container-high:#262B2A;--dark-surface-container-highest:#313635;--dark-on-surface:#E0E3E1;--dark-surface-variant:#3E4947;--dark-on-surface-variant:#BDC9C6;--dark-outline:#889391;--dark-outline-variant:#3E4947;--dark-inverse-surface:#E0E3E1;--dark-inverse-on-surface:#2D3130;--dark-inverse-primary:#006A63;--gutter-xs:4px;--gutter-sm:8px;--gutter-md:16px;--gutter-lg:24px;--gutter-xl:32px;--section:24px;--page-margin:24px;--radius-sm:4px;--radius-default:6px;--radius-md:8px;--radius-lg:12px;--radius-full:9999px;--font-display:\"Noto Sans SC\",sans-serif;--font-headline:\"Noto Sans SC\",sans-serif;--font-title:\"Noto Sans SC\",sans-serif;--font-body:\"Noto Sans SC\",sans-serif;--font-label:\"Noto Sans SC\",sans-serif;--font-mono:\"Red Hat Mono\",monospace;--display-md-size:28px;--display-md-line:36px;--display-md-tracking:-0.25px;--display-md-mobile-size:24px;--display-md-mobile-line:32px;--display-md-mobile-tracking:-0.2px;--headline-lg-size:22px;--headline-lg-line:30px;--headline-lg-tracking:0px;--headline-md-size:18px;--headline-md-line:26px;--headline-md-tracking:0px;--title-md-size:15px;--title-md-line:22px;--title-md-tracking:0px;--body-md-size:14px;--body-md-line:22px;--body-md-tracking:0px;--body-sm-size:12px;--body-sm-line:18px;--body-sm-tracking:0px;--label-lg-size:14px;--label-lg-line:20px;--label-lg-tracking:0px;--label-sm-size:12px;--label-sm-line:16px;--label-sm-tracking:0px;--mono-lg-size:22px;--mono-lg-line:28px;--mono-lg-tracking:-0.25px;--mono-md-size:14px;--mono-md-line:20px;--mono-md-tracking:0px;--mono-sm-size:12px;--mono-sm-line:16px;--mono-sm-tracking:0px;--duration-state-change:100ms;--duration-surface-enter:200ms;--duration-surface-exit:150ms;--easing-state-change:ease-out;--easing-surface-enter:cubic-bezier(0.2, 0, 0, 1);--easing-surface-exit:cubic-bezier(0.3, 0, 1, 1);}\n.oh-page{\n  --t-bg:var(--light-surface);\n  --t-card:var(--light-surface-container-lowest);\n  --t-card-subtle:var(--light-surface-container-low);\n  --t-control-bg:var(--light-surface-container-lowest);\n  --t-header-bg:var(--light-surface-container-lowest);\n  --t-track:var(--light-surface-container);\n  --t-track-hi:var(--light-surface-container-highest);\n  --t-surface-variant:var(--light-surface-variant);\n  --t-on-surface:var(--light-on-surface);\n  --t-on-surface-variant:var(--light-on-surface-variant);\n  --t-outline:var(--light-outline);\n  --t-outline-variant:var(--light-outline-variant);\n  --t-inverse-surface:var(--light-inverse-surface);\n  --t-inverse-on-surface:var(--light-inverse-on-surface);\n  --t-primary:var(--light-primary);\n  --t-on-primary:var(--light-on-primary);\n  --t-primary-container:var(--light-primary-container);\n  --t-secondary:var(--light-secondary);\n  --t-on-secondary:var(--light-on-secondary);\n  --t-secondary-container:var(--light-secondary-container);\n  --t-tertiary:var(--light-tertiary);\n  --t-on-tertiary:var(--light-on-tertiary);\n  --t-error:var(--light-error);\n  --t-error-container:var(--light-error-container);\n  --t-on-error-container:var(--light-on-error-container);\n  --t-rise:var(--rise);\n  --t-on-rise:var(--on-rise);\n  --t-rise-container:var(--rise-container);\n  --t-on-rise-container:var(--on-rise-container);\n  --t-fall:var(--fall);\n  --t-on-fall:var(--on-fall);\n  --t-fall-container:var(--fall-container);\n  --t-on-fall-container:var(--on-fall-container);\n  --t-warning:var(--warning);\n  --t-warning-container:var(--warning-container);\n  --t-on-warning-container:var(--on-warning-container);\n  --wb-border:color-mix(in srgb,var(--t-outline-variant) 58%,transparent);\n  --wb-border-strong:var(--t-outline-variant);\n  --wb-mint-soft:color-mix(in srgb,var(--t-primary) 9%,var(--t-card));\n  --wb-mint-border:color-mix(in srgb,var(--t-primary) 24%,transparent);\n  --wb-card-shadow:0 1px 2px color-mix(in srgb,var(--t-on-surface) 4%,transparent);\n  --wb-header-shadow:0 1px 4px color-mix(in srgb,var(--t-on-surface) 5%,transparent);\n  height:100%;min-height:0;overflow:auto;container-type:inline-size;\n  background:var(--t-bg);color:var(--t-on-surface);\n  font-family:var(--font-body);font-size:var(--body-md-size);line-height:var(--body-md-line);\n  box-sizing:border-box;color-scheme:light;position:relative;\n}\n.oh-page[data-theme=\"dark\"],\n.dark .oh-page[data-theme=\"auto\"],\n[data-theme=\"dark\"] .oh-page[data-theme=\"auto\"]{\n  --t-bg:var(--dark-surface);\n  --t-card:var(--dark-surface-container-low);\n  --t-card-subtle:var(--dark-surface-container);\n  --t-control-bg:var(--dark-surface-container-lowest);\n  --t-header-bg:var(--dark-surface-container-low);\n  --t-track:var(--dark-surface-container-high);\n  --t-track-hi:var(--dark-surface-container-highest);\n  --t-surface-variant:var(--dark-surface-variant);\n  --t-on-surface:var(--dark-on-surface);\n  --t-on-surface-variant:var(--dark-on-surface-variant);\n  --t-outline:var(--dark-outline);\n  --t-outline-variant:var(--dark-outline-variant);\n  --t-inverse-surface:var(--dark-inverse-surface);\n  --t-inverse-on-surface:var(--dark-inverse-on-surface);\n  --t-primary:var(--dark-primary);\n  --t-on-primary:var(--dark-on-primary);\n  --t-primary-container:var(--dark-primary-container);\n  --t-secondary:var(--dark-secondary);\n  --t-on-secondary:var(--dark-on-secondary);\n  --t-secondary-container:var(--dark-secondary-container);\n  --t-tertiary:var(--dark-tertiary);\n  --t-on-tertiary:var(--dark-on-tertiary);\n  --t-error:var(--dark-error);\n  --t-error-container:var(--dark-error-container);\n  --t-on-error-container:var(--dark-on-error-container);\n  --t-rise:color-mix(in srgb,var(--dark-error) 56%,var(--rise));\n  --t-on-rise:var(--on-rise);\n  --t-rise-container:color-mix(in srgb,var(--rise) 24%,var(--dark-surface-container-low));\n  --t-on-rise-container:var(--dark-error);\n  --t-fall:color-mix(in srgb,var(--dark-primary) 52%,var(--fall));\n  --t-on-fall:var(--on-fall);\n  --t-fall-container:color-mix(in srgb,var(--fall) 24%,var(--dark-surface-container-low));\n  --t-on-fall-container:color-mix(in srgb,var(--dark-on-primary-container) 74%,var(--fall));\n  --t-warning:color-mix(in srgb,var(--warning-container) 72%,var(--warning));\n  --t-warning-container:color-mix(in srgb,var(--warning) 28%,var(--dark-surface-container-low));\n  --t-on-warning-container:var(--warning-container);\n  --wb-border:color-mix(in srgb,var(--dark-outline-variant) 78%,transparent);\n  --wb-border-strong:var(--dark-outline);\n  --wb-mint-soft:color-mix(in srgb,var(--dark-primary) 13%,var(--dark-surface-container-low));\n  --wb-mint-border:color-mix(in srgb,var(--dark-primary) 34%,transparent);\n  --wb-card-shadow:0 1px 3px color-mix(in srgb,var(--dark-surface-container-lowest) 65%,transparent);\n  --wb-header-shadow:0 1px 6px color-mix(in srgb,var(--dark-surface-container-lowest) 70%,transparent);\n  color-scheme:dark;\n}\n@media(prefers-color-scheme:dark){\n  .oh-page[data-theme=\"auto\"]{\n    --t-bg:var(--dark-surface);\n    --t-card:var(--dark-surface-container-low);\n    --t-card-subtle:var(--dark-surface-container);\n    --t-control-bg:var(--dark-surface-container-lowest);\n    --t-header-bg:var(--dark-surface-container-low);\n    --t-track:var(--dark-surface-container-high);\n    --t-track-hi:var(--dark-surface-container-highest);\n    --t-surface-variant:var(--dark-surface-variant);\n    --t-on-surface:var(--dark-on-surface);\n    --t-on-surface-variant:var(--dark-on-surface-variant);\n    --t-outline:var(--dark-outline);\n    --t-outline-variant:var(--dark-outline-variant);\n    --t-inverse-surface:var(--dark-inverse-surface);\n    --t-inverse-on-surface:var(--dark-inverse-on-surface);\n    --t-primary:var(--dark-primary);\n    --t-on-primary:var(--dark-on-primary);\n    --t-primary-container:var(--dark-primary-container);\n    --t-secondary:var(--dark-secondary);\n    --t-on-secondary:var(--dark-on-secondary);\n    --t-secondary-container:var(--dark-secondary-container);\n    --t-tertiary:var(--dark-tertiary);\n    --t-on-tertiary:var(--dark-on-tertiary);\n    --t-error:var(--dark-error);\n    --t-error-container:var(--dark-error-container);\n    --t-on-error-container:var(--dark-on-error-container);\n    --t-rise:color-mix(in srgb,var(--dark-error) 56%,var(--rise));\n    --t-on-rise:var(--on-rise);\n    --t-rise-container:color-mix(in srgb,var(--rise) 24%,var(--dark-surface-container-low));\n    --t-on-rise-container:var(--dark-error);\n    --t-fall:color-mix(in srgb,var(--dark-primary) 52%,var(--fall));\n    --t-on-fall:var(--on-fall);\n    --t-fall-container:color-mix(in srgb,var(--fall) 24%,var(--dark-surface-container-low));\n    --t-on-fall-container:color-mix(in srgb,var(--dark-on-primary-container) 74%,var(--fall));\n    --t-warning:color-mix(in srgb,var(--warning-container) 72%,var(--warning));\n    --t-warning-container:color-mix(in srgb,var(--warning) 28%,var(--dark-surface-container-low));\n    --t-on-warning-container:var(--warning-container);\n    --wb-border:color-mix(in srgb,var(--dark-outline-variant) 78%,transparent);\n    --wb-border-strong:var(--dark-outline);\n    --wb-mint-soft:color-mix(in srgb,var(--dark-primary) 13%,var(--dark-surface-container-low));\n    --wb-mint-border:color-mix(in srgb,var(--dark-primary) 34%,transparent);\n    --wb-card-shadow:0 1px 3px color-mix(in srgb,var(--dark-surface-container-lowest) 65%,transparent);\n    --wb-header-shadow:0 1px 6px color-mix(in srgb,var(--dark-surface-container-lowest) 70%,transparent);\n    color-scheme:dark;\n  }\n}\n\n.oh-page *{box-sizing:border-box}\n.oh-page button,.oh-page input,.oh-page select{font:inherit}\n.oh-page button{cursor:pointer}\n.oh-page button:disabled{opacity:.46;cursor:not-allowed}\n.oh-page button:focus-visible,.oh-page input:focus-visible,.oh-page select:focus-visible,.wb-table tr:focus-visible,.wb-collapsible summary:focus-visible{outline:2px solid var(--t-primary);outline-offset:2px}\n.oh-page h1,.oh-page h2,.oh-page h3,.oh-page h4,.oh-page p{margin:0}\n.oh-page h1,.oh-page .oh-title{font-size:var(--headline-lg-size);line-height:var(--headline-lg-line);font-weight:700;letter-spacing:var(--display-md-tracking)}\n.oh-page h2{font-size:var(--headline-md-size);line-height:var(--headline-md-line);font-weight:600}\n.oh-page h3{font-size:var(--title-md-size);line-height:var(--title-md-line);font-weight:600}\n.wb-mono,.oh-page input[type=number],.oh-page input[type=date],.oh-page time,.oh-unit{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-feature-settings:'tnum';font-size:var(--mono-md-size);line-height:var(--mono-md-line)}\n.wb-small{font-size:var(--body-sm-size);line-height:var(--body-sm-line)}\n.wb-muted,.oh-sub,.oh-inline-note,.oh-field label{color:var(--t-on-surface-variant)}\n.wb-stack{display:flex;flex-direction:column;gap:var(--gutter-md);min-width:0}\n.wb-row{display:flex;align-items:center;gap:var(--gutter-sm);flex-wrap:wrap}\n.wb-between{display:flex;align-items:center;justify-content:space-between;gap:var(--gutter-md);flex-wrap:wrap}\n\n/* Sticky compact global bar + primary nav */\n.wb-header-sticky{position:sticky;top:0;z-index:40;background:var(--t-header-bg);box-shadow:var(--wb-header-shadow)}\n.wb-global{background:var(--t-header-bg);border-bottom:1px solid var(--wb-border);padding:8px var(--page-margin)}\n.wb-global-inner{max-width:1220px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:var(--gutter-md);flex-wrap:wrap}\n.wb-workspace{max-width:300px;min-width:140px}\n.wb-global-status{padding:3px 10px;background:var(--t-card-subtle);border:1px solid var(--wb-border);border-radius:var(--radius-full)}\n.wb-global-status .wb-mono{font-size:var(--mono-sm-size)}\n.wb-global select{max-width:280px;min-height:32px;padding:4px 10px;font-size:var(--body-sm-size)}\n.wb-dot{display:inline-block;width:7px;height:7px;border-radius:var(--radius-full);background:var(--t-primary);flex-shrink:0}\n.wb-dot.warn{background:var(--t-warning)}\n.wb-dot.muted{background:var(--t-outline)}\n.wb-main-nav{background:var(--t-header-bg);border-bottom:1px solid var(--wb-border)}\n.wb-tabs{display:flex;gap:var(--gutter-lg);overflow-x:auto;scrollbar-width:thin;align-items:center}\n.wb-main-nav .wb-tabs{max-width:1220px;margin:auto;padding:0 var(--page-margin)}\n.wb-subtabs-bar{border-bottom:1px solid var(--wb-border);padding-bottom:0}\n.wb-tab{white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;gap:6px;border:0;border-bottom:2px solid transparent;background:transparent;padding:10px 2px;color:var(--t-on-surface-variant);font-size:var(--label-lg-size)!important;font-weight:500;transition:color var(--duration-state-change) ease-out,border-color var(--duration-state-change) ease-out}\n.wb-tab[aria-selected=true]{color:var(--t-primary);border-bottom-color:var(--t-primary);font-weight:600}\n.wb-tab:hover{color:var(--t-primary)}\n\n/* Main content */\n.wb-main{max-width:1220px;width:100%;margin:auto;padding:20px var(--page-margin) 28px;display:flex;flex-direction:column;gap:20px}\n.wb-page-head{padding-bottom:2px}\n.wb-page-head p{margin-top:4px;font-size:var(--body-sm-size);line-height:var(--body-sm-line)}\n\n/* Cards & metrics */\n.wb-card{background:var(--t-card);border:1px solid var(--wb-border);border-radius:var(--radius-md);box-shadow:var(--wb-card-shadow);min-width:0;overflow:hidden}\n.wb-card-head{padding:14px var(--gutter-lg);border-bottom:1px solid var(--wb-border)}\n.wb-card-body{padding:18px var(--gutter-lg)}\n.wb-card-body:empty{display:none}\n.wb-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gutter-md)}\n.wb-metric{padding:16px 20px}\n.wb-metrics.compact .wb-metric{padding:12px 16px}\n.wb-metric-value{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:var(--mono-lg-size);line-height:var(--mono-lg-line);font-weight:600;margin:6px 0;letter-spacing:var(--mono-lg-tracking)}\n.wb-metric-subpct{font-size:var(--mono-sm-size);font-weight:500}\n.wb-rise{color:var(--t-rise)}\n.wb-fall{color:var(--t-fall)}\n\n/* Analytics stats strip (P&L / Valuations) */\n.wb-stats-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;padding:12px 16px;background:var(--t-card);border:1px solid var(--wb-border);border-radius:var(--radius-md);box-shadow:var(--wb-card-shadow)}\n.wb-stat-cell{display:flex;flex-direction:column;gap:2px;min-width:0}\n.wb-stat-cell strong{font-family:var(--font-mono);font-size:15px;font-weight:600}\n\n/* Master-detail split for History */\n.wb-master-detail{display:grid;grid-template-columns:minmax(360px,43%) minmax(0,1fr);gap:var(--gutter-md);align-items:start}\n.wb-master-pane{position:sticky;top:104px}\n\n/* Buttons */\n.wb-button,.oh-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 14px;min-height:34px;border:1px solid var(--wb-border-strong);border-radius:var(--radius-default);background:var(--t-card);color:var(--t-on-surface);font-size:var(--label-lg-size)!important;line-height:var(--label-lg-line)!important;font-weight:500;white-space:nowrap;transition:background var(--duration-state-change) ease-out,border-color var(--duration-state-change) ease-out,color var(--duration-state-change) ease-out}\n.wb-button:hover:not(:disabled),.oh-btn:hover:not(:disabled){background:var(--t-card-subtle)}\n.wb-button.primary,.oh-btn.primary{background:var(--t-primary);border-color:var(--t-primary);color:var(--t-on-primary)}\n.wb-button.primary:hover:not(:disabled),.oh-btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--t-primary) 86%,var(--t-on-primary));border-color:color-mix(in srgb,var(--t-primary) 86%,var(--t-on-primary))}\n.wb-button.buy-confirm{background:var(--rise);border-color:var(--rise);color:var(--on-rise)}\n.wb-button.buy-confirm:hover:not(:disabled){background:var(--on-rise-container);border-color:var(--on-rise-container)}\n.wb-button.sell-confirm{background:var(--fall);border-color:var(--fall);color:var(--on-fall)}\n.wb-button.sell-confirm:hover:not(:disabled){background:var(--on-fall-container);border-color:var(--on-fall-container)}\n.wb-button.danger-quiet{border-color:color-mix(in srgb,var(--t-error) 40%,transparent);background:transparent;color:var(--t-error)}\n.wb-button.danger-quiet:hover:not(:disabled){background:var(--t-error-container);border-color:var(--t-error)}\n.wb-button.quiet{border-color:transparent;background:transparent;color:var(--t-primary);padding:4px 8px;min-height:30px}\n.wb-button.quiet:hover:not(:disabled){background:var(--wb-mint-soft)}\n.wb-button.sm{padding:4px 10px;min-height:28px;font-size:var(--label-sm-size)!important;line-height:var(--label-sm-line)!important}\n.wb-button.icon{padding:6px;min-width:32px;min-height:32px}\n.wb-button.active-pill{background:var(--wb-mint-soft);border-color:var(--wb-mint-border);color:var(--t-primary)}\n\n/* Semantic badges */\n.wb-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:var(--radius-sm);background:var(--t-card-subtle);color:var(--t-on-surface-variant);font-size:var(--label-sm-size);line-height:var(--label-sm-line);font-weight:500;white-space:nowrap}\n.wb-badge.primary{background:var(--wb-mint-soft);color:var(--t-primary);border:1px solid var(--wb-mint-border)}\n.wb-badge.warning{background:var(--t-warning-container);color:var(--t-on-warning-container)}\n.wb-badge.danger{background:var(--t-error-container);color:var(--t-on-error-container)}\n.wb-badge.buy{background:var(--t-rise-container);color:var(--t-on-rise-container)}\n.wb-badge.sell{background:var(--t-fall-container);color:var(--t-on-fall-container)}\n.wb-badge.account{border-radius:var(--radius-full);background:var(--t-card-subtle);border:1px solid var(--wb-border-strong);color:var(--t-on-surface-variant);padding:3px 10px}\n.wb-badge.plan{padding:1px 6px;font-size:11px;line-height:16px;background:var(--wb-mint-soft);color:var(--t-primary);border:1px solid var(--wb-mint-border)}\n.wb-badge.neutral{background:var(--t-track);color:var(--t-on-surface-variant)}\n\n/* Notices */\n.wb-notice{padding:10px 14px;border:1px solid var(--wb-border);border-radius:var(--radius-md);background:var(--t-warning-container);color:var(--t-on-warning-container);font-size:var(--body-sm-size);line-height:var(--body-sm-line)}\n.wb-notice.error{background:var(--t-error-container);color:var(--t-on-error-container);border-color:color-mix(in srgb,var(--t-error) 32%,transparent)}\n.wb-notice.info{background:var(--t-card-subtle);color:var(--t-on-surface-variant)}\n.wb-notice.ok{background:var(--wb-mint-soft);color:var(--t-primary);border-color:var(--wb-mint-border)}\n\n/* Grids & Stage */\n.wb-two-column{display:grid;grid-template-columns:minmax(0,2fr) minmax(290px,1fr);gap:20px;align-items:start}\n.wb-two-equal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gutter-md)}\n.wb-stage{display:flex;gap:4px;padding:3px;background:var(--t-track);border-radius:var(--radius-full);max-width:max-content;overflow:auto;border:1px solid var(--wb-border)}\n.wb-stage button{padding:6px 14px;border:0;background:transparent;color:var(--t-on-surface-variant);border-radius:var(--radius-full);white-space:nowrap;font-size:var(--label-sm-size);font-weight:500;transition:background var(--duration-state-change) ease-out,color var(--duration-state-change) ease-out}\n.wb-stage button[aria-selected=true]{background:var(--t-primary);color:var(--t-on-primary)}\n\n/* Today tasks & Quick positions strip */\n.wb-task{padding:12px 0;border-bottom:1px solid var(--wb-border);display:flex;justify-content:space-between;gap:var(--gutter-md);align-items:center}\n.wb-task:first-child{padding-top:0}\n.wb-task:last-child{border-bottom:0;padding-bottom:0}\n.wb-task-copy{display:flex;gap:12px;align-items:start}\n.wb-task-number{width:28px;height:28px;border-radius:var(--radius-default);background:var(--t-card-subtle);color:var(--t-primary);display:grid;place-items:center;flex-shrink:0;font-family:var(--font-mono);font-size:var(--mono-sm-size);font-weight:600}\n.wb-task.top-priority .wb-task-number{background:var(--wb-mint-soft);border:1px solid var(--wb-mint-border)}\n.wb-task p{margin-top:2px}\n.wb-quick-pos{display:flex;align-items:center;justify-content:space-between;gap:var(--gutter-md);flex-wrap:wrap;padding:10px 14px;background:var(--t-card-subtle);border:1px solid var(--wb-border);border-radius:var(--radius-default)}\n\n/* Risk rail & cash buffer meter */\n.wb-risk-item{padding:12px 0;border-bottom:1px solid var(--wb-border)}\n.wb-risk-item:first-child{padding-top:0}\n.wb-risk-item:last-child{border-bottom:0;padding-bottom:0}\n.wb-risk-item p{margin-top:4px}\n.wb-meter{position:relative;height:8px;border-radius:var(--radius-full);background:var(--t-track);margin-top:8px;overflow:visible}\n.wb-meter-fill{height:100%;border-radius:var(--radius-full);background:var(--t-primary);transition:width var(--duration-surface-enter) ease-out}\n.wb-meter-fill.warn{background:var(--t-warning)}\n.wb-meter-mark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--t-on-surface-variant);border-radius:1px}\n.wb-gaps-details summary{cursor:pointer;color:var(--t-primary);font-size:var(--body-sm-size);font-weight:500;margin-top:4px}\n.wb-gaps-details p{margin-top:4px}\n\n/* Top 3 Picks & 8-Step Dot Matrix */\n.wb-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gutter-md)}\n.wb-pick{padding:16px;border:1px solid var(--wb-border);border-radius:var(--radius-default);background:var(--t-card);display:flex;flex-direction:column;transition:border-color var(--duration-state-change) ease-out,box-shadow var(--duration-state-change) ease-out}\n.wb-pick:hover{border-color:var(--wb-mint-border);box-shadow:0 2px 8px color-mix(in srgb,var(--t-primary) 10%,transparent)}\n.wb-pick .wb-price{font-size:20px;line-height:26px;font-weight:600}\n.wb-pick-score{color:var(--t-primary);font-size:20px;line-height:24px;font-weight:700}\n.wb-pick-score small{font-size:11px;font-weight:500;color:var(--t-on-surface-variant);margin-left:2px}\n.wb-pick .wb-row{margin-top:8px}\n.wb-pick-actions{display:grid;grid-template-columns:auto 1fr;gap:8px;margin-top:auto;padding-top:14px}\n.wb-pick-actions .wb-button{width:100%}\n.wb-rank-tag{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 5px;border-radius:var(--radius-sm);background:var(--wb-mint-soft);color:var(--t-primary);font-family:var(--font-mono);font-size:11px;font-weight:600}\n\n.wb-step-dots{display:inline-flex;align-items:center;gap:3px;vertical-align:middle}\n.wb-step-dot{width:7px;height:7px;border-radius:2px;background:var(--t-track-hi);display:inline-block}\n.wb-pick .wb-step-dot{width:6px;height:6px}\n.wb-step-dot.pass{background:var(--t-primary)}\n.wb-step-dot.fail{background:var(--t-error)}\n.wb-step-dot.na{background:color-mix(in srgb,var(--t-warning) 62%,var(--t-card))}\n\n/* Empty states */\n.wb-empty{padding:var(--gutter-xl);text-align:center;display:flex;flex-direction:column;align-items:center;gap:var(--gutter-md);color:var(--t-on-surface-variant)}\n.wb-empty h2{color:var(--t-on-surface)}\n.wb-empty-symbol{display:grid;place-items:center;width:44px;height:44px;border-radius:var(--radius-full);background:var(--t-surface-variant);color:var(--t-primary);font-size:var(--headline-lg-size)}\n\n/* Tables */\n.wb-table-wrap{overflow:auto}\n.wb-table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}\n.wb-table th{background:var(--t-card-subtle);font-size:var(--label-sm-size);line-height:var(--label-sm-line);font-weight:500;color:var(--t-on-surface-variant)}\n.wb-table th,.wb-table td{padding:11px 14px;border-bottom:1px solid var(--wb-border)}\n.wb-table.dense th,.wb-table.dense td{padding:10px 10px}\n.wb-table tbody tr:last-child td{border-bottom:0}\n.wb-table tbody tr:hover{background:color-mix(in srgb,var(--t-card-subtle) 70%,var(--t-card))}\n.wb-table td.numeric,.wb-table th.numeric{text-align:right}\n.wb-table .numeric{font-family:var(--font-mono);font-size:var(--mono-md-size);font-variant-numeric:tabular-nums}\n.wb-table td small{display:block;font-size:var(--body-sm-size);line-height:var(--body-sm-line);color:var(--t-on-surface-variant);margin-top:2px}\n.wb-table .clickable{cursor:pointer}\n.wb-table tbody tr.selected{background:var(--wb-mint-soft);box-shadow:inset 3px 0 0 var(--t-primary)}\n.wb-table input[type=checkbox]{accent-color:var(--t-primary);width:15px;height:15px}\n.wb-sort-btn{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;padding:0;color:inherit;font:inherit;cursor:pointer}\n.wb-sort-btn:hover{color:var(--t-primary)}\n.wb-sort-btn.active{color:var(--t-primary);font-weight:600}\n\n/* Inputs & controls */\n.wb-input,.oh-control input,.oh-control select,.wb-global select{min-height:34px;min-width:0;border:1px solid var(--wb-border-strong);border-radius:var(--radius-sm);padding:6px 10px;background:var(--t-control-bg);color:var(--t-on-surface);transition:border-color var(--duration-state-change) ease-out}\n.wb-input:hover,.oh-control input:hover,.oh-control select:hover{border-color:var(--t-outline)}\n.wb-input[type=search]{width:240px;max-width:100%}\n.wb-input[type=date]{max-width:150px}\n.wb-controls{padding:12px var(--gutter-lg);border-bottom:1px solid var(--wb-border)}\n\n/* Allocation bar & legend */\n.wb-allocation{display:flex;width:100%;height:30px;overflow:hidden;border-radius:var(--radius-default);background:var(--t-track);gap:1px}\n.wb-allocation span{display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;font-family:var(--font-mono);font-size:var(--mono-sm-size);padding:0 6px}\n.wb-allocation .slot-0{background:var(--t-primary);color:var(--t-on-primary)}\n.wb-allocation .slot-1{background:var(--t-primary-container);color:var(--light-on-primary)}\n.wb-allocation .slot-2{background:var(--t-secondary);color:var(--t-on-secondary)}\n.wb-allocation .slot-3{background:var(--t-tertiary);color:var(--t-on-tertiary)}\n.wb-allocation .slot-4{background:var(--t-secondary-container);color:var(--t-primary)}\n.wb-alloc-dot{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align:middle}\n.wb-alloc-dot.slot-0{background:var(--t-primary)}\n.wb-alloc-dot.slot-1{background:var(--t-primary-container)}\n.wb-alloc-dot.slot-2{background:var(--t-secondary)}\n.wb-alloc-dot.slot-3{background:var(--t-tertiary)}\n.wb-alloc-dot.slot-4{background:var(--t-secondary-container)}\n.wb-alloc-dot.cash{background:var(--t-track-hi);border:1px solid var(--wb-border-strong)}\n\n/* Timeline */\n.wb-timeline{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gutter-md)}\n.wb-timeline li{padding:14px var(--gutter-md);border-left:3px solid var(--t-primary);border-radius:0 var(--radius-default) var(--radius-default) 0;background:var(--t-card-subtle)}\n.wb-timeline p{margin-top:6px}\n\n/* Modals & Drawers */\n.wb-overlay{position:fixed;inset:0;z-index:1000;background:color-mix(in srgb,var(--light-inverse-surface) 52%,transparent);display:flex;align-items:center;justify-content:center;padding:var(--gutter-lg)}\n.wb-modal{width:min(640px,100%);max-height:calc(100dvh - 48px);display:flex;flex-direction:column;overflow:hidden;background:var(--t-card);border:1px solid var(--wb-border-strong);border-radius:var(--radius-lg);box-shadow:0 12px 36px color-mix(in srgb,var(--light-inverse-surface) 28%,transparent);animation:wb-enter var(--duration-surface-enter) var(--easing-surface-enter)}\n.wb-modal.wide{width:min(1040px,100%)}\n.wb-modal.drawer{width:min(640px,100%);height:100dvh;max-height:100dvh;margin-left:auto;border-radius:var(--radius-lg) 0 0 var(--radius-lg);animation:wb-drawer-enter var(--duration-surface-enter) var(--easing-surface-enter)}\n.wb-overlay:has(.drawer){padding:0}\n.wb-modal-head{padding:14px var(--gutter-lg);border-bottom:1px solid var(--wb-border);background:var(--t-card);flex-shrink:0}\n.wb-modal-body{padding:18px var(--gutter-lg);display:flex;flex-direction:column;gap:var(--gutter-md);overflow:auto;flex:1;min-height:0}\n.wb-modal-foot{padding:12px var(--gutter-lg);border-top:1px solid var(--wb-border);background:var(--t-card);flex-shrink:0}\n\n/* Order dialog */\n.wb-order-stage{display:flex;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--wb-border);font-size:var(--body-sm-size)}\n.wb-order-stage span{display:inline-flex;align-items:center;gap:4px;color:var(--t-on-surface-variant)}\n.wb-order-stage span.done{color:var(--t-primary)}\n.wb-order-stage span.active{color:var(--t-primary);font-weight:600}\n.wb-review-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}\n.wb-review-grid dt{color:var(--t-on-surface-variant);font-size:var(--body-sm-size)}\n.wb-review-grid dd{margin:3px 0 0;overflow-wrap:anywhere}\n.wb-review-grid dl{margin:0;padding:10px 12px;background:var(--t-card-subtle);border:1px solid var(--wb-border);border-radius:var(--radius-default)}\n.wb-lot-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}\n.wb-estimate{padding:10px 12px;border-radius:var(--radius-default);background:var(--t-card-subtle);border:1px solid var(--wb-border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}\n\n/* Eight-step breakdown */\n.wb-step{border:1px solid var(--wb-border);border-radius:var(--radius-default);padding:10px 14px}\n.wb-step p{margin-top:6px}\n.wb-score-track{height:4px;border-radius:var(--radius-full);background:var(--t-track);margin-top:6px;overflow:hidden}\n.wb-score-track span{display:block;height:100%;background:var(--t-primary);border-radius:var(--radius-full)}\n.wb-score-track.fail span{background:var(--t-error)}\n\n/* Interactive Charts & Volume sub-panel */\n.wb-chart-box{display:flex;flex-direction:column;gap:8px}\n.wb-chart-legend{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:var(--body-sm-size);color:var(--t-on-surface-variant)}\n.wb-legend-item{display:inline-flex;align-items:center;gap:5px}\n.wb-swatch{display:inline-block;width:12px;height:2px;border-radius:1px}\n.wb-swatch.box{width:8px;height:8px;border-radius:2px}\n.wb-swatch.up{background:var(--t-rise-container);border:1.5px solid var(--t-rise)}\n.wb-swatch.down{background:var(--t-fall)}\n.wb-swatch.primary{background:var(--t-primary)}\n.wb-swatch.ma5{background:var(--t-warning)}\n.wb-swatch.ma10{background:var(--t-primary)}\n.wb-swatch.ma20{background:var(--t-tertiary)}\n.wb-chart-readout{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 10px;border-radius:var(--radius-sm);background:var(--t-card-subtle);border:1px solid var(--wb-border);font-family:var(--font-mono);font-size:var(--mono-sm-size);line-height:18px;color:var(--t-on-surface)}\n.wb-chart-readout span{white-space:nowrap}\n.wb-chart{width:100%;height:auto;display:block;background:var(--t-card);cursor:crosshair;user-select:none}\n.wb-chart text{font-family:var(--font-mono);font-size:11px;fill:var(--t-on-surface-variant)}\n.wb-chart-grid{stroke:var(--wb-border);stroke-width:1}\n.wb-chart-line{fill:none;stroke:var(--t-primary);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}\n.wb-chart-area{fill:color-mix(in srgb,var(--t-primary) 9%,transparent);stroke:none}\n.wb-chart-average{fill:none;stroke:var(--t-warning);stroke-width:1.5}\n.wb-chart-ma10{fill:none;stroke:var(--t-primary);stroke-width:1.4}\n.wb-chart-ma20{fill:none;stroke:var(--t-tertiary);stroke-width:1.4}\n.wb-chart-up{stroke:var(--t-rise);fill:var(--t-rise-container);stroke-width:1.2}\n.wb-chart-down{stroke:var(--t-fall);fill:var(--t-fall);stroke-width:1.2}\n.wb-vol-up{fill:color-mix(in srgb,var(--t-rise) 65%,transparent)}\n.wb-vol-down{fill:color-mix(in srgb,var(--t-fall) 65%,transparent)}\n.wb-vol-neutral{fill:color-mix(in srgb,var(--t-primary) 45%,transparent)}\n.wb-chart-gap{stroke:var(--t-outline);stroke-dasharray:4 4;stroke-width:1}\n.wb-chart-ref{stroke:var(--t-outline);stroke-dasharray:3 3;stroke-width:1;opacity:.65}\n.wb-chart-cross{stroke:var(--t-primary);stroke-dasharray:3 3;stroke-width:1;opacity:.75;pointer-events:none}\n.wb-chart-active{fill:var(--t-card);stroke:var(--t-primary);stroke-width:2;pointer-events:none}\n\n.wb-pagination{padding:12px var(--gutter-md);display:flex;justify-content:flex-end;align-items:center;gap:var(--gutter-md);border-top:1px solid var(--wb-border)}\n\n/* Settings form, Quick Anchors, Collapsible Fee Card & Budget Bar */\n.wb-settings{display:flex;flex-direction:column;gap:var(--gutter-md);padding-bottom:var(--gutter-xl)}\n.oh-anchor-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;background:var(--t-card);border:1px solid var(--wb-border);border-radius:var(--radius-md);box-shadow:var(--wb-card-shadow)}\n.wb-collapsible summary{list-style:none;cursor:pointer;user-select:none}\n.wb-collapsible summary::-webkit-details-marker{display:none}\n.wb-collapsible-caret{display:inline-block;transition:transform var(--duration-state-change) ease-out;color:var(--t-on-surface-variant);font-family:var(--font-mono)}\n.wb-collapsible[open] .wb-collapsible-caret{transform:rotate(90deg)}\n.wb-fields,.oh-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px var(--gutter-md)}\n.oh-field{display:flex;flex-direction:column;gap:6px;min-width:0}\n.oh-field label{font-size:var(--label-sm-size);font-weight:500}\n.oh-control{display:flex;align-items:center;gap:var(--gutter-sm);position:relative}\n.oh-control input,.oh-control select{width:100%}\n.oh-unit{position:absolute;right:10px;pointer-events:none;font-size:var(--mono-sm-size);color:var(--t-on-surface-variant)}\n.oh-control:has(.oh-unit) input{padding-right:36px}\n.oh-range-group{display:flex;flex-direction:column;gap:6px;min-width:0}\n.oh-range-label{font-size:var(--label-sm-size);font-weight:500;color:var(--t-on-surface-variant)}\n.oh-range-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}\n.oh-range-sep{color:var(--t-outline);font-family:var(--font-mono);font-size:var(--mono-sm-size)}\n.oh-switch{display:flex;align-items:center;gap:var(--gutter-sm);color:var(--t-on-surface-variant)}\n.oh-switch input{accent-color:var(--t-primary)}\n.oh-switch-track{display:none}\n.oh-control [aria-invalid=true]{border-color:var(--t-error);background:color-mix(in srgb,var(--t-error-container) 38%,var(--t-control-bg))}\n.oh-toggle{display:flex;align-items:center;justify-content:space-between;gap:var(--gutter-md);border:1px solid var(--wb-border);border-radius:var(--radius-default);padding:12px 14px;background:var(--t-card);font-size:var(--body-sm-size);line-height:var(--body-sm-line);transition:border-color var(--duration-state-change) ease-out,background var(--duration-state-change) ease-out}\n.oh-toggle.active{border-color:var(--wb-mint-border);background:var(--wb-mint-soft)}\n.oh-toggle-copy{display:flex;flex-direction:column;gap:2px;min-width:0}\n.oh-toggle-title{font-weight:600;color:var(--t-on-surface);font-size:var(--body-md-size)}\n.oh-toggle-meta{display:flex;align-items:center;gap:8px;flex-shrink:0}\n.oh-toggle-input{accent-color:var(--t-primary);width:16px;height:16px;cursor:pointer}\n.oh-control input[type=text]{font-family:var(--font-mono);font-variant-numeric:tabular-nums}\n.oh-budget-wrap{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:var(--radius-default);background:var(--t-card-subtle);border:1px solid var(--wb-border)}\n.oh-budget-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}\n.oh-budget-preview div{display:flex;flex-direction:column;gap:2px}\n.oh-budget-preview strong{font-family:var(--font-mono);font-size:16px;font-weight:600;color:var(--t-on-surface)}\n.oh-budget-bar{display:flex;height:8px;border-radius:var(--radius-full);overflow:hidden;background:var(--t-track-hi);gap:1px}\n.oh-budget-bar .deploy{background:var(--t-primary)}\n.oh-budget-bar .buffer{background:var(--t-outline)}\n.wb-savebar{position:sticky;bottom:0;padding:12px var(--gutter-lg);background:var(--t-card);border:1px solid var(--wb-border-strong);border-radius:var(--radius-md);box-shadow:0 -2px 10px color-mix(in srgb,var(--t-on-surface) 8%,transparent);z-index:20}\n\n/* Misc & Toast */\n.wb-footer{text-align:center;color:var(--t-on-surface-variant);font-size:var(--body-sm-size);line-height:var(--body-sm-line);padding:12px 0}\n.wb-loading{padding:10px 14px;color:var(--t-primary);background:var(--wb-mint-soft);border:1px solid var(--wb-mint-border);border-radius:var(--radius-default);font-size:var(--body-sm-size);font-weight:500}\n.wb-toast{position:fixed;right:24px;bottom:24px;z-index:1100;padding:10px 16px;border-radius:var(--radius-md);background:var(--t-inverse-surface);color:var(--t-inverse-on-surface);font-size:var(--body-sm-size);box-shadow:0 6px 20px color-mix(in srgb,var(--light-inverse-surface) 30%,transparent);animation:wb-enter var(--duration-surface-enter) var(--easing-surface-enter)}\n.oh-shell{max-width:1220px;margin:auto;padding:var(--page-margin)}\n.oh-head{display:flex;justify-content:space-between;gap:var(--gutter-md);align-items:center;margin-bottom:var(--gutter-lg)}\n.oh-heading{display:flex;gap:var(--gutter-md);align-items:center}\n.oh-mark{width:48px;height:48px;color:var(--t-primary)}\n.oh-mark svg{width:100%;height:100%}\n.oh-empty,.oh-note{padding:var(--gutter-xl);color:var(--t-on-surface-variant)}\n.oh-eyebrow{font-family:var(--font-mono);font-size:var(--mono-sm-size);color:var(--t-primary)}\n.oh-page [hidden]{display:none!important}\n\n@keyframes wb-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}\n@keyframes wb-drawer-enter{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}\n\n@container(max-width:1024px){\n  .wb-two-column,.wb-master-detail{grid-template-columns:1fr}\n  .wb-master-pane{position:static}\n  .wb-picks{grid-template-columns:repeat(3,minmax(0,1fr))}\n  .wb-global-status{max-width:100%;overflow-wrap:anywhere}\n  .wb-main{gap:var(--gutter-md)}\n  .wb-metric{padding:14px}\n}\n@container(max-width:768px){\n  .wb-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}\n  .wb-main{padding:var(--gutter-md)}\n  .wb-global{padding:8px var(--gutter-md)}\n  .wb-main-nav .wb-tabs{padding:0 var(--gutter-md)}\n  .wb-picks,.wb-timeline,.wb-two-equal,.oh-budget-preview{grid-template-columns:1fr}\n  .wb-task{align-items:start;flex-wrap:wrap}\n  .wb-task>.wb-button{margin-left:40px}\n  .wb-page-head h1,.oh-title{font-size:var(--display-md-mobile-size);line-height:var(--display-md-mobile-line)}\n  .wb-card-body,.wb-card-head{padding:var(--gutter-md)}\n  .wb-global-inner{align-items:start}\n  .wb-fields,.oh-fields{grid-template-columns:1fr}\n  .wb-modal-body,.wb-modal-foot{padding:var(--gutter-md)}\n  .wb-workspace,.wb-global select{max-width:220px}\n  .wb-table th,.wb-table td{padding:10px}\n  .wb-savebar{padding:12px var(--gutter-md)}\n  .wb-metric-value{font-size:20px}\n  .wb-page-head .wb-button{max-width:100%}\n  .wb-today .wb-two-column>.wb-stack{display:contents}\n  .wb-today .wb-two-column>.wb-stack>.wb-card:first-child{order:0}\n  .wb-today .wb-two-column>.wb-stack>.wb-card:last-child{order:1}\n  .wb-today .wb-two-column>.wb-card{order:2}\n}\n@media(prefers-reduced-motion:reduce){.oh-page *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}\n\n.oh-page .wb-closing { border-top: 1px solid var(--t-border); padding-top: 14px; display: grid; gap: 10px; min-width: 0; }\n.oh-page .wb-closing p { margin: 4px 0 0; }\n.oh-page .wb-closing code { overflow-wrap: anywhere; }\n.oh-page .wb-closing summary { cursor: pointer; }\n.oh-page .wb-file { position: relative; overflow: hidden; color: var(--t-primary); font-size: 13px; font-weight: 600; padding: 6px 8px; border-radius: 6px; }\n.oh-page .wb-file:focus-within { outline: 2px solid var(--t-primary); }\n.oh-page .wb-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n";
+    const CSS = "@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500;600;700&display=swap');\n.oh-page{--rise:#C62828;--on-rise:#FFFFFF;--rise-container:#FDECEC;--on-rise-container:#8E1111;--fall:#157A3D;--on-fall:#FFFFFF;--fall-container:#E8F5EE;--on-fall-container:#0B4F25;--warning:#A15C07;--on-warning:#FFFFFF;--warning-container:#FEF3C7;--on-warning-container:#6B3B04;--light-primary:#005C55;--light-on-primary:#FFFFFF;--light-primary-container:#0F766E;--light-on-primary-container:#A3FAEF;--light-secondary:#466460;--light-on-secondary:#FFFFFF;--light-secondary-container:#C5E6E1;--light-on-secondary-container:#4A6864;--light-tertiary:#7F4025;--light-on-tertiary:#FFFFFF;--light-tertiary-container:#9C573A;--light-on-tertiary-container:#FFE5DB;--light-error:#BA1A1A;--light-on-error:#FFFFFF;--light-error-container:#FFDAD6;--light-on-error-container:#93000A;--light-background:#F7FAF8;--light-on-background:#181C1C;--light-surface:#F7FAF8;--light-surface-dim:#D7DBD9;--light-surface-bright:#F7FAF8;--light-surface-container-lowest:#FFFFFF;--light-surface-container-low:#F1F4F3;--light-surface-container:#EBEFED;--light-surface-container-high:#E5E9E7;--light-surface-container-highest:#E0E3E1;--light-on-surface:#181C1C;--light-surface-variant:#D9E5E2;--light-on-surface-variant:#3E4947;--light-outline:#6E7977;--light-outline-variant:#BDC9C6;--light-inverse-surface:#2D3130;--light-inverse-on-surface:#EEF1F0;--light-inverse-primary:#80D5CB;--dark-primary:#80D5CB;--dark-on-primary:#003733;--dark-primary-container:#0F766E;--dark-on-primary-container:#A3FAEF;--dark-secondary:#ACCDC8;--dark-on-secondary:#173532;--dark-secondary-container:#304E4B;--dark-on-secondary-container:#9EBFBA;--dark-tertiary:#FFB598;--dark-on-tertiary:#552007;--dark-tertiary-container:#9C573A;--dark-on-tertiary-container:#FFE5DB;--dark-error:#FFB4AB;--dark-on-error:#690005;--dark-error-container:#93000A;--dark-on-error-container:#FFDAD6;--dark-background:#101414;--dark-on-background:#E0E3E1;--dark-surface:#101414;--dark-surface-dim:#101414;--dark-surface-bright:#363A39;--dark-surface-container-lowest:#0B0F0E;--dark-surface-container-low:#181C1C;--dark-surface-container:#1C2020;--dark-surface-container-high:#262B2A;--dark-surface-container-highest:#313635;--dark-on-surface:#E0E3E1;--dark-surface-variant:#3E4947;--dark-on-surface-variant:#BDC9C6;--dark-outline:#889391;--dark-outline-variant:#3E4947;--dark-inverse-surface:#E0E3E1;--dark-inverse-on-surface:#2D3130;--dark-inverse-primary:#006A63;--gutter-xs:4px;--gutter-sm:8px;--gutter-md:16px;--gutter-lg:24px;--gutter-xl:32px;--section:24px;--page-margin:24px;--radius-sm:4px;--radius-default:6px;--radius-md:8px;--radius-lg:12px;--radius-full:9999px;--font-display:\"Noto Sans SC\",sans-serif;--font-headline:\"Noto Sans SC\",sans-serif;--font-title:\"Noto Sans SC\",sans-serif;--font-body:\"Noto Sans SC\",sans-serif;--font-label:\"Noto Sans SC\",sans-serif;--font-mono:\"Red Hat Mono\",monospace;--display-md-size:28px;--display-md-line:36px;--display-md-tracking:-0.25px;--display-md-mobile-size:24px;--display-md-mobile-line:32px;--display-md-mobile-tracking:-0.2px;--headline-lg-size:22px;--headline-lg-line:30px;--headline-lg-tracking:0px;--headline-md-size:18px;--headline-md-line:26px;--headline-md-tracking:0px;--title-md-size:15px;--title-md-line:22px;--title-md-tracking:0px;--body-md-size:14px;--body-md-line:22px;--body-md-tracking:0px;--body-sm-size:12px;--body-sm-line:18px;--body-sm-tracking:0px;--label-lg-size:14px;--label-lg-line:20px;--label-lg-tracking:0px;--label-sm-size:12px;--label-sm-line:16px;--label-sm-tracking:0px;--mono-lg-size:22px;--mono-lg-line:28px;--mono-lg-tracking:-0.25px;--mono-md-size:14px;--mono-md-line:20px;--mono-md-tracking:0px;--mono-sm-size:12px;--mono-sm-line:16px;--mono-sm-tracking:0px;--duration-state-change:100ms;--duration-surface-enter:200ms;--duration-surface-exit:150ms;--easing-state-change:ease-out;--easing-surface-enter:cubic-bezier(0.2, 0, 0, 1);--easing-surface-exit:cubic-bezier(0.3, 0, 1, 1);}\n.oh-page{\n  --t-bg:var(--light-surface);\n  --t-card:var(--light-surface-container-lowest);\n  --t-card-subtle:var(--light-surface-container-low);\n  --t-control-bg:var(--light-surface-container-lowest);\n  --t-header-bg:var(--light-surface-container-lowest);\n  --t-track:var(--light-surface-container);\n  --t-track-hi:var(--light-surface-container-highest);\n  --t-surface-variant:var(--light-surface-variant);\n  --t-on-surface:var(--light-on-surface);\n  --t-on-surface-variant:var(--light-on-surface-variant);\n  --t-outline:var(--light-outline);\n  --t-outline-variant:var(--light-outline-variant);\n  --t-inverse-surface:var(--light-inverse-surface);\n  --t-inverse-on-surface:var(--light-inverse-on-surface);\n  --t-primary:var(--light-primary);\n  --t-on-primary:var(--light-on-primary);\n  --t-primary-container:var(--light-primary-container);\n  --t-secondary:var(--light-secondary);\n  --t-on-secondary:var(--light-on-secondary);\n  --t-secondary-container:var(--light-secondary-container);\n  --t-tertiary:var(--light-tertiary);\n  --t-on-tertiary:var(--light-on-tertiary);\n  --t-error:var(--light-error);\n  --t-error-container:var(--light-error-container);\n  --t-on-error-container:var(--light-on-error-container);\n  --t-rise:var(--rise);\n  --t-on-rise:var(--on-rise);\n  --t-rise-container:var(--rise-container);\n  --t-on-rise-container:var(--on-rise-container);\n  --t-fall:var(--fall);\n  --t-on-fall:var(--on-fall);\n  --t-fall-container:var(--fall-container);\n  --t-on-fall-container:var(--on-fall-container);\n  --t-warning:var(--warning);\n  --t-warning-container:var(--warning-container);\n  --t-on-warning-container:var(--on-warning-container);\n  --wb-border:color-mix(in srgb,var(--t-outline-variant) 58%,transparent);\n  --wb-border-strong:var(--t-outline-variant);\n  --wb-mint-soft:color-mix(in srgb,var(--t-primary) 9%,var(--t-card));\n  --wb-mint-border:color-mix(in srgb,var(--t-primary) 24%,transparent);\n  --wb-card-shadow:0 1px 2px color-mix(in srgb,var(--t-on-surface) 4%,transparent);\n  --wb-header-shadow:0 1px 4px color-mix(in srgb,var(--t-on-surface) 5%,transparent);\n  height:100%;min-height:0;overflow:auto;container-type:inline-size;\n  background:var(--t-bg);color:var(--t-on-surface);\n  font-family:var(--font-body);font-size:var(--body-md-size);line-height:var(--body-md-line);\n  box-sizing:border-box;color-scheme:light;position:relative;\n}\n.oh-page[data-theme=\"dark\"],\n.dark .oh-page[data-theme=\"auto\"],\n[data-theme=\"dark\"] .oh-page[data-theme=\"auto\"]{\n  --t-bg:var(--dark-surface);\n  --t-card:var(--dark-surface-container-low);\n  --t-card-subtle:var(--dark-surface-container);\n  --t-control-bg:var(--dark-surface-container-lowest);\n  --t-header-bg:var(--dark-surface-container-low);\n  --t-track:var(--dark-surface-container-high);\n  --t-track-hi:var(--dark-surface-container-highest);\n  --t-surface-variant:var(--dark-surface-variant);\n  --t-on-surface:var(--dark-on-surface);\n  --t-on-surface-variant:var(--dark-on-surface-variant);\n  --t-outline:var(--dark-outline);\n  --t-outline-variant:var(--dark-outline-variant);\n  --t-inverse-surface:var(--dark-inverse-surface);\n  --t-inverse-on-surface:var(--dark-inverse-on-surface);\n  --t-primary:var(--dark-primary);\n  --t-on-primary:var(--dark-on-primary);\n  --t-primary-container:var(--dark-primary-container);\n  --t-secondary:var(--dark-secondary);\n  --t-on-secondary:var(--dark-on-secondary);\n  --t-secondary-container:var(--dark-secondary-container);\n  --t-tertiary:var(--dark-tertiary);\n  --t-on-tertiary:var(--dark-on-tertiary);\n  --t-error:var(--dark-error);\n  --t-error-container:var(--dark-error-container);\n  --t-on-error-container:var(--dark-on-error-container);\n  --t-rise:color-mix(in srgb,var(--dark-error) 56%,var(--rise));\n  --t-on-rise:var(--on-rise);\n  --t-rise-container:color-mix(in srgb,var(--rise) 24%,var(--dark-surface-container-low));\n  --t-on-rise-container:var(--dark-error);\n  --t-fall:color-mix(in srgb,var(--dark-primary) 52%,var(--fall));\n  --t-on-fall:var(--on-fall);\n  --t-fall-container:color-mix(in srgb,var(--fall) 24%,var(--dark-surface-container-low));\n  --t-on-fall-container:color-mix(in srgb,var(--dark-on-primary-container) 74%,var(--fall));\n  --t-warning:color-mix(in srgb,var(--warning-container) 72%,var(--warning));\n  --t-warning-container:color-mix(in srgb,var(--warning) 28%,var(--dark-surface-container-low));\n  --t-on-warning-container:var(--warning-container);\n  --wb-border:color-mix(in srgb,var(--dark-outline-variant) 78%,transparent);\n  --wb-border-strong:var(--dark-outline);\n  --wb-mint-soft:color-mix(in srgb,var(--dark-primary) 13%,var(--dark-surface-container-low));\n  --wb-mint-border:color-mix(in srgb,var(--dark-primary) 34%,transparent);\n  --wb-card-shadow:0 1px 3px color-mix(in srgb,var(--dark-surface-container-lowest) 65%,transparent);\n  --wb-header-shadow:0 1px 6px color-mix(in srgb,var(--dark-surface-container-lowest) 70%,transparent);\n  color-scheme:dark;\n}\n@media(prefers-color-scheme:dark){\n  .oh-page[data-theme=\"auto\"]{\n    --t-bg:var(--dark-surface);\n    --t-card:var(--dark-surface-container-low);\n    --t-card-subtle:var(--dark-surface-container);\n    --t-control-bg:var(--dark-surface-container-lowest);\n    --t-header-bg:var(--dark-surface-container-low);\n    --t-track:var(--dark-surface-container-high);\n    --t-track-hi:var(--dark-surface-container-highest);\n    --t-surface-variant:var(--dark-surface-variant);\n    --t-on-surface:var(--dark-on-surface);\n    --t-on-surface-variant:var(--dark-on-surface-variant);\n    --t-outline:var(--dark-outline);\n    --t-outline-variant:var(--dark-outline-variant);\n    --t-inverse-surface:var(--dark-inverse-surface);\n    --t-inverse-on-surface:var(--dark-inverse-on-surface);\n    --t-primary:var(--dark-primary);\n    --t-on-primary:var(--dark-on-primary);\n    --t-primary-container:var(--dark-primary-container);\n    --t-secondary:var(--dark-secondary);\n    --t-on-secondary:var(--dark-on-secondary);\n    --t-secondary-container:var(--dark-secondary-container);\n    --t-tertiary:var(--dark-tertiary);\n    --t-on-tertiary:var(--dark-on-tertiary);\n    --t-error:var(--dark-error);\n    --t-error-container:var(--dark-error-container);\n    --t-on-error-container:var(--dark-on-error-container);\n    --t-rise:color-mix(in srgb,var(--dark-error) 56%,var(--rise));\n    --t-on-rise:var(--on-rise);\n    --t-rise-container:color-mix(in srgb,var(--rise) 24%,var(--dark-surface-container-low));\n    --t-on-rise-container:var(--dark-error);\n    --t-fall:color-mix(in srgb,var(--dark-primary) 52%,var(--fall));\n    --t-on-fall:var(--on-fall);\n    --t-fall-container:color-mix(in srgb,var(--fall) 24%,var(--dark-surface-container-low));\n    --t-on-fall-container:color-mix(in srgb,var(--dark-on-primary-container) 74%,var(--fall));\n    --t-warning:color-mix(in srgb,var(--warning-container) 72%,var(--warning));\n    --t-warning-container:color-mix(in srgb,var(--warning) 28%,var(--dark-surface-container-low));\n    --t-on-warning-container:var(--warning-container);\n    --wb-border:color-mix(in srgb,var(--dark-outline-variant) 78%,transparent);\n    --wb-border-strong:var(--dark-outline);\n    --wb-mint-soft:color-mix(in srgb,var(--dark-primary) 13%,var(--dark-surface-container-low));\n    --wb-mint-border:color-mix(in srgb,var(--dark-primary) 34%,transparent);\n    --wb-card-shadow:0 1px 3px color-mix(in srgb,var(--dark-surface-container-lowest) 65%,transparent);\n    --wb-header-shadow:0 1px 6px color-mix(in srgb,var(--dark-surface-container-lowest) 70%,transparent);\n    color-scheme:dark;\n  }\n}\n\n.oh-page *{box-sizing:border-box}\n.oh-page button,.oh-page input,.oh-page select{font:inherit}\n.oh-page button{cursor:pointer}\n.oh-page button:disabled{opacity:.46;cursor:not-allowed}\n.oh-page button:focus-visible,.oh-page input:focus-visible,.oh-page select:focus-visible,.wb-table tr:focus-visible,.wb-collapsible summary:focus-visible{outline:2px solid var(--t-primary);outline-offset:2px}\n.oh-page h1,.oh-page h2,.oh-page h3,.oh-page h4,.oh-page p{margin:0}\n.oh-page h1,.oh-page .oh-title{font-size:var(--headline-lg-size);line-height:var(--headline-lg-line);font-weight:700;letter-spacing:var(--display-md-tracking)}\n.oh-page h2{font-size:var(--headline-md-size);line-height:var(--headline-md-line);font-weight:600}\n.oh-page h3{font-size:var(--title-md-size);line-height:var(--title-md-line);font-weight:600}\n.wb-mono,.oh-page input[type=number],.oh-page input[type=date],.oh-page time,.oh-unit{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-feature-settings:'tnum';font-size:var(--mono-md-size);line-height:var(--mono-md-line)}\n.wb-small{font-size:var(--body-sm-size);line-height:var(--body-sm-line)}\n.wb-muted,.oh-sub,.oh-inline-note,.oh-field label{color:var(--t-on-surface-variant)}\n.wb-stack{display:flex;flex-direction:column;gap:var(--gutter-md);min-width:0}\n.wb-row{display:flex;align-items:center;gap:var(--gutter-sm);flex-wrap:wrap}\n.wb-between{display:flex;align-items:center;justify-content:space-between;gap:var(--gutter-md);flex-wrap:wrap}\n\n/* Sticky compact global bar + primary nav */\n.wb-header-sticky{position:sticky;top:0;z-index:40;background:var(--t-header-bg);box-shadow:var(--wb-header-shadow)}\n.wb-global{background:var(--t-header-bg);border-bottom:1px solid var(--wb-border);padding:8px var(--page-margin)}\n.wb-global-inner{max-width:1220px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:var(--gutter-md);flex-wrap:wrap}\n.wb-workspace{max-width:300px;min-width:140px}\n.wb-global-status{padding:3px 10px;background:var(--t-card-subtle);border:1px solid var(--wb-border);border-radius:var(--radius-full)}\n.wb-global-status .wb-mono{font-size:var(--mono-sm-size)}\n.wb-global select{max-width:280px;min-height:32px;padding:4px 10px;font-size:var(--body-sm-size)}\n.wb-dot{display:inline-block;width:7px;height:7px;border-radius:var(--radius-full);background:var(--t-primary);flex-shrink:0}\n.wb-dot.warn{background:var(--t-warning)}\n.wb-dot.muted{background:var(--t-outline)}\n.wb-main-nav{background:var(--t-header-bg);border-bottom:1px solid var(--wb-border)}\n.wb-tabs{display:flex;gap:var(--gutter-lg);overflow-x:auto;scrollbar-width:thin;align-items:center}\n.wb-main-nav .wb-tabs{max-width:1220px;margin:auto;padding:0 var(--page-margin)}\n.wb-subtabs-bar{border-bottom:1px solid var(--wb-border);padding-bottom:0}\n.wb-tab{white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;gap:6px;border:0;border-bottom:2px solid transparent;background:transparent;padding:10px 2px;color:var(--t-on-surface-variant);font-size:var(--label-lg-size)!important;font-weight:500;transition:color var(--duration-state-change) ease-out,border-color var(--duration-state-change) ease-out}\n.wb-tab[aria-selected=true]{color:var(--t-primary);border-bottom-color:var(--t-primary);font-weight:600}\n.wb-tab:hover{color:var(--t-primary)}\n\n/* Main content */\n.wb-main{max-width:1220px;width:100%;margin:auto;padding:20px var(--page-margin) 28px;display:flex;flex-direction:column;gap:20px}\n.wb-page-head{padding-bottom:2px}\n.wb-page-head p{margin-top:4px;font-size:var(--body-sm-size);line-height:var(--body-sm-line)}\n\n/* Cards & metrics */\n.wb-card{background:var(--t-card);border:1px solid var(--wb-border);border-radius:var(--radius-md);box-shadow:var(--wb-card-shadow);min-width:0;overflow:hidden}\n.wb-card-head{padding:14px var(--gutter-lg);border-bottom:1px solid var(--wb-border)}\n.wb-card-body{padding:18px var(--gutter-lg)}\n.wb-card-body:empty{display:none}\n.wb-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gutter-md)}\n.wb-metric{padding:16px 20px}\n.wb-metrics.compact .wb-metric{padding:12px 16px}\n.wb-metric-value{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:var(--mono-lg-size);line-height:var(--mono-lg-line);font-weight:600;margin:6px 0;letter-spacing:var(--mono-lg-tracking)}\n.wb-metric-subpct{font-size:var(--mono-sm-size);font-weight:500}\n.wb-rise{color:var(--t-rise)}\n.wb-fall{color:var(--t-fall)}\n\n/* Analytics stats strip (P&L / Valuations) */\n.wb-stats-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;padding:12px 16px;background:var(--t-card);border:1px solid var(--wb-border);border-radius:var(--radius-md);box-shadow:var(--wb-card-shadow)}\n.wb-stat-cell{display:flex;flex-direction:column;gap:2px;min-width:0}\n.wb-stat-cell strong{font-family:var(--font-mono);font-size:15px;font-weight:600}\n\n/* Master-detail split for History */\n.wb-master-detail{display:grid;grid-template-columns:minmax(360px,43%) minmax(0,1fr);gap:var(--gutter-md);align-items:start}\n.wb-master-pane{position:sticky;top:104px}\n\n/* Buttons */\n.wb-button,.oh-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 14px;min-height:34px;border:1px solid var(--wb-border-strong);border-radius:var(--radius-default);background:var(--t-card);color:var(--t-on-surface);font-size:var(--label-lg-size)!important;line-height:var(--label-lg-line)!important;font-weight:500;white-space:nowrap;transition:background var(--duration-state-change) ease-out,border-color var(--duration-state-change) ease-out,color var(--duration-state-change) ease-out}\n.wb-button:hover:not(:disabled),.oh-btn:hover:not(:disabled){background:var(--t-card-subtle)}\n.wb-button.primary,.oh-btn.primary{background:var(--t-primary);border-color:var(--t-primary);color:var(--t-on-primary)}\n.wb-button.primary:hover:not(:disabled),.oh-btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--t-primary) 86%,var(--t-on-primary));border-color:color-mix(in srgb,var(--t-primary) 86%,var(--t-on-primary))}\n.wb-button.buy-confirm{background:var(--rise);border-color:var(--rise);color:var(--on-rise)}\n.wb-button.buy-confirm:hover:not(:disabled){background:var(--on-rise-container);border-color:var(--on-rise-container)}\n.wb-button.sell-confirm{background:var(--fall);border-color:var(--fall);color:var(--on-fall)}\n.wb-button.sell-confirm:hover:not(:disabled){background:var(--on-fall-container);border-color:var(--on-fall-container)}\n.wb-button.danger-quiet{border-color:color-mix(in srgb,var(--t-error) 40%,transparent);background:transparent;color:var(--t-error)}\n.wb-button.danger-quiet:hover:not(:disabled){background:var(--t-error-container);border-color:var(--t-error)}\n.wb-button.quiet{border-color:transparent;background:transparent;color:var(--t-primary);padding:4px 8px;min-height:30px}\n.wb-button.quiet:hover:not(:disabled){background:var(--wb-mint-soft)}\n.wb-button.sm{padding:4px 10px;min-height:28px;font-size:var(--label-sm-size)!important;line-height:var(--label-sm-line)!important}\n.wb-button.icon{padding:6px;min-width:32px;min-height:32px}\n.wb-button.active-pill{background:var(--wb-mint-soft);border-color:var(--wb-mint-border);color:var(--t-primary)}\n\n/* Semantic badges */\n.wb-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:var(--radius-sm);background:var(--t-card-subtle);color:var(--t-on-surface-variant);font-size:var(--label-sm-size);line-height:var(--label-sm-line);font-weight:500;white-space:nowrap}\n.wb-badge.primary{background:var(--wb-mint-soft);color:var(--t-primary);border:1px solid var(--wb-mint-border)}\n.wb-badge.warning{background:var(--t-warning-container);color:var(--t-on-warning-container)}\n.wb-badge.danger{background:var(--t-error-container);color:var(--t-on-error-container)}\n.wb-badge.buy{background:var(--t-rise-container);color:var(--t-on-rise-container)}\n.wb-badge.sell{background:var(--t-fall-container);color:var(--t-on-fall-container)}\n.wb-badge.account{border-radius:var(--radius-full);background:var(--t-card-subtle);border:1px solid var(--wb-border-strong);color:var(--t-on-surface-variant);padding:3px 10px}\n.wb-badge.plan{padding:1px 6px;font-size:11px;line-height:16px;background:var(--wb-mint-soft);color:var(--t-primary);border:1px solid var(--wb-mint-border)}\n.wb-badge.neutral{background:var(--t-track);color:var(--t-on-surface-variant)}\n\n/* Notices */\n.wb-notice{padding:10px 14px;border:1px solid var(--wb-border);border-radius:var(--radius-md);background:var(--t-warning-container);color:var(--t-on-warning-container);font-size:var(--body-sm-size);line-height:var(--body-sm-line)}\n.wb-notice.error{background:var(--t-error-container);color:var(--t-on-error-container);border-color:color-mix(in srgb,var(--t-error) 32%,transparent)}\n.wb-notice.info{background:var(--t-card-subtle);color:var(--t-on-surface-variant)}\n.wb-notice.ok{background:var(--wb-mint-soft);color:var(--t-primary);border-color:var(--wb-mint-border)}\n\n/* Grids & Stage */\n.wb-two-column{display:grid;grid-template-columns:minmax(0,2fr) minmax(290px,1fr);gap:20px;align-items:start}\n.wb-two-equal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gutter-md)}\n.wb-stage{display:flex;gap:4px;padding:3px;background:var(--t-track);border-radius:var(--radius-full);max-width:max-content;overflow:auto;border:1px solid var(--wb-border)}\n.wb-stage button{padding:6px 14px;border:0;background:transparent;color:var(--t-on-surface-variant);border-radius:var(--radius-full);white-space:nowrap;font-size:var(--label-sm-size);font-weight:500;transition:background var(--duration-state-change) ease-out,color var(--duration-state-change) ease-out}\n.wb-stage button[aria-selected=true]{background:var(--t-primary);color:var(--t-on-primary)}\n\n/* Today tasks & Quick positions strip */\n.wb-task{padding:12px 0;border-bottom:1px solid var(--wb-border);display:flex;justify-content:space-between;gap:var(--gutter-md);align-items:center}\n.wb-task:first-child{padding-top:0}\n.wb-task:last-child{border-bottom:0;padding-bottom:0}\n.wb-task-copy{display:flex;gap:12px;align-items:start}\n.wb-task-number{width:28px;height:28px;border-radius:var(--radius-default);background:var(--t-card-subtle);color:var(--t-primary);display:grid;place-items:center;flex-shrink:0;font-family:var(--font-mono);font-size:var(--mono-sm-size);font-weight:600}\n.wb-task.top-priority .wb-task-number{background:var(--wb-mint-soft);border:1px solid var(--wb-mint-border)}\n.wb-task p{margin-top:2px}\n.wb-quick-pos{display:flex;align-items:center;justify-content:space-between;gap:var(--gutter-md);flex-wrap:wrap;padding:10px 14px;background:var(--t-card-subtle);border:1px solid var(--wb-border);border-radius:var(--radius-default)}\n\n/* Risk rail & cash buffer meter */\n.wb-risk-item{padding:12px 0;border-bottom:1px solid var(--wb-border)}\n.wb-risk-item:first-child{padding-top:0}\n.wb-risk-item:last-child{border-bottom:0;padding-bottom:0}\n.wb-risk-item p{margin-top:4px}\n.wb-meter{position:relative;height:8px;border-radius:var(--radius-full);background:var(--t-track);margin-top:8px;overflow:visible}\n.wb-meter-fill{height:100%;border-radius:var(--radius-full);background:var(--t-primary);transition:width var(--duration-surface-enter) ease-out}\n.wb-meter-fill.warn{background:var(--t-warning)}\n.wb-meter-mark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--t-on-surface-variant);border-radius:1px}\n.wb-gaps-details summary{cursor:pointer;color:var(--t-primary);font-size:var(--body-sm-size);font-weight:500;margin-top:4px}\n.wb-gaps-details p{margin-top:4px}\n\n/* Top 3 Picks & 8-Step Dot Matrix */\n.wb-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gutter-md)}\n.wb-pick{padding:16px;border:1px solid var(--wb-border);border-radius:var(--radius-default);background:var(--t-card);display:flex;flex-direction:column;transition:border-color var(--duration-state-change) ease-out,box-shadow var(--duration-state-change) ease-out}\n.wb-pick:hover{border-color:var(--wb-mint-border);box-shadow:0 2px 8px color-mix(in srgb,var(--t-primary) 10%,transparent)}\n.wb-pick .wb-price{font-size:20px;line-height:26px;font-weight:600}\n.wb-pick-score{color:var(--t-primary);font-size:20px;line-height:24px;font-weight:700}\n.wb-pick-score small{font-size:11px;font-weight:500;color:var(--t-on-surface-variant);margin-left:2px}\n.wb-pick .wb-row{margin-top:8px}\n.wb-pick-actions{display:grid;grid-template-columns:auto 1fr;gap:8px;margin-top:auto;padding-top:14px}\n.wb-pick-actions .wb-button{width:100%}\n.wb-rank-tag{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 5px;border-radius:var(--radius-sm);background:var(--wb-mint-soft);color:var(--t-primary);font-family:var(--font-mono);font-size:11px;font-weight:600}\n\n.wb-step-dots{display:inline-flex;align-items:center;gap:3px;vertical-align:middle}\n.wb-step-dot{width:7px;height:7px;border-radius:2px;background:var(--t-track-hi);display:inline-block}\n.wb-pick .wb-step-dot{width:6px;height:6px}\n.wb-step-dot.pass{background:var(--t-primary)}\n.wb-step-dot.fail{background:var(--t-error)}\n.wb-step-dot.na{background:color-mix(in srgb,var(--t-warning) 62%,var(--t-card))}\n\n/* Empty states */\n.wb-empty{padding:var(--gutter-xl);text-align:center;display:flex;flex-direction:column;align-items:center;gap:var(--gutter-md);color:var(--t-on-surface-variant)}\n.wb-empty h2{color:var(--t-on-surface)}\n.wb-empty-symbol{display:grid;place-items:center;width:44px;height:44px;border-radius:var(--radius-full);background:var(--t-surface-variant);color:var(--t-primary);font-size:var(--headline-lg-size)}\n\n/* Tables */\n.wb-table-wrap{overflow:auto}\n.wb-table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}\n.wb-table th{background:var(--t-card-subtle);font-size:var(--label-sm-size);line-height:var(--label-sm-line);font-weight:500;color:var(--t-on-surface-variant)}\n.wb-table th,.wb-table td{padding:11px 14px;border-bottom:1px solid var(--wb-border)}\n.wb-table.dense th,.wb-table.dense td{padding:10px 10px}\n.wb-table tbody tr:last-child td{border-bottom:0}\n.wb-table tbody tr:hover{background:color-mix(in srgb,var(--t-card-subtle) 70%,var(--t-card))}\n.wb-table td.numeric,.wb-table th.numeric{text-align:right}\n.wb-table .numeric{font-family:var(--font-mono);font-size:var(--mono-md-size);font-variant-numeric:tabular-nums}\n.wb-table td small{display:block;font-size:var(--body-sm-size);line-height:var(--body-sm-line);color:var(--t-on-surface-variant);margin-top:2px}\n.wb-table .clickable{cursor:pointer}\n.wb-table tbody tr.selected{background:var(--wb-mint-soft);box-shadow:inset 3px 0 0 var(--t-primary)}\n.wb-table input[type=checkbox]{accent-color:var(--t-primary);width:15px;height:15px}\n.wb-sort-btn{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;padding:0;color:inherit;font:inherit;cursor:pointer}\n.wb-sort-btn:hover{color:var(--t-primary)}\n.wb-sort-btn.active{color:var(--t-primary);font-weight:600}\n\n/* Inputs & controls */\n.wb-input,.oh-control input,.oh-control select,.wb-global select{min-height:34px;min-width:0;border:1px solid var(--wb-border-strong);border-radius:var(--radius-sm);padding:6px 10px;background:var(--t-control-bg);color:var(--t-on-surface);transition:border-color var(--duration-state-change) ease-out}\n.wb-input:hover,.oh-control input:hover,.oh-control select:hover{border-color:var(--t-outline)}\n.wb-input[type=search]{width:240px;max-width:100%}\n.wb-input[type=date]{max-width:150px}\n.wb-controls{padding:12px var(--gutter-lg);border-bottom:1px solid var(--wb-border)}\n\n/* Allocation bar & legend */\n.wb-allocation{display:flex;width:100%;height:30px;overflow:hidden;border-radius:var(--radius-default);background:var(--t-track);gap:1px}\n.wb-allocation span{display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;font-family:var(--font-mono);font-size:var(--mono-sm-size);padding:0 6px}\n.wb-allocation .slot-0{background:var(--t-primary);color:var(--t-on-primary)}\n.wb-allocation .slot-1{background:var(--t-primary-container);color:var(--light-on-primary)}\n.wb-allocation .slot-2{background:var(--t-secondary);color:var(--t-on-secondary)}\n.wb-allocation .slot-3{background:var(--t-tertiary);color:var(--t-on-tertiary)}\n.wb-allocation .slot-4{background:var(--t-secondary-container);color:var(--t-primary)}\n.wb-alloc-dot{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align:middle}\n.wb-alloc-dot.slot-0{background:var(--t-primary)}\n.wb-alloc-dot.slot-1{background:var(--t-primary-container)}\n.wb-alloc-dot.slot-2{background:var(--t-secondary)}\n.wb-alloc-dot.slot-3{background:var(--t-tertiary)}\n.wb-alloc-dot.slot-4{background:var(--t-secondary-container)}\n.wb-alloc-dot.cash{background:var(--t-track-hi);border:1px solid var(--wb-border-strong)}\n\n/* Timeline */\n.wb-timeline{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gutter-md)}\n.wb-timeline li{padding:14px var(--gutter-md);border-left:3px solid var(--t-primary);border-radius:0 var(--radius-default) var(--radius-default) 0;background:var(--t-card-subtle)}\n.wb-timeline p{margin-top:6px}\n\n/* Modals & Drawers */\n.wb-overlay{position:fixed;inset:0;z-index:1000;background:color-mix(in srgb,var(--light-inverse-surface) 52%,transparent);display:flex;align-items:center;justify-content:center;padding:var(--gutter-lg)}\n.wb-modal{width:min(640px,100%);max-height:calc(100dvh - 48px);display:flex;flex-direction:column;overflow:hidden;background:var(--t-card);border:1px solid var(--wb-border-strong);border-radius:var(--radius-lg);box-shadow:0 12px 36px color-mix(in srgb,var(--light-inverse-surface) 28%,transparent);animation:wb-enter var(--duration-surface-enter) var(--easing-surface-enter)}\n.wb-modal.wide{width:min(1040px,100%)}\n.wb-modal.drawer{width:min(640px,100%);height:100dvh;max-height:100dvh;margin-left:auto;border-radius:var(--radius-lg) 0 0 var(--radius-lg);animation:wb-drawer-enter var(--duration-surface-enter) var(--easing-surface-enter)}\n.wb-overlay:has(.drawer){padding:0}\n.wb-modal-head{padding:14px var(--gutter-lg);border-bottom:1px solid var(--wb-border);background:var(--t-card);flex-shrink:0}\n.wb-modal-body{padding:18px var(--gutter-lg);display:flex;flex-direction:column;gap:var(--gutter-md);overflow:auto;flex:1;min-height:0}\n.wb-modal-foot{padding:12px var(--gutter-lg);border-top:1px solid var(--wb-border);background:var(--t-card);flex-shrink:0}\n\n/* Order dialog */\n.wb-order-stage{display:flex;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--wb-border);font-size:var(--body-sm-size)}\n.wb-order-stage span{display:inline-flex;align-items:center;gap:4px;color:var(--t-on-surface-variant)}\n.wb-order-stage span.done{color:var(--t-primary)}\n.wb-order-stage span.active{color:var(--t-primary);font-weight:600}\n.wb-review-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}\n.wb-review-grid dt{color:var(--t-on-surface-variant);font-size:var(--body-sm-size)}\n.wb-review-grid dd{margin:3px 0 0;overflow-wrap:anywhere}\n.wb-review-grid dl{margin:0;padding:10px 12px;background:var(--t-card-subtle);border:1px solid var(--wb-border);border-radius:var(--radius-default)}\n.wb-lot-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}\n.wb-estimate{padding:10px 12px;border-radius:var(--radius-default);background:var(--t-card-subtle);border:1px solid var(--wb-border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}\n\n/* Eight-step breakdown */\n.wb-step{border:1px solid var(--wb-border);border-radius:var(--radius-default);padding:10px 14px}\n.wb-step p{margin-top:6px}\n.wb-score-track{height:4px;border-radius:var(--radius-full);background:var(--t-track);margin-top:6px;overflow:hidden}\n.wb-score-track span{display:block;height:100%;background:var(--t-primary);border-radius:var(--radius-full)}\n.wb-score-track.fail span{background:var(--t-error)}\n\n/* Interactive Charts & Volume sub-panel */\n.wb-chart-box{display:flex;flex-direction:column;gap:8px}\n.wb-chart-legend{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:var(--body-sm-size);color:var(--t-on-surface-variant)}\n.wb-legend-item{display:inline-flex;align-items:center;gap:5px}\n.wb-swatch{display:inline-block;width:12px;height:2px;border-radius:1px}\n.wb-swatch.box{width:8px;height:8px;border-radius:2px}\n.wb-swatch.up{background:var(--t-rise-container);border:1.5px solid var(--t-rise)}\n.wb-swatch.down{background:var(--t-fall)}\n.wb-swatch.primary{background:var(--t-primary)}\n.wb-swatch.ma5{background:var(--t-warning)}\n.wb-swatch.ma10{background:var(--t-primary)}\n.wb-swatch.ma20{background:var(--t-tertiary)}\n.wb-chart-readout{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 10px;border-radius:var(--radius-sm);background:var(--t-card-subtle);border:1px solid var(--wb-border);font-family:var(--font-mono);font-size:var(--mono-sm-size);line-height:18px;color:var(--t-on-surface)}\n.wb-chart-readout span{white-space:nowrap}\n.wb-chart{width:100%;height:auto;display:block;background:var(--t-card);cursor:crosshair;user-select:none}\n.wb-chart text{font-family:var(--font-mono);font-size:11px;fill:var(--t-on-surface-variant)}\n.wb-chart-grid{stroke:var(--wb-border);stroke-width:1}\n.wb-chart-line{fill:none;stroke:var(--t-primary);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}\n.wb-chart-area{fill:color-mix(in srgb,var(--t-primary) 9%,transparent);stroke:none}\n.wb-chart-average{fill:none;stroke:var(--t-warning);stroke-width:1.5}\n.wb-chart-ma10{fill:none;stroke:var(--t-primary);stroke-width:1.4}\n.wb-chart-ma20{fill:none;stroke:var(--t-tertiary);stroke-width:1.4}\n.wb-chart-up{stroke:var(--t-rise);fill:var(--t-rise-container);stroke-width:1.2}\n.wb-chart-down{stroke:var(--t-fall);fill:var(--t-fall);stroke-width:1.2}\n.wb-vol-up{fill:color-mix(in srgb,var(--t-rise) 65%,transparent)}\n.wb-vol-down{fill:color-mix(in srgb,var(--t-fall) 65%,transparent)}\n.wb-vol-neutral{fill:color-mix(in srgb,var(--t-primary) 45%,transparent)}\n.wb-chart-gap{stroke:var(--t-outline);stroke-dasharray:4 4;stroke-width:1}\n.wb-chart-ref{stroke:var(--t-outline);stroke-dasharray:3 3;stroke-width:1;opacity:.65}\n.wb-chart-cross{stroke:var(--t-primary);stroke-dasharray:3 3;stroke-width:1;opacity:.75;pointer-events:none}\n.wb-chart-active{fill:var(--t-card);stroke:var(--t-primary);stroke-width:2;pointer-events:none}\n\n.wb-pagination{padding:12px var(--gutter-md);display:flex;justify-content:flex-end;align-items:center;gap:var(--gutter-md);border-top:1px solid var(--wb-border)}\n\n/* Settings form, Quick Anchors, Collapsible Fee Card & Budget Bar */\n.wb-settings{display:flex;flex-direction:column;gap:var(--gutter-md);padding-bottom:var(--gutter-xl)}\n.oh-anchor-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;background:var(--t-card);border:1px solid var(--wb-border);border-radius:var(--radius-md);box-shadow:var(--wb-card-shadow)}\n.wb-collapsible summary{list-style:none;cursor:pointer;user-select:none}\n.wb-collapsible summary::-webkit-details-marker{display:none}\n.wb-collapsible-caret{display:inline-block;transition:transform var(--duration-state-change) ease-out;color:var(--t-on-surface-variant);font-family:var(--font-mono)}\n.wb-collapsible[open] .wb-collapsible-caret{transform:rotate(90deg)}\n.wb-fields,.oh-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px var(--gutter-md)}\n.oh-field{display:flex;flex-direction:column;gap:6px;min-width:0}\n.oh-field label{font-size:var(--label-sm-size);font-weight:500}\n.oh-control{display:flex;align-items:center;gap:var(--gutter-sm);position:relative}\n.oh-control input,.oh-control select{width:100%}\n.oh-unit{position:absolute;right:10px;pointer-events:none;font-size:var(--mono-sm-size);color:var(--t-on-surface-variant)}\n.oh-control:has(.oh-unit) input{padding-right:36px}\n.oh-range-group{display:flex;flex-direction:column;gap:6px;min-width:0}\n.oh-range-label{font-size:var(--label-sm-size);font-weight:500;color:var(--t-on-surface-variant)}\n.oh-range-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}\n.oh-range-sep{color:var(--t-outline);font-family:var(--font-mono);font-size:var(--mono-sm-size)}\n.oh-switch{display:flex;align-items:center;gap:var(--gutter-sm);color:var(--t-on-surface-variant)}\n.oh-switch input{accent-color:var(--t-primary)}\n.oh-switch-track{display:none}\n.oh-control [aria-invalid=true]{border-color:var(--t-error);background:color-mix(in srgb,var(--t-error-container) 38%,var(--t-control-bg))}\n.oh-toggle{display:flex;align-items:center;justify-content:space-between;gap:var(--gutter-md);border:1px solid var(--wb-border);border-radius:var(--radius-default);padding:12px 14px;background:var(--t-card);font-size:var(--body-sm-size);line-height:var(--body-sm-line);transition:border-color var(--duration-state-change) ease-out,background var(--duration-state-change) ease-out}\n.oh-toggle.active{border-color:var(--wb-mint-border);background:var(--wb-mint-soft)}\n.oh-toggle-copy{display:flex;flex-direction:column;gap:2px;min-width:0}\n.oh-toggle-title{font-weight:600;color:var(--t-on-surface);font-size:var(--body-md-size)}\n.oh-toggle-meta{display:flex;align-items:center;gap:8px;flex-shrink:0}\n.oh-toggle-input{accent-color:var(--t-primary);width:16px;height:16px;cursor:pointer}\n.oh-control input[type=text]{font-family:var(--font-mono);font-variant-numeric:tabular-nums}\n/* Each entry switch governs only the inputs immediately below it. */\n.oh-entry-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gutter-md)}\n.oh-entry{min-width:0;display:flex;flex-direction:column;gap:6px;padding:16px;border:1px solid var(--wb-border);border-radius:var(--radius-md)}\n.oh-entry.active{border-color:var(--wb-mint-border)}\n.oh-entry-head,.oh-entry-fields .oh-field,.oh-entry-base{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px}\n.oh-entry-head label{cursor:pointer}\n.oh-entry-switch{appearance:none;position:relative;flex:none;margin:0;width:34px;height:20px;border:0;border-radius:var(--radius-full);background:var(--t-outline);cursor:pointer}\n.oh-entry-switch::before{content:\"\";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--light-on-primary);transition:transform var(--duration-state-change) ease-out}\n.oh-entry-switch:checked{background:var(--t-primary)}\n.oh-entry-switch:checked::before{transform:translateX(14px);background:var(--t-on-primary)}\n.oh-entry-switch:disabled{cursor:not-allowed;opacity:.6}\n.oh-entry-fields{display:grid;gap:10px;margin:10px 0 8px}\n.oh-entry-fields .oh-control{width:40%;min-width:92px;max-width:126px}\n.oh-entry-fields .oh-control input{text-align:right}\n.oh-entry-fields input:disabled{background:var(--t-track);border-color:var(--wb-border);color:var(--t-outline);cursor:not-allowed}\n.oh-entry-base{min-height:34px}\n.oh-entry-base .wb-mono{padding-right:10px;white-space:nowrap}\n.oh-entry-rule{padding:8px 10px;border-radius:var(--radius-sm);font-weight:600;color:var(--t-on-surface-variant);background:var(--t-card-subtle);font-variant-numeric:tabular-nums}\n.oh-entry.active .oh-entry-rule{color:var(--t-primary);background:var(--wb-mint-soft)}\n.oh-entry-help{display:grid;gap:4px;padding-top:4px;text-wrap:pretty}\n@container(max-width:960px){\n  .oh-entry-grid{grid-template-columns:1fr;gap:12px}\n  .oh-entry-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}\n}\n@container(max-width:620px){\n  .oh-entry-fields{grid-template-columns:1fr;gap:8px}\n  .oh-entry{padding:12px}\n}\n.oh-budget-wrap{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:var(--radius-default);background:var(--t-card-subtle);border:1px solid var(--wb-border)}\n.oh-budget-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}\n.oh-budget-preview div{display:flex;flex-direction:column;gap:2px}\n.oh-budget-preview strong{font-family:var(--font-mono);font-size:16px;font-weight:600;color:var(--t-on-surface)}\n.oh-budget-bar{display:flex;height:8px;border-radius:var(--radius-full);overflow:hidden;background:var(--t-track-hi);gap:1px}\n.oh-budget-bar .deploy{background:var(--t-primary)}\n.oh-budget-bar .buffer{background:var(--t-outline)}\n.wb-savebar{position:sticky;bottom:0;padding:12px var(--gutter-lg);background:var(--t-card);border:1px solid var(--wb-border-strong);border-radius:var(--radius-md);box-shadow:0 -2px 10px color-mix(in srgb,var(--t-on-surface) 8%,transparent);z-index:20}\n\n/* Misc & Toast */\n.wb-footer{text-align:center;color:var(--t-on-surface-variant);font-size:var(--body-sm-size);line-height:var(--body-sm-line);padding:12px 0}\n.wb-loading{padding:10px 14px;color:var(--t-primary);background:var(--wb-mint-soft);border:1px solid var(--wb-mint-border);border-radius:var(--radius-default);font-size:var(--body-sm-size);font-weight:500}\n.wb-toast{position:fixed;right:24px;bottom:24px;z-index:1100;padding:10px 16px;border-radius:var(--radius-md);background:var(--t-inverse-surface);color:var(--t-inverse-on-surface);font-size:var(--body-sm-size);box-shadow:0 6px 20px color-mix(in srgb,var(--light-inverse-surface) 30%,transparent);animation:wb-enter var(--duration-surface-enter) var(--easing-surface-enter)}\n.oh-shell{max-width:1220px;margin:auto;padding:var(--page-margin)}\n.oh-head{display:flex;justify-content:space-between;gap:var(--gutter-md);align-items:center;margin-bottom:var(--gutter-lg)}\n.oh-heading{display:flex;gap:var(--gutter-md);align-items:center}\n.oh-mark{width:48px;height:48px;color:var(--t-primary)}\n.oh-mark svg{width:100%;height:100%}\n.oh-empty,.oh-note{padding:var(--gutter-xl);color:var(--t-on-surface-variant)}\n.oh-eyebrow{font-family:var(--font-mono);font-size:var(--mono-sm-size);color:var(--t-primary)}\n.oh-page [hidden]{display:none!important}\n\n@keyframes wb-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}\n@keyframes wb-drawer-enter{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}\n\n@container(max-width:1024px){\n  .wb-two-column,.wb-master-detail{grid-template-columns:1fr}\n  .wb-master-pane{position:static}\n  .wb-picks{grid-template-columns:repeat(3,minmax(0,1fr))}\n  .wb-global-status{max-width:100%;overflow-wrap:anywhere}\n  .wb-main{gap:var(--gutter-md)}\n  .wb-metric{padding:14px}\n}\n@container(max-width:768px){\n  .wb-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}\n  .wb-main{padding:var(--gutter-md)}\n  .wb-global{padding:8px var(--gutter-md)}\n  .wb-main-nav .wb-tabs{padding:0 var(--gutter-md)}\n  .wb-picks,.wb-timeline,.wb-two-equal,.oh-budget-preview{grid-template-columns:1fr}\n  .wb-task{align-items:start;flex-wrap:wrap}\n  .wb-task>.wb-button{margin-left:40px}\n  .wb-page-head h1,.oh-title{font-size:var(--display-md-mobile-size);line-height:var(--display-md-mobile-line)}\n  .wb-card-body,.wb-card-head{padding:var(--gutter-md)}\n  .wb-global-inner{align-items:start}\n  .wb-fields,.oh-fields{grid-template-columns:1fr}\n  .wb-modal-body,.wb-modal-foot{padding:var(--gutter-md)}\n  .wb-workspace,.wb-global select{max-width:220px}\n  .wb-table th,.wb-table td{padding:10px}\n  .wb-savebar{padding:12px var(--gutter-md)}\n  .wb-metric-value{font-size:20px}\n  .wb-page-head .wb-button{max-width:100%}\n  .wb-today .wb-two-column>.wb-stack{display:contents}\n  .wb-today .wb-two-column>.wb-stack>.wb-card:first-child{order:0}\n  .wb-today .wb-two-column>.wb-stack>.wb-card:last-child{order:1}\n  .wb-today .wb-two-column>.wb-card{order:2}\n}\n@media(prefers-reduced-motion:reduce){.oh-page *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}\n\n.oh-page .wb-closing { border-top: 1px solid var(--t-border); padding-top: 14px; display: grid; gap: 10px; min-width: 0; }\n.oh-page .wb-closing p { margin: 4px 0 0; }\n.oh-page .wb-closing code { overflow-wrap: anywhere; }\n.oh-page .wb-closing summary { cursor: pointer; }\n.oh-page .wb-file { position: relative; overflow: hidden; color: var(--t-primary); font-size: 13px; font-weight: 600; padding: 6px 8px; border-radius: 6px; }\n.oh-page .wb-file:focus-within { outline: 2px solid var(--t-primary); }\n.oh-page .wb-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n\n/* Settings and plan review use the same narrow-pane layout. */\n.oh-risk-grid,.oh-risk-stack,.oh-risk-inputs,.oh-setting-stats,.oh-evidence{display:grid;min-width:0;gap:12px}\n.oh-risk-stack{align-content:start}\n.oh-risk-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gutter-md)}\n.oh-risk-grid .oh-entry,.oh-trial{gap:10px}\n.oh-risk-grid .oh-toggle{min-height:0}\n.oh-risk-inputs{grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;align-items:end}\n.oh-risk-inputs .oh-field,.oh-risk-inputs .oh-control,.oh-setting-stats>*{min-width:0}\n.oh-risk-inputs :is(input,select):disabled{background:var(--t-track);border-color:var(--wb-border);color:var(--t-outline);cursor:not-allowed}\n.oh-evidence{padding:14px;background:var(--t-card-subtle);border-radius:var(--radius-md)}\n.oh-setting-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}\n.oh-setting-stats strong{display:block;font-size:var(--body-md-size);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}\n.oh-risk-grid .oh-setting-stats{grid-template-columns:repeat(2,minmax(0,1fr))}\n.oh-trial .oh-setting-stats{padding:10px 0;border-top:1px solid var(--wb-border)}\n.oh-trial .oh-setting-stats>div:nth-child(2n) strong,.oh-risk-grid .oh-setting-stats>div:last-child strong{color:var(--t-primary)}\n@container(max-width:840px){\n  .oh-risk-grid{grid-template-columns:1fr}\n}\n@container(max-width:620px){\n  .oh-setting-stats{grid-template-columns:repeat(2,minmax(0,1fr))}\n  .oh-risk-stack>.oh-risk-inputs,.oh-trial>.oh-risk-inputs,.oh-risk-grid .oh-risk-inputs{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}\n}\n";
     // END STITCH STYLES
 
     const StyleTag = () => h("style", { "data-oh": "styles", dangerouslySetInnerHTML: { __html: CSS } });
@@ -1047,10 +1095,13 @@ window.__ModuleLoader__.load({
     }
 
     const UNITS = {
+      "risk.singlePct":"%", "risk.portfolioPct":"%", "risk.normalGap":"%", "risk.elevatedGap":"%", "risk.highGap":"%",
+      "risk.quoteSeconds":"秒", "risk.slippageBps":"%", "params.limit_up_days":"日", "params.limit_up_bonus":"分",
       "capital": "元", "maxPositionPct": "%", "cashBufferPct": "%", "params.pct_min": "%", "params.pct_max": "%",
       "params.turnover_min": "%", "params.turnover_max": "%", "params.mv_min": "亿", "params.mv_max": "亿",
       "params.amp_min": "%", "params.amp_max": "%", "params.s7_ratio": "%", "plan.takeProfitGapPct": "%", "plan.stopLossGapPct": "%",
-      "params.min_score": "分", "params.min_amount_wan": "万", "params.min_list_bars": "根",
+      "params.min_score": "分", "params.min_amount_wan": "万", "params.min_list_bars": "根", "params.min_close_pos": "%",
+      "risk.minPosition": "%", "risk.maxPullback": "%", "risk.maxBias5": "%", "risk.maxBias20": "%", "risk.weakScore": "分",
       "params.max_bias_ma5": "%", "params.max_bias_ma20": "%", "params.max_tail_pullback": "%", "params.max_vol_expand": "倍",
     };
     function Control({ id, meta, value, disabled, onChange, t, invalid }) {
@@ -1097,7 +1148,53 @@ window.__ModuleLoader__.load({
           h("span", { className: "oh-range-sep", "aria-hidden": true }, "—"),
           h(Control, { id: maxId, meta: FIELD_META[maxId], value: draft[maxId], disabled, onChange: update(maxId), t, invalid: isInvalid(maxId) })));
     }
-    function ConfigEditor({ form, t, compact, served, embedded, closingTools }) {
+    function validNumber(id, raw) {
+      const { min, max, integer } = FIELD_META[id];
+      const value = Number(raw);
+      return raw !== "" && Number.isFinite(value) && (min === undefined || value >= min)
+        && (max === undefined || value <= max) && (!integer || Number.isInteger(value));
+    }
+
+    // Use only the archived plan here. Edits in the settings page are for future scans.
+    function entrySummary(plan) {
+      if (!plan?.risk || plan.baseline) return "";
+      const draft = toDraft(plan);
+      const rules = ENTRY_GROUPS.filter(g => g.id !== "risk.weakFilter" && draft[g.id])
+        .map(g => g.rule(g.fields.map(k => Number(draft[k]))));
+      if (plan.minScore > 0) {
+        const weak = plan.risk.weakFilter && plan.regime?.level === "weak";
+        rules.push((weak ? "弱市" : "") + "基础分 ≥ " + plan.minScore + " 分");
+      }
+      return rules.length ? "本批次门槛 · " + rules.join(" ｜ ") : "";
+    }
+
+    function EntryFilters({ draft, disabled, update, t, isInvalid }) {
+      const v1 = draft["params.scoring_version"] === "v1";
+      const base = v1 ? 0 : validNumber("params.min_score", draft["params.min_score"]) ? Number(draft["params.min_score"]) : null;
+      return h("div", { className: "oh-entry-grid" }, ENTRY_GROUPS.map(group => {
+        const { id, fields } = group;
+        const enabled = draft[id], weak = id === "risk.weakFilter";
+        const valid = fields.every(k => validNumber(k, draft[k])) && (!weak || base !== null);
+        const rule = !enabled ? "已关闭，保留参数" : valid ? group.rule(fields.map(k => Number(draft[k])), base)
+          : weak && base === null ? "请检查 03 中的常规最低基础分" : "请填写 0 到 100 之间的数值";
+        return h("section", { key: id, className: "oh-entry" + (enabled ? " active" : ""), "aria-labelledby": "title-" + id },
+          h("div", { className: "oh-entry-head" },
+            h("h3", { id: "title-" + id }, h("label", { htmlFor: "oh-" + id }, t(LABELS[id]))),
+            h("input", { id: "oh-" + id, className: "oh-entry-switch", type: "checkbox", role: "switch",
+              "aria-label": t(LABELS[id]), checked: enabled, disabled, onChange: e => update(id)(e.target.checked) })),
+          h("p", { className: "wb-small wb-muted" }, group.intro),
+          h("div", { className: "oh-entry-fields" },
+            fields.map(k => h(Field, { key: k, id: k, meta: FIELD_META[k], value: draft[k], t,
+              disabled: disabled || !enabled, onChange: update(k), invalid: isInvalid(k) || (enabled && !validNumber(k, draft[k])) })),
+            weak ? h("div", { className: "oh-entry-base wb-small wb-muted" },
+              h("span", null, v1 ? "常规最低基础分（V1）" : "常规最低基础分（见 03）"),
+              h("span", { className: "wb-mono" }, (base ?? "—") + " 分")) : null),
+          h("div", { className: "oh-entry-rule wb-small", "aria-live": "polite" }, rule),
+          h("div", { className: "oh-entry-help wb-small wb-muted" }, group.help.map(line => h("p", { key: line }, line))));
+      }));
+    }
+
+    function ConfigEditor({ form, t, compact, served, embedded, closingTools, state }) {
       const snapshot = useSnapshot(form);
       // 首次渲染就用已就绪的快照建草稿，避免先闪一帧“读取配置”
       const [draft, setDraft] = React.useState(() =>
@@ -1131,8 +1228,27 @@ window.__ModuleLoader__.load({
       }
 
       const writable = snapshot.writable !== false;
+      const savedDraft = toDraft(snapshot.value);
       const update = (field) => (next) => {
-        setDraft((current) => ({ ...current, [field]: next }));
+        setDraft((current) => {
+          const result = { ...current, [field]: next };
+          if (field === "geneMode") {
+            delete result.geneMode;
+            result["params.limit_up_enabled"] = next !== "off";
+            result["params.limit_up_required"] = next === "required";
+          }
+          if (!result["params.limit_up_enabled"] || result["params.scoring_version"] === "v1") {
+            for (const k of ["params.limit_up_days", "params.limit_up_bonus"]) {
+              if (!validNumber(k, result[k])) result[k] = savedDraft[k];
+            }
+          }
+          // Invalid unfinished inputs must not block saving a disabled filter.
+          if (next === false) {
+            const group = ENTRY_GROUPS.find(g => g.id === field);
+            for (const k of group?.fields ?? []) if (!validNumber(k, result[k])) result[k] = savedDraft[k];
+          }
+          return result;
+        });
         setDirty(true);
         setNote(null);
       };
@@ -1151,9 +1267,12 @@ window.__ModuleLoader__.load({
             next = String(raw).trim();
             if (!next || (meta.options && !meta.options.includes(next))) return { error: field };
           } else {
-            if (raw === "") return { error: field };
+            if (!validNumber(field, raw)) return { error: field };
             next = Number(raw);
-            if (!Number.isFinite(next) || (meta.min !== undefined && next < meta.min) || (meta.max !== undefined && next > meta.max) || (meta.integer && !Number.isInteger(next))) return { error: field };
+            if (meta.scale) {
+              if (next === Number(savedDraft[field])) continue;
+              next = Number((next / meta.scale).toPrecision(15));
+            }
           }
           if (!sameValue(next, current)) ops.push({ op: "set", path: field.split("."), value: next });
         }
@@ -1162,6 +1281,8 @@ window.__ModuleLoader__.load({
             return { error: prefix, fields: ["params." + prefix + "_min", "params." + prefix + "_max"], label: RANGE_LABELS[prefix] };
           }
         }
+        if(+draft["risk.normalGap"]>+draft["risk.elevatedGap"] || +draft["risk.elevatedGap"]>+draft["risk.highGap"])
+          return {error:"risk.highGap",label:"压力跌幅需按常规、偏高、高风险依次递增"};
         const validTime=(v)=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
         for(const id of ["plan.entryWindow","plan.exitWindow"]){const pair=String(draft[id]).split("-");if(pair.length!==2||!pair.every(validTime)||pair[0]>=pair[1])return {error:id};}
         if(!validTime(draft["plan.forceExitTime"]))return {error:"plan.forceExitTime"};
@@ -1215,6 +1336,17 @@ window.__ModuleLoader__.load({
         setDraft(defaults);
         setDirty(true);
         setNote({ text: "已填入默认策略参数（保留当前行情接口），点击「保存设置」后生效。", kind: null });
+      };
+      const applyEntryPreset = () => {
+        const preset = toDraft({ risk: {} });
+        const patch = {};
+        for (const group of ENTRY_GROUPS) {
+          patch[group.id] = true;
+          for (const id of group.fields) patch[id] = preset[id];
+        }
+        setDraft(current => ({ ...current, ...patch }));
+        setDirty(true);
+        setNote({ text: "已填入三组过滤预设。保存后重新选股生效。", kind: null });
       };
       const applyBoardPreset = (kind) => {
         const presets = {
@@ -1286,17 +1418,30 @@ window.__ModuleLoader__.load({
             field("params.max_corr"),
             field("params.regime_control"),
           ],
-          hint: "切换为 v1 将严格按原 Python 阶梯基准打分；v2 启用连续健康带、收盘防上影、乖离率与市场情绪自动减仓。",
+          hint: "「评分用」参数参与 V2 评分和深度校验。要直接排除不达标的候选，请调整下方「建仓资格过滤」。",
         },
-        ...FACTORS.map((factor, i) => ({
+        {
+          id:"oh-risk",short:"账户风控",title:"V2.1 · 账户风控",
+          subtitle:"按当前草稿试算。保存后重新选股，历史计划保留原参数。",
+          content:h(RiskSettings, { draft, disabled: !writable || busy, update, t, isInvalid, state })
+        },
+        {
+          id: "oh-experiments", short: "建仓过滤", title: "建仓资格过滤",
+          subtitle: "已开启 " + ENTRY_GROUPS.filter(g => draft[g.id]).length + " / 3 组 · 候选须通过所有已启用的条件，原始评分保持不变。",
+          action: h(WorkbenchUI.Button, { sm: true, disabled: !writable || busy, onClick: applyEntryPreset }, "套用三组过滤预设"),
+          content: h(EntryFilters, { draft, disabled: !writable || busy, update, t, isInvalid }),
+          hint: "缺少已启用条件所需的数据时，该股不入计划。保存后重新选股生效，可在「建仓计划」查看未通过原因。过滤阈值不改变压力跌幅分档。"
+        },
+        ...FACTORS.map(factor => ({
           id: "oh-factor-" + factor.id,
           short: factor.name,
           title: "扩展策略因子 · " + factor.name,
           subtitle: draft["params.scoring_version"] === "v1" ? "v1 不使用扩展因子" : factor.description,
+          content: factor.id === "limit_up_gene" ? h(GeneSettings, {draft, disabled: !writable || busy, update, t, isInvalid, state}) : null,
           items: factor.fields.map(item => field("params." + item.param)),
-          hint: "只改变候选排名。基础分仍决定建仓门槛和仓位。开启必选后，缺数据或未命中都会剔除。",
-          tools: i === 0 ? closingTools : null,
         })),
+        ...(closingTools ? [{ id:"oh-data", short:"数据管理", title:"数据管理",
+          subtitle:"采集与导入使用已保存的行情源。补充数据后，请重新选股。", content:closingTools }] : []),
         {
           id: "oh-sec-3",
           short: "04 资金仓位",
@@ -1344,7 +1489,7 @@ window.__ModuleLoader__.load({
         const el = document.getElementById(id);
         el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       };
-      const changed = ALL_FIELDS.filter((id)=>!sameValue(draft[id],toDraft(snapshot.value)[id])).length;
+      const changed = ALL_FIELDS.filter((id)=>!sameValue(draft[id],savedDraft[id])).length;
       const {Card,Button}=WorkbenchUI;
       const renderGroup = (group) => {
         if (group.collapsible) {
@@ -1355,7 +1500,7 @@ window.__ModuleLoader__.load({
             h("div", { className: "wb-card-body" }, h("div", { className: "wb-stack" }, h("div", { className: "wb-fields" }, group.items), group.hint ? h("p", { className: "wb-small wb-muted" }, group.hint) : null, group.tools ?? null)));
         }
         return h("div", { key: group.title, id: group.id, style: { scrollMarginTop: "112px" } },
-          h(Card, { title: group.title, subtitle: group.subtitle }, h("div", { className: "wb-stack" }, group.extra ?? null, h("div", { className: "wb-fields" }, group.items), group.hint ? h("p", { className: "wb-small wb-muted" }, group.hint) : null, group.tools ?? null)));
+          h(Card, { title: group.title, subtitle: group.subtitle, action: group.action }, h("div", { className: "wb-stack" }, group.extra ?? null, group.content ?? h("div", { className: "wb-fields" }, group.items), group.hint ? h("p", { className: "wb-small wb-muted" }, group.hint) : null, group.tools ?? null)));
       };
       const content=h("div",{className:"wb-settings"},
         h("nav",{className:"oh-anchor-bar","aria-label":"策略设置快速导航"},
@@ -1390,7 +1535,7 @@ window.__ModuleLoader__.load({
     /** 通过宿主既有 Connection RPC 访问插件服务，兼容桌面IPC和Web认证。 */
     function createDashboardData(ctx) {
       let snapshot = { status: "idle", records: [], selected: null, latestId: null, error: null, warnings: [], account: null, busy: false };
-      let generation = 0, controller = null, lastInput = null, mutation = false;
+      let generation = 0, controller = null, lastInput = null, mutation = false, filters = {};
       const listeners = new Set();
       const publish = (next) => { snapshot = { ...snapshot, ...next }; for (const fn of listeners) fn(); };
       const call = async (method, request, signal) => {
@@ -1411,13 +1556,15 @@ window.__ModuleLoader__.load({
         return result.value;
       };
       const load = async (input, recommendationId, internal = false) => {
-        if (mutation && !internal) return;
+        if (mutation && !internal && input?.sessionId===lastInput?.sessionId && input?.research===lastInput?.research && input?.stateDir===lastInput?.stateDir) return;
         const seq = ++generation; controller?.abort(); controller = new AbortController();
-        const signal = controller.signal, changed = input?.sessionId !== lastInput?.sessionId; lastInput = input;
-        if (!input?.sessionId) { publish({ status: "empty", records: [], selected: null, account: null, error: null, latestId: null, linkedOrders: [], warnings: [], failedCodes: [], positionQuotes: [] }); return; }
-        publish({ status: "loading", error: null, ...(changed ? { selected: null, records: [], account: null, linkedOrders: [], failedCodes: [], positionQuotes: [], warnings: [] } : {}) });
+        const signal = controller.signal, changed = input?.sessionId !== lastInput?.sessionId || input?.research !== lastInput?.research || input?.stateDir!==lastInput?.stateDir;
+        if(changed) filters={};
+        lastInput = input;
+        if (!input?.sessionId) { publish({ status: "empty", records: [], selected: null, account: null, exposure: null, error: null, latestId: null, linkedOrders: [], warnings: [], failedCodes: [], positionQuotes: [] }); return; }
+        publish({ status: "loading", error: null, ...(changed ? { selected: null, records: [], account: null, exposure: null, linkedOrders: [], failedCodes: [], positionQuotes: [], warnings: [] } : {}) });
         try {
-          const value = await call("dashboard", { sessionId: input.sessionId, ...(recommendationId ? { recommendationId } : {}) }, signal);
+          const value = await call("dashboard", { sessionId: input.sessionId,filters, ...(recommendationId ? { recommendationId } : {}) }, signal);
           if (seq === generation) publish({ ...value, status: "ready", error: null });
         } catch (error) { if (!signal.aborted && seq === generation) publish({ status: "failed", error: error.message }); }
       };
@@ -1425,16 +1572,17 @@ window.__ModuleLoader__.load({
         if (mutation) throw new Error("操作正在处理中，请勿重复提交");
         if (!lastInput?.sessionId) throw new Error("请先选择工作会话");
         mutation = true; generation++; controller?.abort(); publish({ busy: true, error: null, action: method });
-        const scopeId = lastInput.sessionId;
+        const scope=lastInput, scopeId = scope.sessionId;
         try {
           const value = await call(method, { ...args, sessionId: scopeId });
-          if (lastInput.sessionId === scopeId) {
+          if (lastInput===scope) {
             await load(lastInput, value.recommendationId ?? snapshot.selected?.record.id, true);
+            if(lastInput!==scope)return value;
             if (method === "refreshPnl") publish({ failedCodes: value.failedCodes ?? [], positionQuotes: value.positionQuotes ?? [] });
             if (value.warnings?.length) publish({ warnings: value.warnings });
           }
           return value;
-        } catch (error) { publish({ error: error.message }); throw error; }
+        } catch (error) { if(lastInput===scope)publish({ error: error.message }); throw error; }
         finally { mutation = false; publish({ busy: false, action: null }); }
       };
       return { getSnapshot: () => snapshot, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }, load,
@@ -1444,12 +1592,14 @@ window.__ModuleLoader__.load({
         cancel(orderId) { return mutate("cancelOrder", { orderId }); }, refreshPnl() { return mutate("refreshPnl", {}); },
         generate() { return mutate("generateRecommendations", {}); },
         closingData(action, input) { return mutate("closingData", { action, input }); },
+        filterAudit(next){filters=next;return load(lastInput,snapshot.selected?.record.id);},
+        research(args) {return mutate("evaluateOutcomes",args);},
         evaluateOutcomes(limit = 80) { return mutate("evaluateOutcomes", { limit }); },
         stockDetails(args) {
           if (!lastInput?.sessionId) return Promise.reject(new Error("请先选择工作区"));
           const selected = snapshot.selected, screen = selected?.screen;
           const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" }).format(new Date());
-          if (screen && args.recommendationId === selected.record.id && (selected.record.id !== snapshot.latestId || screen.tradeDate !== today)) {
+          if (screen && !screen.archive && args.recommendationId === selected.record.id && (selected.record.id !== snapshot.latestId || screen.tradeDate !== today)) {
             const pick = screen.top.find((p) => p.code === args.code);
             if (!pick) return Promise.reject(new Error("股票不在所选推荐批次中"));
             // 历史详情已由认证 dashboard 返回；只读取当时归档，不依赖新增行情 RPC。
@@ -1462,10 +1612,228 @@ window.__ModuleLoader__.load({
     }
 
     // BEGIN STITCH COMPONENTS
+    const Sizing = (() => {
+/** 金额按分计算。计划、订单和工作台试算共享这些纯函数。 */
+function feeCents(side, gross, fees) {
+  return Math.max(Math.round(gross*fees.commissionRate),Math.round(fees.minCommission*100))
+    + Math.round(gross*fees.transferFeeRate) + (side==="sell" ? Math.round(gross*fees.stampDutyRate) : 0);
+}
+function pressureCents(priceCents, shares, gap, fees, bps=0) {
+  if (!shares) return 0;
+  const gross=priceCents*shares, exit=Math.floor(gross*(100-gap)/100);
+  return gross-exit+feeCents("buy",gross,fees)+feeCents("sell",exit,fees)+Math.ceil((gross+exit)*bps/10000);
+}
+const riskLimit = (equityCents,pct)=>Math.floor(equityCents*pct/100);
+const totalBudget = (capital,buffer,scale)=>Math.floor(capital*(100-buffer)*scale/100);
+
+function gapForTier(tier, risk) {
+  return tier === "常规" ? risk.normalGap : tier === "偏高" ? risk.elevatedGap : risk.highGap;
+}
+
+// equity、capital 为元，账本占用及所有返回额度为分。
+function budgetLimits(params, capital, account, scale, risk, planCap = Infinity) {
+  const equity = Math.round((account?.equity ?? capital) * 100);
+  const funds = Math.min(equity, Math.round(capital * 100));
+  const single = riskLimit(equity, risk.singlePct), portfolio = riskLimit(equity, risk.portfolioPct);
+  const budget = Math.min(planCap, totalBudget(funds, params.cashBufferPct, scale));
+  const freeCash = (account?.cashCents ?? funds) - (account?.pendingCents ?? 0) - Math.ceil(equity * params.cashBufferPct / 100);
+  return {
+    single, portfolio, budget, baseBudget:totalBudget(funds,params.cashBufferPct,1),
+    available:Math.max(0,Math.min(budget-(account?.occupiedCents??0),freeCash)),
+    perNameCap:riskLimit(funds,params.maxPositionPct),
+    remainingRisk:Math.max(0,portfolio-(account?.riskCents??0)),
+  };
+}
+
+function sizeLots(price, targetBudget, gap, fees, bps, lossLimit) {
+  const cents = Math.round(price * 100);
+  if (!(cents > 0) || !Number.isSafeInteger(cents) || !Number.isSafeInteger(Math.round(targetBudget * 100))) {
+    return { originalShares:0, shares:0, loss:0 };
+  }
+  // 以整手为单位二分搜索，避免低股价或大额输入造成逐手减仓卡顿。
+  function lastFit(max, fits) {
+    let lo = 0, hi = max;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (fits(mid * 100)) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo * 100;
+  }
+  const stress = n => pressureCents(cents,n,gap,fees,bps);
+  const originalShares = lastFit(Math.max(0, Math.floor(targetBudget / price / 100)),
+    n => n * price + feeCents("buy",Math.round(n * price * 100),fees)/100 <= targetBudget);
+  const shares = lastFit(originalShares / 100, n => stress(n) <= lossLimit);
+  return { originalShares, shares, loss:stress(shares) };
+}
+
+return { budgetLimits, sizeLots, pressureCents, gapForTier }; })();
+// Bundled alongside ConfigEditor. Trial inputs are local and never become settings or orders.
+function settingInput(props, id, label, inactive = false) {
+  const {draft, disabled, update, t, isInvalid} = props;
+  return h(Field, {key:id, id, label, meta:FIELD_META[id], value:draft[id], disabled:disabled || inactive,
+    onChange:update(id), t, invalid:isInvalid(id)});
+}
+function localSelect(id, label, value, options, onChange, disabled = false) {
+  return h("div", {className:"oh-field"}, h("label", {htmlFor:id}, label),
+    h("div", {className:"oh-control"}, h("select", {id, value, disabled, onChange:e=>onChange(e.target.value)},
+      options.map(([key,name])=>h("option", {key,value:key}, name)))));
+}
+const settingHelp = text => h("p", {className:"wb-small wb-muted"}, text);
+const settingRule = text => h("p", {className:"oh-entry-rule wb-small"}, text);
+const exactMoney = cents => Number.isFinite(cents)
+  ? "¥" + (cents/100).toLocaleString("zh-CN", {minimumFractionDigits:2,maximumFractionDigits:2}) : "—";
+function settingStats(items) {
+  return h("div", {className:"oh-setting-stats"}, items.map(([label,value]) =>
+    h("div", {key:label}, h("span", {className:"wb-small wb-muted"}, label), h("strong", {className:"wb-mono"}, value))));
+}
+
+function GeneSettings(props) {
+  const {draft, disabled, update, state} = props;
+  const v1 = draft["params.scoring_version"] === "v1";
+  const mode = !draft["params.limit_up_enabled"] ? "off" : draft["params.limit_up_required"] ? "required" : "bonus";
+  const inactive = v1 || mode === "off";
+  const days = draft["params.limit_up_days"], bonus = draft["params.limit_up_bonus"];
+  const rule = v1 ? "V1 不使用涨停因子。切回 V2 后恢复设置。" : inactive ? "已关闭排名加分与必选，保留回看天数和分值。"
+    : !validNumber("params.limit_up_days", days) || !validNumber("params.limit_up_bonus", bonus)
+    ? "回看天数填 1–120 的整数，加分填 0–100 的整数。"
+    : "前 " + days + " 个交易日有收盘封板，排名加 " + bonus + " 分。" +
+      (mode === "required" ? "未命中或未评估均剔除。" : "未命中或未评估不加分，仍可入选。");
+  const screen = state?.selected?.screen;
+  const old = (screen?.top ?? []).map(p=>p.factors?.limit_up_gene).filter(Boolean);
+  const oldDays = old[0]?.params?.days;
+  const stats = screen?.stats?.limitUp ?? (old.length && oldDays ? {
+    days:oldDays, total:old.length, hits:old.filter(x=>x.pass===true).length,
+    complete:old.filter(x=>x.checkedDays===oldDays).length, unknown:old.filter(x=>x.pass==null).length
+  } : null);
+  return h("div", {className:"oh-risk-stack"},
+    h("div", {className:"oh-risk-inputs"},
+      localSelect("oh-gene-mode","参与方式",mode,[["off","关闭"],["bonus","排名加分"],["required","必须满足并加分"]],update("geneMode"),disabled || v1),
+      settingInput(props,"params.limit_up_days","回看交易日",inactive),
+      settingInput(props,"params.limit_up_bonus","命中加分",inactive)),
+    settingRule(rule),
+    settingHelp("同一只股票多次封板只加一次。排名加分不计入建仓基础分或仓位权重。连板风险始终独立检查前 5 个交易日。"),
+    stats ? h("section", {className:"oh-evidence"},
+      h("h3",null, "已选批次 · ", screen.tradeDate, " · ", screen.stats?.limitUp ? "深度校验" : "候选榜已记录样本", " · 回看 ", stats.days, " 日"),
+      settingStats([["完整覆盖", stats.complete + " / " + stats.total + " 只"], ["命中", stats.hits + " 只"],
+        ["未命中", (stats.total-stats.hits-stats.unknown) + " 只"], ["未评估", stats.unknown + " 只"]]),
+      settingHelp("有确切封板记录即可命中。未发现封板且覆盖不足记为未评估。此处保留原批次结果，修改草稿不会重扫。"))
+      : settingHelp(screen ? "该批次未记录涨停评估结果，保存后重新选股可查看覆盖情况。" : "选股后可查看所选批次的覆盖和命中情况。"));
+}
+
+function riskScenario(draft, state) {
+  const number = id => Number(draft[id]);
+  const fields = ["capital","topN","maxPositionPct","cashBufferPct","risk.singlePct","risk.portfolioPct",
+    "risk.normalGap","risk.elevatedGap","risk.highGap","risk.slippageBps",
+    "fees.commissionRate","fees.minCommission","fees.stampDutyRate","fees.transferFeeRate"];
+  if (!fields.every(id=>validNumber(id,draft[id]))) return null;
+  const risk = Object.fromEntries(["singlePct","portfolioPct","normalGap","elevatedGap","highGap"].map(k=>[k,number("risk."+k)]));
+  if (risk.normalGap > risk.elevatedGap || risk.elevatedGap > risk.highGap) return null;
+  const fees = Object.fromEntries(fields.filter(k=>k.startsWith("fees.")).map(k=>[k.slice(5),number(k)]));
+  const bps = Number((number("risk.slippageBps") / FIELD_META["risk.slippageBps"].scale).toPrecision(15));
+  const params = {cashBufferPct:number("cashBufferPct"),maxPositionPct:number("maxPositionPct")};
+  const capital = number("capital");
+  const regime = state?.selected?.screen?.market?.regime ?? state?.selected?.plan?.regime;
+  const control = draft["params.scoring_version"] === "v2" && draft["params.regime_control"];
+  const scale = control && Number.isFinite(regime?.budgetScale) ? Math.max(0,Math.min(1,regime.budgetScale)) : 1;
+  const exp = state?.exposure;
+  const sameMode = ["ready","loading"].includes(state?.status) && state.account && !!state.account.research === draft["risk.research"];
+  const usable = sameMode && Number.isFinite(exp?.equity) && exp.exposures?.every(x=>x.tier && x.priceCents>0 && x.shares>0);
+  // Revalue existing holdings and pending buys with the edited gaps, fees and slippage.
+  const account = usable ? {...exp, riskCents:exp.exposures.reduce((sum,x)=>sum+Sizing.pressureCents(
+    x.priceCents,x.shares,Sizing.gapForTier(x.tier,risk),fees,bps),0)} : null;
+  const limits = Sizing.budgetLimits(params,capital,account,scale,risk);
+  return {risk, fees, bps, account, limits, equity:account?.equity ?? capital, scale, regime:control ? regime : null};
+}
+
+function LotTrial({draft, scenario, screen}) {
+  const picks = (screen?.top ?? []).filter(p=>p.price>0);
+  const [source, setSource] = React.useState(picks[0]?.code ?? "");
+  const [manual, setManual] = React.useState("20");
+  const [override, setOverride] = React.useState("");
+  const pick = picks.find(p=>p.code===source);
+  const price = pick ? pick.price : Number(manual);
+  const tier = override || pick?.risk?.tier || "常规";
+  const changeSource = value => { setSource(value); setOverride(""); };
+  let result = null;
+  if (scenario && price>0 && Number.isSafeInteger(Math.round(price*100)) && Math.abs(price*100-Math.round(price*100))<1e-6) {
+    const {risk,fees,bps,account,limits,regime,scale} = scenario;
+    const gap = Sizing.gapForTier(tier,risk);
+    const held = account?.exposures ?? [];
+    const blocked = held.length >= Number(draft.topN) ? "持仓及待确认名额已满" :
+      pick && held.some(x=>x.code===pick.code) ? "已持有或待确认，不重复建仓" : "";
+    const target = blocked ? 0 : Math.min(limits.available,limits.perNameCap,limits.budget/(draft["risk.redistribute"] ? 1 : Number(draft.topN)));
+    const cap = Math.min(limits.single,limits.remainingRisk);
+    const lots = Sizing.sizeLots(price,target/100,gap,fees,bps,cap);
+    const one = Sizing.pressureCents(Math.round(price*100),100,gap,fees,bps);
+    const reason = blocked || (!lots.originalShares ? "资金不足一手（含买入费用）" :
+      lots.shares < lots.originalShares ? (cap===limits.remainingRisk ? "受组合剩余风险限制" : "受单票压力上限限制") : "受资金和整手限制");
+    result = h("div",{className:"oh-risk-stack","aria-live":"polite"},
+      settingHelp((regime?.label ?? "未应用市场缩放") + " × " + scale + " · 单票资金上限 " + exactMoney(Math.floor(target)) +
+        " · 可承担压力 " + exactMoney(cap) + " · 跌幅 " + gap + "%"),
+      settingStats([["仅按资金", lots.originalShares + " 股"], ["压力约束后",lots.shares + " 股"],
+        ["单买一手的压力损失",exactMoney(one)], ["本次压力损失",exactMoney(lots.loss)]]),
+      settingRule(reason + "。按单只入选、100 股一手试算，含买卖费用和双边滑点。"));
+  }
+  return h("section",{className:"oh-entry active oh-trial",id:"oh-trial"},
+    h("div",{className:"wb-between"},h("h3",null,"单票仓位试算"),h("span",{className:"wb-badge neutral"},"仅试算 · 不下单")),
+    h("div",{className:"oh-risk-inputs"},
+      localSelect("oh-trial-source",screen ? "价格来源 · " + screen.tradeDate : "价格来源",pick?.code ?? "",
+        [["","自定义价格"],...picks.map(p=>[p.code,p.name+" · "+p.code])],changeSource),
+      h("div",{className:"oh-field"},h("label",{htmlFor:"oh-trial-price"}, "每股价格（元）"),
+        h("div",{className:"oh-control"},h("input",{id:"oh-trial-price",type:"number",min:0.01,step:0.01,value:pick ? price : manual,disabled:!!pick,onChange:e=>setManual(e.target.value)}))),
+      localSelect("oh-trial-tier","压力档位",tier,[["常规","常规"],["偏高","偏高"],["高","高风险"]],setOverride)),
+    pick ? settingHelp("批次档位 · " + (pick.risk?.tier ?? "未记录，默认试算常规") + "　" +
+      (pick.risk?.notes?.join("、") || "已评估项未触发预警") +
+      (pick.tail?.limitUpCoverage == null ? " · 旧批次未记录独立连板覆盖" : pick.tail.consecutive === null ? " · 连板未评估" : "")) : null,
+    result ?? settingHelp("请检查价格（精确到分）、资金、压力档位与费用设置。"),
+    settingHelp((pick ? "采用批次快照价格，档位可切换。" : "") + "实际计划还会检查建仓资格、相关性、多票权重和过滤前预算。"));
+}
+
+function RiskSettings(props) {
+  const {draft,state} = props;
+  const research = draft["risk.research"];
+  const scenario = riskScenario(draft,state);
+  const limits = scenario?.limits, occupied = scenario?.account?.riskCents ?? 0;
+  const screen = state?.selected?.screen;
+  const input = (key,label) => settingInput(props,"risk."+key,label);
+  const row = (...children) => h("div",{className:"oh-risk-inputs"},...children);
+  const section = (title,...children) => h("section",{className:"oh-entry"},h("h3",null,title),...children);
+  return h("div",{className:"oh-risk-stack"},
+    h("div",{className:"oh-risk-grid"},
+      section("账户与执行模式",
+        input("research","独立研究模式"),
+        h("p",{className:research ? "wb-notice" : "wb-notice ok"}, research
+          ? "独立研究 · 资金与持仓独立，共享推荐。允许盘后或计划外模拟，压力预算仅供参考。仍校验交易日、T+1、现金和仓位。"
+          : "实时模拟 · 只按有效计划在买入窗口内建仓。下单和确认时复核账户与行情。"),
+        input("quoteSeconds","实时报价有效期"),
+        settingHelp("实时模式从行情时间起计，限制选股快照和交易报价。研究订单从创建或重新报价起 120 秒内确认。")),
+      section("隔夜风险预算",
+        scenario ? settingRule((scenario.account ? (research ? "研究账户" : "实时模拟账户") + "净资产 " : "示例 · 未读取同模式账户，按策略本金 ") + exactMoney(scenario.equity*100))
+          : settingHelp("请检查资金、费用与压力跌幅，常规 ≤ 偏高 ≤ 高风险。"),
+        row(input("singlePct","单票上限 · 净资产占比"),input("portfolioPct","组合上限 · 净资产占比")),
+        limits ? settingStats([["单票上限",exactMoney(limits.single)],["组合上限",exactMoney(limits.portfolio)],
+          ["已占用压力",exactMoney(occupied)], ["组合剩余风险",exactMoney(limits.remainingRisk)]]) : null,
+        limits && occupied > limits.portfolio ? h("p",{className:"wb-notice error"},"组合压力已超额 ",exactMoney(occupied-limits.portfolio)) : null,
+        settingHelp("占用含持仓和待确认买入，按草稿重估。单票还受组合剩余风险限制。")),
+      section("压力跌幅分档",
+        row(input("normalGap","常规 · 0 项"),input("elevatedGap","偏高 · 1 项"),input("highGap","高风险 · ≥2 项")),
+        settingHelp("每满足一条计一项。振幅 ≥ 7%、MA20 正乖离 > 12%、选股日前 5 个交易日中相邻两日收盘封板、高点回落 > 1.5%、最近 5 分钟下跌且成交量 ≥ 前 5 分钟的 1.5 倍。"),
+        settingHelp("判定条件固定，独立于建仓过滤和涨停加分。压力跌幅用于估算，实际亏损可能更大。")),
+      section("仓位分配与成本",
+        input("redistribute","允许使用空余名额预算"),
+        settingHelp(draft["risk.redistribute"] ? "可重分配空余名额预算，仍受单票市值、现金和压力上限约束。"
+          : "每只最多使用市场调整后预算的 1 / " + (draft.topN || "持股上限") + "，过滤后不追加分配。"),
+        input("slippageBps","单边滑点"),
+        settingHelp((validNumber("risk.slippageBps",draft["risk.slippageBps"]) ? Number((+draft["risk.slippageBps"]*100).toPrecision(15))+" 基点。" : "") +
+          "买卖两端各计一次，用于压力估算与研究回测。模拟成交按确认报价记账。"))),
+    h(LotTrial,{key:state?.selected?.record?.id ?? "custom",draft,scenario,screen}));
+}
+
 /** Stitch component structures and live workbench. Bundled into the host's single-file client. */
 function createWorkbench(React, services) {
   const h = React.createElement;
-  const { useSnapshot, pickForm, configService, ConfigEditor, StyleTag } = services;
+  const { useSnapshot, pickForm, configService, ConfigEditor, StyleTag, entrySummary, Sizing } = services;
   const STEP_KEYS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
   const date = (value = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(value));
   const shiftDate = (days) => date(Date.now() + days * 86400000);
@@ -1507,6 +1875,12 @@ function createWorkbench(React, services) {
     h('div', { key: f.id, className: 'wb-small', title: f.desc }, h(Badge, {
       tone: f.pass ? 'primary' : f.pass === null ? 'warning' : 'neutral',
     }, f.name, ' · ', f.value, f.awarded ? ' +' + f.awarded : ''), h('div', { className: 'wb-muted' }, f.desc)));
+  const streakEvidence = p => {
+    const t=p.tail;
+    if (!Number.isInteger(t?.limitUpCoverage)) return '旧批次未记录独立连板覆盖';
+    const status=t.consecutive === null ? '连板未评估' : t.consecutive ? '确认连板' : '未发现连板';
+    return status + ' · 已覆盖 ' + t.limitUpCoverage + '/5 日' + (t.limitUpDays?.length ? ' · 封板日 ' + t.limitUpDays.join('、') : '');
+  };
   const change = (p) => p.pct ?? p.pctChange;
   const mono = (v, props = {}) => h('span', { className: 'wb-mono', ...props }, v);
   const pnl = (v, percent = false, withYuan = false) => h('span', { className: 'wb-mono ' + (v > 0 ? 'wb-rise' : v < 0 ? 'wb-fall' : '') }, percent ? pct(v) : withYuan ? signedMoney(v) : (v > 0 ? '+' : '') + number(v));
@@ -1597,7 +1971,7 @@ function createWorkbench(React, services) {
     const realPct = account?.initialCapital > 0 && account?.realizedPnl != null ? account.realizedPnl / account.initialCapital * 100 : null;
     const cards = [
       ['总权益', money(account?.equity), '含当前持仓估值', null, null],
-      ['可用现金', money(account?.cash), '待确认订单不冻结资金', null, null],
+      ['账面现金', money(account?.cash), account?.research?'独立研究资金':'待确认买单已预留额度', null, null],
       ['当前浮动盈亏', signedMoney(account?.unrealizedPnl), '按最近一次有效估值', account?.unrealizedPnl, unrealPct],
       ['累计已实现盈亏', signedMoney(account?.realizedPnl), '已扣除买卖费用', account?.realizedPnl, realPct],
     ];
@@ -1754,7 +2128,27 @@ function createWorkbench(React, services) {
           h('circle', { cx: x(valid[0]), cy: y(valid[0].y), r: 4, fill: 'var(--t-primary)' }),
           h('text', { x: x(valid[0]), y: y(valid[0].y) - 12, textAnchor: 'middle' }, money(valid[0].y))) : null));
   }
-  function StockDrawer({ pick, picks = [], plan, canTrade, busy, recommendationId, data, onSelect, onOrder, onClose }) {
+  function Scenario({pick,data,busy}) {
+    const [expanded,setExpanded]=React.useState(false);
+    const [values,setValues]=React.useState({entryPrice:String(pick.price),exitPrice:'',shares:'100'});
+    const [result,setResult]=React.useState(null),[error,setError]=React.useState('');
+    const run=async()=>{
+      try{
+        const args=Object.fromEntries(Object.entries(values).map(([k,v])=>[k,Number(v)]));
+        setResult(await data.research({action:'scenario',...args}));
+      }catch(e){setError(e.message);}
+    };
+    return h('div',{className:'wb-notice'},
+      h(Button,{quiet:true,sm:true,'aria-expanded':expanded,onClick:()=>setExpanded(!expanded)},'研究 · 指定价测算（不记账）'),
+      expanded?h('div',{className:'wb-row',style:{flexWrap:'wrap',marginTop:'8px'}},
+        ...Object.entries({entryPrice:'假设买价',exitPrice:'假设卖价',shares:'股数'}).map(([key,label])=>
+          h('label',{key,className:'wb-small'},label+' ',h('input',{className:'wb-input',style:{width:'92px'},type:'number',
+            step:key==='shares'?100:0.01,value:values[key],disabled:busy,onChange:e=>{setError('');setResult(null);setValues({...values,[key]:e.target.value});}}))),
+        h(Button,{sm:true,disabled:busy||!values.exitPrice,onClick:run},'测算净盈亏')):null,
+      expanded && error?h('p',{role:'alert'},error):null,
+      expanded && result?h('p',{className:'wb-small'},'假设净盈亏 ',signedMoney(result.net),' · 费用 ',money(result.fees),' · 滑点 ',money(result.slippage),' · ',pct(result.returnPct)):null);
+  }
+  function StockDrawer({ research, pick, picks = [], plan, canTrade, busy, recommendationId, data, onSelect, onOrder, onClose }) {
     const [detail, setDetail] = React.useState(null), [error, setError] = React.useState(null), [chartTab, setChartTab] = React.useState('minutes');
     React.useEffect(() => {
       let cancelled = false; setDetail(null); setError(null);
@@ -1784,27 +2178,37 @@ function createWorkbench(React, services) {
     });
     const tailIndex = points.findIndex((p) => p.rawTime >= '1430');
     const allocation = (plan?.allocation ?? []).find((a) => a.code === pick.code);
+    const skipped = plan?.skipped?.find(a => a.code === pick.code);
+    const entryRules = entrySummary(plan);
     const navControls = hasNav ? h('div', { className: 'wb-row' },
       mono(`${idx + 1}/${picks.length}`, { className: 'wb-mono wb-small wb-muted', title: '支持键盘 ← / → 切换候选' }),
       h(Button, { sm: true, icon: true, 'aria-label': '上一只', title: '上一只 (←)', disabled: idx <= 0, onClick: () => onSelect(picks[idx - 1]) }, '‹'),
       h(Button, { sm: true, icon: true, 'aria-label': '下一只', title: '下一只 (→)', disabled: idx >= picks.length - 1, onClick: () => onSelect(picks[idx + 1]) }, '›')) : null;
     const footer = h('div', { className: 'wb-between' },
       h('div', { className: 'wb-small wb-muted' },
-        !canTrade ? '历史批次仅支持复盘查看，不提供买入' :
+        !canTrade ? '当前批次无法买入' :
         allocation ? h('span', null, '计划建仓 ', mono(number(allocation.shares, 0) + ' 股'), ' · 约 ', mono(money(allocation.cost))) :
-        '未分配计划股数 · 可按 100 股整手准备买入'),
+        research?'独立研究账本 · 可做计划外测算':'未进入建仓计划'),
       onOrder ? h(Button, {
         primary: true,
-        disabled: busy || !canTrade,
+        disabled: busy || !canTrade || (!research && !allocation),
         onClick: () => { onClose(); onOrder({ code: pick.code, name: pick.name, side: 'buy', shares: allocation?.shares ?? 100, price: pick.price }); },
       }, '准备模拟买入') : null);
     return h(Modal, { id: 'wb-stock-detail', title: pick.name + ' · ' + pick.code, headAction: navControls, footer, drawer: true, backdropClose: true, onClose },
       h('div', { className: 'wb-between' },
         h('div', { className: 'wb-row' }, mono(money(pick.price), { className: 'wb-mono wb-pick-score', style: { color: 'var(--t-on-surface)' } }), pnl(change(pick), true)),
         h('div', { className: 'wb-row' }, h(StepDots, { steps: pick.steps }), h(Badge, { tone: 'primary' }, mono(number(score(pick), 0) + ' / 100')))),
+      skipped ? h(Notice, null, h('strong', null, '本批次未入计划'), h('p', null, skipped.reason)) : null,
+      entryRules ? h('p', { className: 'wb-small wb-muted' }, entryRules) : null,
+      research?h(Scenario,{key:pick.code,busy,data,pick}):null,
+      pick.risk ? h('div',{className:'wb-estimate wb-small'},
+        h(Badge,{tone:pick.risk.tier==='高'?'danger':'neutral'},pick.risk.tier+'风险 · 压力跌幅 '+pick.risk.gap+'%'),
+        h('span',null,pick.risk.notes.join(' · ') || '已评估项未触发预警'),
+        h('span',null,streakEvidence(pick)),
+        h('span',null,'距高点回落 ',pct(pick.risk.pullback),' · 尾盘5分钟 ',pct(pick.tail?.return5),' · 15分钟 ',pct(pick.tail?.return15),' · 均价线上 ',pct(pick.tail?.abovePct))) : null,
       (pick.close_pos != null || pick.bias5 != null || pick.bias20 != null || pick.scoring_version) ? h('div', { className: 'wb-estimate wb-small' },
         h(Badge, { tone: pick.scoring_version === 'v1' ? 'neutral' : 'primary' }, scoringLabel(pick.scoring_version)),
-        pick.close_pos != null ? h('span', { className: 'wb-muted' }, '收盘日内位 ', mono(number(pick.close_pos * 100, 0) + '%', { className: 'wb-mono ' + (pick.close_pos < 0.72 ? 'wb-fall' : '') })) : null,
+        pick.close_pos != null ? h('span', { className: 'wb-muted' }, '日内位置 ', mono(number(pick.close_pos * 100, 1) + '%')) : null,
         pick.bias5 != null ? h('span', { className: 'wb-muted' }, 'MA5乖离 ', pnl(pick.bias5, true)) : null,
         pick.bias20 != null ? h('span', { className: 'wb-muted' }, 'MA20乖离 ', pnl(pick.bias20, true)) : null,
         pick.bars_count != null ? h('span', { className: 'wb-muted' }, '日K ', mono(number(pick.bars_count, 0) + ' 根')) : null,
@@ -1853,7 +2257,7 @@ function createWorkbench(React, services) {
       ['量比', (p) => mono(number(p.vol_ratio ?? p.volumeRatio))],
       ['换手率', (p) => mono(number(p.turnover ?? p.turnoverRate) + '%')],
       ['流通市值', (p) => mono(number(p.float_mv / 1e8) + ' 亿')],
-      ['收盘位置', (p) => p.close_pos != null ? mono(number(p.close_pos * 100, 0) + '%') : '—'],
+      ['日内位置', (p) => p.close_pos != null ? mono(number(p.close_pos * 100, 1) + '%') : '—'],
       ['MA5 / MA20 乖离', (p) => p.bias5 != null || p.bias20 != null ? h('span', { className: 'wb-mono' }, (p.bias5 != null ? pct(p.bias5) : '—') + ' / ' + (p.bias20 != null ? pct(p.bias20) : '—')) : '—'],
       ...[...new Set(picks.flatMap(p => Object.keys(p.factors ?? {})))].map(id => [
         picks.find(p => p.factors?.[id]).factors[id].name, p => {
@@ -1926,6 +2330,9 @@ function createWorkbench(React, services) {
       estWeight != null && estWeight > maxPosPct ? `预估仓位 ${number(estWeight)}% 超过单票上限 ${maxPosPct}%` : null
     ) : null;
     const rows = order ? [
+      ['账本',account.research?'研究 · 独立资金':'实时模拟'],
+      ...(order.check?.stressLoss!=null?[['压力损失',money(order.check.stressLoss)],['预计剩余建仓资金',money(order.check.remaining)]]:[]),
+      ...(order.check?.remainingStress!=null?[['预计剩余组合风险',money(order.check.remainingStress)]]:[]),
       ['参考价格', money(order.price)],
       ['股数', number(order.shares, 0) + ' 股'],
       ['订单金额', money(order.amount)],
@@ -2003,7 +2410,10 @@ function createWorkbench(React, services) {
         ['股票', order.code],
         ['方向', order.side === 'buy' ? '模拟买入' : '模拟卖出'],
         ['股数', number(order.shares, 0) + ' 股'],
-        ['参考价格', money(order.price)],
+        ['账本',order.check?.mode??'历史模拟'],
+      ...(order.check?.stressLoss!=null?[['压力损失',money(order.check.stressLoss)],['预计剩余建仓资金',money(order.check.remaining)]]:[]),
+      ...(order.check?.remainingStress!=null?[['预计剩余组合风险',money(order.check.remainingStress)]]:[]),
+      ['参考价格', money(order.price)],
         ['费用', money(order.fee)],
         ['现金变化', signedMoney(order.cashChange)],
         ['报价时间', time(order.quoteTime)],
@@ -2045,7 +2455,7 @@ function createWorkbench(React, services) {
           h(Button, { quiet: true, sm: true, onClick: () => onDetail(p, picks) }, '查看八步评分'),
           h(Button, {
             primary: true, sm: true,
-            disabled: busy || !canTrade || isHeld,
+            disabled: busy || !canTrade || isHeld || (!allocation && !account.research),
             title: isHeld ? '已持有，遵循不补仓纪律' : undefined,
             onClick: () => onOrder({ code: p.code, name: p.name, side: 'buy', shares: allocation?.shares ?? 100, price: p.price }),
           }, '准备模拟买入')));
@@ -2112,6 +2522,7 @@ function createWorkbench(React, services) {
                   h('strong', null, p.name), mono(p.code, { className: 'wb-mono wb-small wb-muted' }),
                   h(Badge, { tone: 'neutral' }, '可卖 ' + number(p.availableShares, 0) + ' 股'),
                   pnl(p.unrealizedPnl, false, true)),
+                state.positionQuotes?.find(q=>q.code===p.code)?.signal?h(Badge,{tone:'warning'},state.positionQuotes.find(q=>q.code===p.code).signal):null,
                 h(Button, { sm: true, primary: true, disabled: state.busy, onClick: () => onOrder({ code: p.code, name: p.name, side: 'sell', shares: Math.floor(p.availableShares / 100) * 100, availableShares: p.availableShares, price: p.price }) }, '准备模拟卖出')))) : null,
             sequence.map((id, i) => {
               const task = tasks.find((t) => t.id === id);
@@ -2172,7 +2583,14 @@ function createWorkbench(React, services) {
       { key: 'turn', label: '换手率', header: sortHeader('turn', '换手率'), numeric: true, render: (p) => number(p.turnover ?? p.turnoverRate) + '%' },
       { key: 'mv', label: '流通市值', header: sortHeader('mv', '流通市值'), numeric: true, render: (p) => number(p.float_mv / 1e8) + ' 亿' },
       { key: 'data', label: '数据状态', render: (p) => { const missing = [...Object.values(p.steps ?? {}), ...Object.values(p.factors ?? {})].some((s) => s.pass == null); return h(Badge, { tone: missing ? 'warning' : 'primary' }, missing ? '存在未评估' : '已评估'); } },
-      { key: 'action', label: '操作', render: (p) => h(Button, { quiet: true, sm: true, disabled: state.busy || !canTrade, onClick: () => onOrder({ code: p.code, name: p.name, side: 'buy', shares: allocMap.get(p.code)?.shares ?? 100, price: p.price }) }, '准备模拟买入') },
+      { key:'risk',label:'压力跌幅',render:p=>p.risk?h('div',{title:[...p.risk.notes,streakEvidence(p)].join(' · ')},p.risk.tier,' · ',p.risk.gap,'%',
+        p.tail?.consecutive === null || p.tail?.limitUpCoverage == null ? h('div',{className:'wb-small wb-muted'},p.tail?.limitUpCoverage == null ? '旧批次' : '连板未评估') : null):'—'},
+      { key: 'action', label: '操作', render: (p) => {
+        const skipped = plan?.skipped?.find(a => a.code === p.code);
+        const reason = skipped ? h(Button, { quiet: true, sm: true, title: skipped.reason, onClick: () => onDetail(p, picks) }, '未入计划 · 查看原因') : null;
+        if (!allocMap.has(p.code) && !state.account.research) return reason ?? h('small', { className:'wb-muted' }, plan ? '未入计划' : '未生成计划');
+        return h('div', null, reason, h(Button, { quiet: true, sm: true, disabled: state.busy || !canTrade, onClick: () => onOrder({ code: p.code, name: p.name, side: 'buy', shares: allocMap.get(p.code)?.shares ?? 100, price: p.price }) }, '准备模拟买入'));
+      } },
     ];
     return h('div', { className: 'wb-stack' },
       h('div', { className: 'wb-metrics compact' }, [
@@ -2209,13 +2627,46 @@ function createWorkbench(React, services) {
       screen?.dataGaps?.length ? h(Card, { title: '数据完整性', action: h(Badge, { tone: 'warning' }, mono(screen.dataGaps.length), ' 项缺口') }, screen.dataGaps.map((w, i) => h('p', { key: i, className: 'wb-small wb-muted' }, typeof w === 'string' ? w : JSON.stringify(w)))) : null,
       compare ? h(Compare, { picks: checked, onClose: () => setCompare(false) }) : null);
   }
+  function PressureReview({plan, exposure, limits, research}) {
+    const riskLeft = plan.remainingStress ?? Math.max(0,plan.portfolioLimit-(plan.accountAtPlan?.risk??0)-plan.stressLoss);
+    const fundsLeft = plan.remainingFunds ?? Math.max(0,plan.available-plan.deployed-plan.deployedFees);
+    const grid = rows => h('div',{className:'wb-review-grid'},rows.map(([label,value]) =>
+      h('dl',{key:label},h('dt',null,label),h('dd',{className:'wb-mono'},money(value)))));
+    return h(Card,{title:'隔夜压力损失',subtitle:'假设隔夜下跌，计入双边费用和滑点。实际损失可能超过测算值。'},
+      h('div',{className:'oh-risk-grid'},
+        h('section',{className:'oh-risk-stack'}, h('h3',null,'批次测算 · ',plan.tradeDate),
+          grid([['本计划压力损失',plan.stressLoss],['当时组合上限',plan.portfolioLimit],
+            ['当时单票上限',plan.singleLimit],['原有压力占用',plan.accountAtPlan?.risk],
+            ['计划后剩余风险',riskLeft],['计划后剩余资金',fundsLeft]]),
+          h('p',{className:'wb-small wb-muted'},plan.accountAtPlan?'含当时持仓与待确认买入，已扣整批计划。':'按策略本金测算，扣除整批计划，未计入账户持仓。')),
+        h('section',{className:'oh-risk-stack'}, h('h3',null,research?'当前研究账户 · 仅供参考':'当前实时模拟账户'),
+          limits ? grid([['净资产',exposure.equity],['当前组合上限',limits.portfolio/100],
+            ['持仓及待确认压力',exposure.riskCents/100],['待确认预留资金',exposure.pendingCents/100],
+            ['组合剩余风险',limits.remainingRisk/100],['剩余建仓资金',limits.available/100]]) : h('p',null,'暂未读取同模式账户额度'),
+          limits && exposure.riskCents > limits.portfolio ? h(Notice,{tone:'error'},'组合压力超额 ',money((exposure.riskCents-limits.portfolio)/100)) : null,
+          h('p',{className:'wb-small wb-muted'},'按当前账户占用测算，资金沿用本批市场系数和预算上限。未下单计划不占用额度。'))),
+      h('p',{className:'wb-small wb-muted'},plan.presetApplied?'匹配板块预设':'使用自定义参数',' · 涨幅 ',plan.effectiveParams.pct_min,'–',plan.effectiveParams.pct_max,'% · 振幅 ',plan.effectiveParams.amp_min,'–',plan.effectiveParams.amp_max,'% · 入围 ',plan.minScore,' 分'));
+  }
   function BuildPlan({ state, config, canTrade, onOrder }) {
     const plan = state.selected?.plan, account = state.account;
     if (!plan) return h(Card, null, h(Empty, { title: '暂无对应建仓计划', description: '生成最新推荐会同时创建本轮建仓计划；历史批次可能未归档计划。' }));
     const allocation = plan.allocation ?? [], planRules = state.selected?.screen?.paramsForPlan?.plan ?? config.plan;
     const minBuffer = config.cashBufferPct ?? 20, maxPosPct = config.maxPositionPct ?? 35, maxNames = config.topN ?? 3;
+    const risk = state.strategy?.risk ?? config.risk;
+    const exp = state.exposure;
+    const limits = plan.risk && exp && risk && Boolean(risk.research) === Boolean(account.research) && Number.isFinite(risk.portfolioPct)
+      ? Sizing.budgetLimits({cashBufferPct:minBuffer,maxPositionPct:maxPosPct},config.capital ?? plan.capital,exp,plan.regimeScale ?? 1,risk,Math.round(plan.budget*100)) : null;
     const checkAccount = (a) => {
+      if(!canTrade) return {text:'仅供查看',blocked:true,tone:'neutral'};
+      if(account.orders?.some(o=>o.code===a.code && o.side==='buy' && o.status==='pending')) return {text:'待确认',blocked:true,tone:'warning'};
       if (account.positions.some((p) => p.code === a.code)) return { text: '已持有，不补仓', blocked: true, tone: 'neutral' };
+      if(!account.research && state.exposure){
+        if(state.exposure.exposures.length>=maxNames)return {text:'持仓和待确认名额已满',blocked:true,tone:'warning'};
+        if(!limits)return {text:'账户额度待复核',blocked:true,tone:'warning'};
+        if(a.cost+a.estimatedBuyFee>limits.available/100+1e-6)return {text:'剩余市场预算不足',blocked:true,tone:'warning'};
+        if(a.stressLoss>limits.single/100+1e-6)return {text:'单票压力损失超限',blocked:true,tone:'warning'};
+        if(a.stressLoss>limits.remainingRisk/100+1e-6)return {text:'组合压力损失超限',blocked:true,tone:'warning'};
+      }
       if (account.positions.length >= maxNames) return { text: '已达持股数量上限', blocked: true, tone: 'warning' };
       if (a.cost + a.estimatedBuyFee > account.cash - account.equity * minBuffer / 100) return { text: '现金不足或突破缓冲', blocked: true, tone: 'warning' };
       if (a.cost > account.equity * maxPosPct / 100) return { text: '超过实际单票上限', blocked: true, tone: 'warning' };
@@ -2223,12 +2674,26 @@ function createWorkbench(React, services) {
     };
     const actionableItems = allocation.filter((a) => !checkAccount(a).blocked);
     const actionableNeed = actionableItems.reduce((sum, a) => sum + (Number(a.cost) || 0) + (Number(a.estimatedBuyFee) || 0), 0);
-    const projectedCash = account.cash - actionableNeed;
+    const projectedCash = account.cash - actionableNeed - (account.research?0:(state.exposure?.pendingCents??0)/100);
     const projectedBuf = account.equity > 0 ? projectedCash / account.equity * 100 : null;
     const cashPct = Math.max(0, 100 - allocation.reduce((s, a) => s + (Number(a.weightPct) || 0), 0));
     const skipTone = (reason = '') => reason.includes('相关性') ? 'warning' : reason.includes('空仓') ? 'danger' : reason.includes('最低门槛') ? 'neutral' : 'warning';
-    const skipTag = (reason = '') => reason.includes('相关性') ? '相关性去重' : reason.includes('空仓') ? '空仓保护' : reason.includes('最低门槛') ? '分数未达标' : '整手约束';
+    const skipTag = (reason = '') => {
+      if (reason.includes('空仓')) return '空仓保护';
+      const tags = [];
+      if (/日内位置[ 缺]|高点回落|尾盘位置/.test(reason)) tags.push('尾盘质量');
+      if (/MA(5|20) 乖离/.test(reason)) tags.push('高位追涨');
+      if (reason.includes('弱市建仓')) tags.push('弱势市场');
+      if (tags.length) return tags.length > 1 ? '多项过滤' : tags[0];
+      if (reason.includes('最低门槛')) return '分数未达标';
+      if (reason.includes('相关性')) return '相关性去重';
+      if (reason.includes('压力损失')) return '压力预算';
+      if (reason.includes('一手')) return '整手约束';
+      if (/名额|已持有/.test(reason)) return '持仓限制';
+      return '数据校验';
+    };
     return h('div', { className: 'wb-stack' },
+      plan.risk ? h(PressureReview,{plan,exposure:exp,limits,research:account.research}) : null,
       plan.regime && plan.regimeScale != null && plan.regimeScale < 1 ? h(Notice, { tone: plan.regimeScale === 0 ? 'error' : '' },
         h('div', { className: 'wb-between' },
           h('span', null, `大盘情绪「${plan.regime.label ?? REGIME_LABELS[plan.regime.level] ?? plan.regime.level}」（${plan.regime.reason}）：`,
@@ -2242,7 +2707,7 @@ function createWorkbench(React, services) {
             plan.scoringVersion ? h(Badge, { tone: plan.scoringVersion === 'v1' ? 'neutral' : 'primary' }, scoringLabel(plan.scoringVersion)) : null,
             regimeBadge(plan.regime)),
         },
-          h('div', { className: 'wb-review-grid' }, [['策略资金', money(plan.capital)], ['有效预算', money(plan.budget ?? plan.capital)], ['计划投入', money(plan.deployed)], ['计划剩余现金', money(plan.cashLeft)]].map(([label, value]) => h('dl', { key: label }, h('dt', null, label), h('dd', { className: 'wb-mono' }, value))))),
+          h('div', { className: 'wb-review-grid' }, [['策略资金', money(plan.capital)], ['有效预算', money(plan.budget ?? plan.capital)], ['计划投入含费', money(plan.deployed+(plan.deployedFees??0))], ['计划剩余现金', money(plan.cashLeft)]].map(([label, value]) => h('dl', { key: label }, h('dt', null, label), h('dd', { className: 'wb-mono' }, value))))),
         h(Card, { title: '模拟账户实际可执行状态', subtitle: '订单按当前账户现金、权益与持仓复核' },
           h('div', { className: 'wb-stack' },
             h('div', { className: 'wb-review-grid' }, [['实际现金', money(account.cash)], ['当前权益', money(account.equity)], ['已有持仓', number(account.positions.length, 0) + ' / ' + maxNames + ' 只'], ['现金缓冲要求', number(minBuffer, 0) + '%']].map(([label, value]) => h('dl', { key: label }, h('dt', null, label), h('dd', { className: 'wb-mono' }, value)))),
@@ -2257,13 +2722,14 @@ function createWorkbench(React, services) {
           h('div', { className: 'wb-row wb-small', style: { gap: '12px' } },
             allocation.map((a, i) => h('span', { key: a.code, className: 'wb-row', style: { gap: '4px' } }, h('span', { className: 'wb-alloc-dot slot-' + (i % 5) }), a.name, mono(number(a.weightPct) + '%'))),
             h('span', { className: 'wb-row', style: { gap: '4px' } }, h('span', { className: 'wb-alloc-dot cash' }), '现金', mono(money(plan.cashLeft) + ` (${number(cashPct, 1)}%)`))))),
-      h(Card, { title: '建仓明细', body: false },
+      h(Card, { title: '建仓明细', subtitle: entrySummary(plan), body: false },
         h(Table, {
           dense: true,
           columns: [
             { key: 'name', label: '股票', render: stockCell },
             { key: 'price', label: '参考价格', numeric: true, render: (a) => money(a.price) },
             { key: 'shares', label: '计划股数', numeric: true, render: (a) => number(a.shares, 0) },
+            {key:'stress',label:'压力损失',numeric:true,render:a=>a.stressLoss==null?'—':h('div',null,money(a.stressLoss),h('small',null,a.stressGap,'% · 调整前 ',a.originalShares,' 股'))},
             { key: 'cost', label: '买入金额', numeric: true, render: (a) => money(a.cost) },
             { key: 'fees', label: '预计费用', numeric: true, render: (a) => money(a.estimatedBuyFee) },
             { key: 'weight', label: '资金占比', numeric: true, render: (a) => number(a.weightPct) + '%' },
@@ -2271,10 +2737,10 @@ function createWorkbench(React, services) {
             { key: 'action', label: '操作', render: (a) => { const st = checkAccount(a); return h(Button, { primary: !st.blocked, sm: true, disabled: state.busy || !canTrade || st.blocked, title: st.blocked ? st.text : undefined, onClick: () => onOrder({ code: a.code, name: a.name, side: 'buy', shares: a.shares, price: a.price }) }, '准备模拟买入'); } },
           ],
           rows: allocation,
-          empty: plan.regimeScale === 0 ? '市场普跌避险 · 自动建议空仓' : '本轮没有满足入围分、相关性与整手约束的标的',
+          empty: plan.regimeScale === 0 ? '市场普跌避险 · 自动建议空仓' : '本轮没有满足建仓条件的标的',
         }),
         plan.skipped?.length ? h('div', { className: 'wb-card-body' },
-          h('h3', { style: { marginBottom: '8px' } }, '跳过与去重记录'),
+          h('h3', { style: { marginBottom: '8px' } }, '未入计划原因'),
           h('div', { className: 'wb-stack', style: { gap: '6px' } }, plan.skipped.map((p, i) =>
             h('div', { className: 'wb-row wb-small', key: (p.code || 'skip') + '-' + i },
               h(Badge, { tone: skipTone(p.reason) }, skipTag(p.reason)),
@@ -2297,6 +2763,8 @@ function createWorkbench(React, services) {
     const discipline = (p) => {
       const open = opening(p);
       if (p.availableShares < 100) return { text: 'T+1 不可卖', tone: 'neutral' };
+      if(market.get(p.code)?.stale)return {text:'旧报价 · 暂停提醒',tone:'neutral'};
+      if(open!=null && market.get(p.code)?.signal)return {text:market.get(p.code).signal,tone:'warning'};
       if (open != null && open >= config.plan.takeProfitGapPct) return { text: '开盘止盈条件达标', tone: 'buy' };
       if (open != null && open <= -config.plan.stopLossGapPct) return { text: '开盘止损条件达标', tone: 'danger' };
       return { text: config.plan.forceExitTime + ' 清仓纪律', tone: 'neutral' };
@@ -2317,6 +2785,7 @@ function createWorkbench(React, services) {
           { key: 'cost', label: '含费成本', numeric: true, render: (p) => money(p.averageCost) },
           { key: 'price', label: '估值价格', numeric: true, render: (p) => h('div', { title: time(p.quoteTime) }, money(p.price), h('small', null, p.priceSource === 'fill' ? '成交价参考' : shortTime(p.quoteTime)), failed.has(p.code) ? h(Badge, { tone: 'warning' }, '旧快照') : null) },
           { key: 'opening', label: '开盘涨跌幅', numeric: true, render: (p) => opening(p) == null ? h(Button, { quiet: true, sm: true, disabled: state.busy, onClick: () => act(() => data.refreshPnl(), '持仓估值已更新') }, '刷新获取') : pnl(opening(p), true) },
+          {key:'net',label:'预计卖出净盈亏',numeric:true,render:p=>market.get(p.code)?.netPnl==null?'—':h('div',null,signedMoney(market.get(p.code).netPnl),h('small',null,pct(market.get(p.code).netPnl/p.cost*100)))},
           { key: 'pnl', label: '持仓浮盈亏', numeric: true, render: (p) => { const basis = (Number(p.averageCost) || 0) * (Number(p.shares) || 0); const r = basis > 0 && p.unrealizedPnl != null ? p.unrealizedPnl / basis * 100 : null; return h('div', null, pnl(p.unrealizedPnl, false, true), r != null ? h('small', null, pnl(r, true)) : null); } },
           { key: 'weight', label: '仓位', numeric: true, render: (p) => number(account.equity > 0 ? p.marketValue / account.equity * 100 : null) + '%' },
           { key: 'discipline', label: '纪律提示', render: (p) => { const d = discipline(p); return h(Badge, { tone: d.tone }, d.text); } },
@@ -2324,7 +2793,7 @@ function createWorkbench(React, services) {
         ],
         empty: '当前没有模拟持仓',
       })) :
-        h(Card, { title: '模拟订单记录', subtitle: '待确认订单不冻结资金；过期后须重新报价', action: h('select', { className: 'wb-input', 'aria-label': '订单状态筛选', value: filter, onChange: (e) => setFilter(e.target.value) }, h('option', { value: 'all' }, '全部状态'), Object.entries(statusNames).map(([id, label]) => h('option', { key: id, value: id }, label))), body: false },
+        h(Card, { title: '模拟订单记录', subtitle: '实时买单预留额度，过期后须重新报价', action: h('select', { className: 'wb-input', 'aria-label': '订单状态筛选', value: filter, onChange: (e) => setFilter(e.target.value) }, h('option', { value: 'all' }, '全部状态'), Object.entries(statusNames).map(([id, label]) => h('option', { key: id, value: id }, label))), body: false },
           h(Table, {
             dense: true,
             rows: orders.filter((o) => filter === 'all' || o.status === filter),
@@ -2344,6 +2813,65 @@ function createWorkbench(React, services) {
                 h(Button, { quiet: true, sm: true, onClick: () => onReceipt(o) }, '查看回执') },
             ],
           })));
+  }
+  function ReplayPanel({data,state,from,to}) {
+    const [decision,setDecision]=React.useState('14:50'), [split,setSplit]=React.useState(''), [result,setResult]=React.useState(null);
+    const labels={open:'开盘',rules:'原有纪律',trail:'移动止盈'};
+    const run=async()=>{
+      setResult(null);
+      try {setResult(await data.research({action:'backtest',decision,from,to,split}));} catch { /* adapter reports errors */ }
+    };
+    React.useEffect(()=>setResult(null),[from,to,decision,split,state.latestId,state.strategy?.market?.provider,state.strategy?.params?.board]);
+    const gaps=[...new Set((result?.reports??[]).flatMap(r=>r.missing.map(m=>m.date+' · '+m.reason)))];
+    return h('div',{className:'wb-stack'},
+      h(Card,{title:'V2 与 V2.1 分钟回测',subtitle:'同源、同板块、同一组交易日 · 仅使用批次归档和后续分时'},
+        h('div',{className:'wb-row',style:{flexWrap:'wrap'}},
+          h('label',{className:'wb-small'},'决策时点 ',h('input',{className:'wb-input',type:'time',min:'14:30',max:'14:54',value:decision,onChange:e=>setDecision(e.target.value)})),
+          h('label',{className:'wb-small'},'样本外起始 ',h('input',{className:'wb-input',type:'date',value:split,onChange:e=>setSplit(e.target.value)})),
+          h(Button,{primary:true,sm:true,disabled:state.busy||!decision||!!(from&&to&&from>to),onClick:run},'运行对照回测')),
+        h('p',{className:'wb-small wb-muted'},'按决策前最后一次盘中扫描建仓，使用后续分钟报价，扣除费用和双边滑点。14:54 决策通常已没有窗口内的下一分钟报价。')),
+      result ? h(Card,{title:'可比较日期 '+(result.reports[0]?.days??0)+' / '+result.days+' 天',subtitle:result.note,body:false},
+        h(Table,{dense:true,rows:result.reports.filter(r=>r.days),rowKey:r=>r.strategy+String(r.baseline),
+          columns:[
+            {key:'version',label:'方案',render:r=>r.baseline?'V2':'V2.1'},
+            {key:'strategy',label:'退出方式',render:r=>labels[r.strategy]??r.strategy.slice(0,2)+':'+r.strategy.slice(2)},
+            {key:'tradeCount',label:'笔数',numeric:true},
+            {key:'net',label:'净盈亏',render:r=>pnl(r.net),numeric:true},
+            {key:'returnPct',label:'收益率',render:r=>pct(r.returnPct),numeric:true},
+            {key:'winPct',label:'胜率',render:r=>pct(r.winPct),numeric:true},
+            {key:'payoff',label:'盈亏比',render:r=>r.payoff??'—',numeric:true},
+            {key:'drawdown',label:'最大回撤',render:r=>pct(-r.drawdown),numeric:true},
+            {key:'maxStreak',label:'连亏天数',numeric:true},
+            {key:'emptyPct',label:'空仓率',render:r=>pct(r.emptyPct),numeric:true},
+            {key:'fees',label:'费用 / 滑点',render:r=>money(r.fees)+' / '+money(r.slippage),numeric:true},
+            ...(split?[{key:'samples',label:'样本外净盈亏',render:r=>r.samples?.['样本外']?pnl(r.samples['样本外'].net):'—'}]:[])
+          ],empty:'暂无可比较的分钟样本。选股当日收盘后及次日 10:00 后，请在信号归因页回填分时。'})) : null,
+      gaps.length ? h(Card,{title:'数据缺口',subtitle:'以下日期从两组统计中同时剔除，未计入空仓。'},
+        gaps.map(g=>h('div',{key:g,className:'wb-small'},g))) : null);
+  }
+  function AuditFilters({audit,data,state,onToast,from,to}) {
+    const f=audit.filters??{};
+    const update=patch=>data.filterAudit({...f,from,to,...patch});
+    React.useEffect(()=>{if((f.from??'')!==from || (f.to??'')!==to)update({});},[from,to]);
+    const select=(key,label,options)=>h('label',{key,className:'wb-small'},label+' ',
+      h('select',{className:'wb-input',value:f[key]??({mode:'unique',time:'14:50'}[key]??''),disabled:state.busy,onChange:e=>update({[key]:e.target.value})},
+        options.map(([v,title])=>h('option',{key:v,value:v},title))));
+    const repair=async()=>{
+      try{const r=await data.research({action:'repair'});onToast?.('已修正 '+r.repaired+' 条，仍缺同源证据 '+r.unresolved+' 条');} catch { /* adapter reports errors */ }
+    };
+    return h(Card,{title:'归因口径',subtitle:'当前 '+audit.total+' 条记录 · '+(audit.uniqueCount??0)+' 个股票日 · '+(audit.days??0)+' 个交易日 · '+(audit.finalCount??0)+' 条已收盘'},
+      h('div',{className:'wb-row',style:{flexWrap:'wrap'}},
+        select('mode','取样',[['unique','按股票日去重（最后一批）'],['fixed','固定时点前最后一批'],['all','全部批次']]),
+        f.mode==='fixed'?select('time','决策',['14:30','14:35','14:40','14:45','14:50','14:54','14:55'].map(t=>[t,t])):null,
+        ...Object.entries({version:'版本',setup:'参数',board:'板块',provider:'来源',regimeLevel:'市场'}).map(([key,label])=>
+          select(key,label,[['','全部'],...(audit.choices?.[key]??[]).map(v=>[v,key==='regimeLevel'?(REGIME_LABELS[v]??v):key==='provider'?sourceName(v):v])])),
+        ...[['planned','仅计划内'],['filled','仅已买入']].map(([key,label])=>h('label',{key,className:'wb-small'},
+          h('input',{type:'checkbox',checked:!!f[key],onChange:e=>update({[key]:e.target.checked})}),label))),
+      audit.earlyCount>0?h(Notice,{tone:'warning'},'筛选中有 '+audit.earlyCount+' 条旧版提前结算记录，已隐藏其全天结果。 ',
+        h(Button,{sm:true,disabled:state.busy,onClick:repair},'用同源收盘快照修正全部早结记录')):null,
+      h('p',{className:'wb-small wb-muted'},'相对推荐快照的次日分时收益 · 括号内为样本数，未扣交易成本'),
+      h('div',{className:'wb-row',style:{flexWrap:'wrap'}},(audit.morning??[]).map(r=>h('span',{className:'wb-small',key:r.time},
+        ({max:'最大浮盈',min:'最大浮亏'}[r.time]??r.time.slice(0,2)+':'+r.time.slice(2))+' '+pct(r.avgPct)+' ('+r.count+')'))));
   }
   function History({ state, data, tab, setTab, onDetail, onReceipt, onToast }) {
     const [from, setFrom] = React.useState(''), [to, setTo] = React.useState(''), [page, setPage] = React.useState(0);
@@ -2386,14 +2914,15 @@ function createWorkbench(React, services) {
     const runAudit = async () => {
       try {
         const res = await data.evaluateOutcomes();
-        if (res?.evaluated > 0) onToast?.(`已回填 ${res.evaluated} 条 T+1 信号表现`);
+        if(res?.archived>0) onToast?.('已归档 '+res.archived+' 只股票的当日分时，回填 '+res.evaluated+' 条次日表现');
+        else if (res?.evaluated > 0) onToast?.(`已回填 ${res.evaluated} 条 T+1 信号表现`);
         else if (res?.pendingCount > 0) onToast?.(`暂未找到已收盘的次日日K（仍有 ${res.pendingCount} 条待回填）`);
         else onToast?.('历史推荐 T+1 信号已全部回填完成');
       } catch { /* data adapter publishes error */ }
     };
     return h('div', { className: 'wb-stack' },
       h('div', { className: 'wb-between wb-subtabs-bar' },
-        h(Tabs, { items: [{ id: 'recommendations', label: '推荐历史' }, { id: 'pnl', label: '成交盈亏' }, { id: 'valuations', label: '估值历史' }, { id: 'audit', label: '信号归因', count: audit.pendingCount > 0 ? audit.pendingCount : undefined }], value: tab, onChange: setTab, label: '复盘与历史' }),
+        h(Tabs, { items: [{ id: 'recommendations', label: '推荐历史' }, { id: 'pnl', label: '成交盈亏' }, { id: 'valuations', label: '估值历史' }, { id: 'audit', label: '信号归因', count: audit.pendingCount > 0 ? audit.pendingCount : undefined },{id:'replay',label:'分钟回测'}], value: tab, onChange: setTab, label: '复盘与历史' }),
         h('div', { className: 'wb-row', style: { paddingBottom: '6px' } },
           h(Button, { sm: true, quiet: true, onClick: () => setQuickRange(7) }, '近7天'),
           h(Button, { sm: true, quiet: true, onClick: () => setQuickRange(30) }, '近30天'),
@@ -2456,6 +2985,7 @@ function createWorkbench(React, services) {
           h('span', { className: 'wb-small wb-muted' }, label),
           h('strong', { className: 'wb-metric-value ' + (amount > 0 ? 'wb-rise' : amount < 0 ? 'wb-fall' : '') }, value),
           h('span', { className: 'wb-small wb-muted' }, foot)))),
+        account.performance?.length?h(Notice,null,account.performance.map(x=>x.category+'建仓 '+x.trades+' 笔 · 已实现 '+signedMoney(x.pnl)).join('　/　')):null,
         pnlRows.length ? h('div', { className: 'wb-stats-strip' }, [
           ['平仓笔数', `${pnlRows.length} 笔 (${winCount}盈 / ${lossCount}亏)`, ''],
           ['胜率', number(winCount / pnlRows.length * 100, 1) + '%', ''],
@@ -2470,6 +3000,8 @@ function createWorkbench(React, services) {
           columns: [
             { key: 'date', label: '交易日期', render: (p) => mono(p.tradeDate) },
             { key: 'name', label: '股票', render: stockCell },
+            {key:'timing',label:'买入时段',render:p=>h('span',{title:time(p.entryTime)},p.timing??'未记录')},
+            {key:'deviation',label:'卖出与开盘价差',render:p=>p.exitCheck?.priceDifference==null?'—':signedMoney(p.exitCheck.priceDifference)},
             { key: 'shares', label: '配对股数', numeric: true, render: (p) => number(p.shares, 0) },
             { key: 'cost', label: '含费用成本', numeric: true, render: (p) => money(p.cost) },
             { key: 'proceeds', label: '卖出金额', numeric: true, render: (p) => money(p.proceeds) },
@@ -2502,10 +3034,12 @@ function createWorkbench(React, services) {
           ],
           empty: '尚无持仓估值快照',
         }))) : null,
+      tab === 'replay' ? h(ReplayPanel,{state,data,from,to}) : null,
       tab === 'audit' ? h('div', { className: 'wb-stack' },
+        h(AuditFilters,{audit,state,data,onToast,from,to}),
         h(Card, {
           title: 'T+1 信号后验验证与因子归因',
-          subtitle: '用下一交易日实际日K自动回填推荐标的的开盘溢价、最大冲高与收盘收益，持续验证八步因子有效性',
+          subtitle: '回填当日分时和次日开盘，15:05 后结算完整日K。请在选股日和次日收盘后各回填一次。',
           action: h('div', { className: 'wb-row' },
             h(Badge, { tone: audit.pendingCount > 0 ? 'warning' : 'primary' }, audit.pendingCount > 0 ? `待回填 ${audit.pendingCount} 条` : '已全部回填'),
             h(Button, { primary: true, sm: true, disabled: state.busy || typeof data.evaluateOutcomes !== 'function', onClick: runAudit }, state.busy ? '回填中…' : '回填 T+1 表现')),
@@ -2562,7 +3096,7 @@ function createWorkbench(React, services) {
               { key: 'lift', label: '开盘均值差', numeric: true, render: r => r.liftOpenPct == null ? '—' : pnl(r.liftOpenPct, true) },
               { key: 'unknownCount', label: '未评估', numeric: true },
             ], empty: '回填含扩展因子的推荐后展示表现' })),
-        h(Card, { title: '八步因子归因贡献', subtitle: '单步「通过」与「未通过」样本的 T+1 开盘溢价差（正 Lift 表示该因子具备正向过滤贡献）', body: false },
+        h(Card, { title: '八步因子归因贡献', subtitle: '单步「通过」与「未通过」样本的 T+1 开盘溢价差，仅反映样本差异，不代表因果关系', body: false },
           h(Table, {
             dense: true,
             rowKey: (r) => r.key,
@@ -2588,6 +3122,7 @@ function createWorkbench(React, services) {
               { key: 'score', label: '当时评分', numeric: true, render: (r) => r.score != null ? mono(number(r.score, 0)) : '—' },
               { key: 'regime', label: '情绪', render: (r) => r.regimeLevel ? h(Badge, { tone: REGIME_TONES[r.regimeLevel] ?? 'neutral' }, REGIME_LABELS[r.regimeLevel] ?? r.regimeLevel) : '—' },
               { key: 'entry', label: '快照价', numeric: true, render: (r) => money(r.entryPrice) },
+              {key:'stage',label:'进度',render:r=>({open:'开盘',partial:'盘中',morning:'早盘',final:'已收盘',early:'待核实'}[r.stage]??'—')},
               { key: 'openPct', label: 'T+1 开盘', numeric: true, render: (r) => pnl(r.openPct, true) },
               { key: 'highPct', label: 'T+1 最高', numeric: true, render: (r) => pnl(r.highPct, true) },
               { key: 'closePct', label: 'T+1 收盘', numeric: true, render: (r) => pnl(r.closePct, true) },
@@ -2652,13 +3187,23 @@ function createWorkbench(React, services) {
     const workspaces = [...byDirectory.values()];
     const current = workspaceChoice === null ? (workspaces.find((r) => r.id === active.key) ?? workspaces[0]) : workspaces.find((r) => r.key === workspaceChoice);
     React.useEffect(() => {
-      void data.load({ sessionId: current?.id, cwd: current?.cwd, stateDir: config.stateDir });
+      setOrderDraft(null);setDetailState(null);setReceipt(null);
+      void data.load({ sessionId: current?.id, cwd: current?.cwd, stateDir: config.stateDir, research:config.risk?.research });
       const timer = setInterval(() => { void data.refresh(); }, 30000);
       return () => clearInterval(timer);
-    }, [current?.id, config.stateDir, data]);
+    }, [current?.id, config.stateDir, config.risk?.research, configSnapshot.revision, data]);
+    const monitor=state.account?.positions?.some(p=>p.availableShares>0) && !state.account?.research;
+    React.useEffect(()=>{
+      if(!monitor||!current)return;
+      const update=()=>{
+        const t=new Date(Date.now()+28800000).toISOString().slice(11,16);
+        if(t>='09:25' && t<=(config.plan?.forceExitTime??'10:00') && !data.getSnapshot().busy)void data.refreshPnl().catch(()=>{});
+      };
+      update();const handle=setInterval(update,20000);return ()=>clearInterval(handle);
+    },[monitor,current?.id,data,config.plan?.forceExitTime]);
     const screen = state.selected?.screen, selectedId = state.selected?.record.id;
     const historical = Boolean(screen) && (selectedId !== state.latestId || screen.tradeDate !== date());
-    const canTrade = Boolean(screen) && !historical && state.status === 'ready';
+    const canTrade = Boolean(screen) && !historical && !state.block && state.status === 'ready';
     const stage = stageChoice ?? ((state.account?.positions ?? []).some((p) => p.availableShares >= 100) ? 'execute' : 'prepare');
     const navigate = (id, subtab) => { setPage(id); if (id === 'positions' && subtab) setPositionTab(subtab); if (id === 'history' && subtab) setHistoryTab(subtab); if (id === 'settings') setVisitedSettings(true); };
     const generate = async () => { try { await data.generate(); showToast('已生成最新尾盘推荐'); } catch { /* adapter publishes error */ } };
@@ -2696,12 +3241,16 @@ function createWorkbench(React, services) {
             current ? h(Button, { quiet: true, icon: true, sm: true, 'aria-label': '刷新数据', title: '手动刷新工作区数据', disabled: state.busy, onClick: () => { void data.refresh(); showToast('已刷新工作区数据'); } }, '↻') : null),
           h('div', { className: 'wb-row' },
             h(Button, { quiet: true, icon: true, sm: true, id: 'wb-theme-toggle', 'aria-label': '切换主题', title: themeMeta[1], onClick: cycleTheme }, themeMeta[0]),
-            h(Badge, { tone: 'account' }, h('span', { className: 'wb-dot muted', 'aria-hidden': true }), '模拟账户 · 逐笔确认')))),
+            h(Badge, { tone: 'account' }, h('span', { className: 'wb-dot muted', 'aria-hidden': true }), state.account?.research?'独立研究账本 · 逐笔确认':'模拟账户 · 逐笔确认')))),
         h('nav', { className: 'wb-main-nav', 'aria-label': '工作台主页面' }, h(Tabs, { items, value: page, onChange: navigate, label: '六大主页面' }))),
       h('main', { className: 'wb-main' },
         h('header', { className: 'wb-page-head wb-between' },
           h('div', null, h('h1', null, headings[page][0]), h('p', { className: 'wb-muted' }, headings[page][1])),
           page === 'today' ? h(Button, { primary: true, disabled: state.busy || !current, onClick: generate }, state.busy ? '处理中…' : '生成最新推荐') : null),
+        (state.positionQuotes??[]).some(q=>q.signal && state.account?.positions.some(p=>p.code===q.code && p.availableShares>0))?
+          h(Notice,{tone:'warning'},(state.positionQuotes??[]).filter(q=>q.signal && state.account?.positions.some(p=>p.code===q.code && p.availableShares>0)).map(q=>q.code+' '+q.signal+' · '+shortTime(q.quoteTime)).join('　'),'　卖出须逐笔确认。'):null,
+        state.account?.research?h(Notice,null,'独立研究账本 · 允许盘后情景测算，资金与正式模拟隔离。'):null,
+        state.block && !historical && ['screen','plan','today'].includes(page)?h(Notice,null,'暂停新建仓 · '+state.block):null,
         historical ? h(Notice, null, h('div', { className: 'wb-between' },
           h('div', null, h(Badge, { tone: 'warning' }, '历史记录'), ' ', mono(screen.tradeDate), ' · ', selectedId === state.latestId ? '最近批次行情属于往日' : '正在查看历史推荐批次'),
           h(Button, { quiet: true, sm: true, disabled: state.busy, onClick: () => data.latest() }, '返回最新'))) : null,
@@ -2714,18 +3263,18 @@ function createWorkbench(React, services) {
         current && state.account && page === 'plan' ? h(BuildPlan, { state, config, canTrade, onOrder: openOrder }) : null,
         current && state.account && page === 'positions' ? h(Positions, { key: current.id, state, config, data, tab: positionTab, setTab: setPositionTab, onOrder: openOrder, onReceipt: setReceipt, onToast: showToast }) : null,
         current && state.account && page === 'history' ? h(History, { key: current.id, state, data, tab: historyTab, setTab: setHistoryTab, onDetail: openDetail, onReceipt: setReceipt, onToast: showToast }) : null,
-        visitedSettings || page === 'settings' ? h('div', { hidden: page !== 'settings' }, form ? h(ConfigEditor, { form, t, compact: true, served: pickForm(configService(ctx)).served, embedded: true,
+        visitedSettings || page === 'settings' ? h('div', { hidden: page !== 'settings' }, form ? h(ConfigEditor, { form, t, compact: true, served: pickForm(configService(ctx)).served, embedded: true, state: current ? state : null,
           closingTools: current ? h(ClosingTools, { key: current.id, state, data, provider: config.market?.provider ?? 'tencent' }) : null }) : h(Notice, { tone: 'error' }, '配置服务不可用，暂时无法读取或保存策略参数。')) : null,
         h('footer', { className: 'wb-footer' }, '行情按实际日期标注 · 上海时区 CST · 模拟成交按参考报价计算 · 所有买卖逐笔确认')),
-      orderDraft && orderDraft.sessionId === current?.id ? h(OrderDialog, { draft: orderDraft, data, account: state.account, config, provider: config.market?.provider, onClose: () => setOrderDraft(null), onToast: showToast }) : null,
-      detailState ? h(StockDrawer, { pick: detailState.pick, picks: detailState.picks, plan: state.selected?.plan, canTrade, busy: state.busy, recommendationId: selectedId, data, onSelect: (p) => setDetailState((cur) => ({ ...cur, pick: p })), onOrder: openOrder, onClose: () => setDetailState(null) }) : null,
+      orderDraft && state.account && orderDraft.sessionId === current?.id ? h(OrderDialog, { draft: orderDraft, data, account: state.account, config, provider: config.market?.provider, onClose: () => setOrderDraft(null), onToast: showToast }) : null,
+      detailState ? h(StockDrawer, { research:state.account?.research,pick: detailState.pick, picks: detailState.picks, plan: state.selected?.plan, canTrade, busy: state.busy, recommendationId: selectedId, data, onSelect: (p) => setDetailState((cur) => ({ ...cur, pick: p })), onOrder: openOrder, onClose: () => setDetailState(null) }) : null,
       receipt ? h(ReceiptDrawer, { order: receipt, data, onClose: () => setReceipt(null) }) : null,
       toast ? h('div', { key: toast.id, className: 'wb-toast', role: 'status', 'aria-live': 'polite' }, toast.text) : null);
   }
   return { StrategyPage, Button, Card, Table, Tabs, Modal };
 }
 
-    const WorkbenchUI = createWorkbench(React, {useSnapshot,pickForm,configService,ConfigEditor,StyleTag});
+    const WorkbenchUI = createWorkbench(React, {useSnapshot,pickForm,configService,ConfigEditor,StyleTag,entrySummary,Sizing});
     const StrategyPage = WorkbenchUI.StrategyPage;
     // END STITCH COMPONENTS
 

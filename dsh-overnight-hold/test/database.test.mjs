@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { TradingDatabase } from "../lib/database.js";
 import { DEFAULT_PARAMS } from "../lib/engine.js";
 const dir = mkdtempSync(join(tmpdir(),"overnight-db-"));
-const config = { ...DEFAULT_PARAMS, capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20 };
+const config = { ...DEFAULT_PARAMS,risk:{research:true}, capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20 };
 const run = {tradeDate:"2026-12-11",generatedAt:"2026-12-11T06:40:00Z",top:[{code:"300001",name:"Test",price:20,score:90}]};
 const now="2026-12-11T06:40:00.000Z",quote={code:"300001",name:"Test",price:20,quoteTime:"20261211144000",tradeDate:"2026-12-11"};
-let db=new TradingDatabase(dir);
+let db=new TradingDatabase(dir,true);
 const saved=db.saveRecommendation(run);assert.ok(saved.recommendationId);
 db.saveRecommendation(saved);assert.equal(db.listRecommendations().length,1,"重放推荐不能重复入库");
 assert.equal(db.summary(config.capital).cash,100000);
@@ -67,9 +67,9 @@ assert.equal(db.cancelOrder(midnight.order.id).status,"cancelled","跨日过期�
 const beforeFailedReview=db.getOrder(rereview.order.id);
 assert.throws(()=>db.reviewOrder(rereview.order.id,config,{...nextQuote,price:Infinity},sellNow),/报价无效/);
 assert.deepEqual(db.getOrder(rereview.order.id),beforeFailedReview,"复核失败不能改变订单");
-db.close();db=new TradingDatabase(dir);assert.equal(db.positions("2026-12-14")[0].shares,500);assert.equal(db.summary(config.capital).realizedPnl,986.79);db.close();
+db.close();db=new TradingDatabase(dir,true);assert.equal(db.positions("2026-12-14")[0].shares,500);assert.equal(db.summary(config.capital).realizedPnl,986.79);db.close();
 // 两个确认竞争同一份资金：第二个必须重新校验资金并原子回滚。
-const other=new TradingDatabase(mkdtempSync(join(tmpdir(),"overnight-race-")));
+const other=new TradingDatabase(mkdtempSync(join(tmpdir(),"overnight-race-")),true);
 const cfg={...config,capital:10000,maxPositionPct:100,cashBufferPct:0};
 const rec=other.saveRecommendation({...run,top:[...run.top,{code:"300002",price:20}]});
 const one=other.prepareOrder({recommendationId:rec.recommendationId,code:"300001",side:"buy",shares:400},cfg,quote,now);

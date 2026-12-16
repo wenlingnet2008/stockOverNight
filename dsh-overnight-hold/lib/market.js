@@ -1,3 +1,4 @@
+import {clipEvidence} from "./archive.js";
 /** 行情适配层：策略只消费统一字段；一个操作始终使用一个数据源。 */
 import * as tencent from "./market-tencent.js";
 import * as klineapi from "./market-klineapi.js";
@@ -47,7 +48,12 @@ export async function screenLive(config, options = {}) {
   const tradeDate = options.tradeDate ?? (date ? `${date.slice(0,4)}-${date.slice(4,6)}-${date.slice(6)}` : shanghaiDate());
   const requestedTop = options.topN ?? p.top_n;
   if (!Number.isInteger(requestedTop) || requestedTop < 1 || requestedTop > 80) throw new Error("候选数量必须是1–80的整数");
-  const result = screenCandidates(snapshot.stocks, config, { ...selected, topN: 80, tradeDate, indexData: indexes, deepData });
+  const evidence=clipEvidence(snapshot.stocks,deepData,indexes,tradeDate);
+  const result = screenCandidates(snapshot.stocks, config, { ...selected, topN: 80, tradeDate, indexData: indexes, deepData,loadHistory:(candidates,day)=>{
+    const history=options.loadHistory?.(candidates,day);
+    evidence.closes=[...(history?.closes??[])].map(([code,values])=>[code,[...values]]);
+    return history;
+  } });
   const missingDates = new Set(prepared.candidates.filter((s)=>!snapshot.stocks.find((raw)=>raw.full_code===s.full_code)?.quote_time).map((s)=>s.code));
   const kept = result.top.filter((s)=>!missingDates.has(s.code));
   for (const code of missingDates) {
@@ -66,5 +72,5 @@ export async function screenLive(config, options = {}) {
   result.market.quote_fetch = snapshot.quote_fetch;
   result.market.indexes = Object.values(indexes).map(({ minutes: _m, ...row }) => row);
   result.market.data_warnings = [...warnings, ...deepErrors];
-  return { ...result, source: MARKET_PROVIDERS[id], marketProvider: id, quoteSnapshot: snapshot.stocks };
+  return { ...result, source: MARKET_PROVIDERS[id], marketProvider: id, quoteSnapshot: snapshot.stocks, evidence };
 }

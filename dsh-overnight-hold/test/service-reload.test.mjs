@@ -21,13 +21,14 @@ let mount,service;
 const child={invocation:{peer:{principal:{kind:'owner'}}},sessions:{get:id=>id==='test-session'?{header:{cwd:dir}}:undefined},workingDirectory:{get:()=>dir},get:()=>undefined,
  onRemoteServiceMount(instance,name){assert.equal(name,'overnightTrading');assert.deepEqual(Object.getPrototypeOf(instance)[key].methods.map(m=>m.method),methods);service=instance;}};
 const ctx={systemPrompt:{section(){}},tools:{register(){}},inject(names,callback){if(names.includes('typert'))mount=callback;},get:()=>undefined};
+params.risk.research=true;
 apply(ctx,params);await mount(child);
 assert.ok(service);assert.notEqual(service.constructor,CachedService,'重启不能复用旧的无查询 URL 模块');
 const run=withDatabase(dir,db=>db.saveRecommendation({tradeDate:'2000-01-01',top:[{code:'300001',name:'历史样例',price:20,score:75}]}));
 const detail=await service.stockDetails({sessionId:'test-session',recommendationId:run.recommendationId,code:'300001'});
 assert.equal(detail.historical,true);assert.equal(detail.pick.code,'300001');
 const quote={code:'300001',name:'历史样例',price:20,tradeDate:'2000-01-01',quoteTime:'20000101144000'};
-const order=withDatabase(dir,db=>db.prepareOrder({code:'300001',side:'buy',shares:100,recommendationId:run.recommendationId},params,quote,'2000-01-01T06:40:00.000Z').order);
+const order=withDatabase(dir,db=>{db.saveRecommendation(run);return db.prepareOrder({code:'300001',side:'buy',shares:100,recommendationId:run.recommendationId},params,quote,'2000-01-01T06:40:00.000Z').order;},true);
 const home=await service.dashboard({sessionId:'test-session'});assert.equal(home.linkedOrders[0].id,order.id);
 const receipt=await service.orderDetails({sessionId:'test-session',orderId:order.id});assert.equal(receipt.order.id,order.id);assert.equal(receipt.events[0].event,'prepared');
 await assert.rejects(()=>service.orderDetails({sessionId:'missing-session',orderId:order.id}),/不存在/);

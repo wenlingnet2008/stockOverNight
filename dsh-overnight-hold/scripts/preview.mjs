@@ -1,5 +1,8 @@
 /** 本机开发预览，样例数据与真实会话账户完全隔离。 */
 import './build-preview.mjs';
+import { exposure } from '../lib/execution.js';
+import {replayArchive,simulateRoundTrip} from '../lib/replay.js';
+import {repairEarly} from '../lib/audit.js';
 import { createServer } from 'node:http';
 import { readFileSync,mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';import{join}from'node:path';
@@ -13,14 +16,17 @@ import {recommendationSummary}from'../lib/recommendations.js';
 import {summarizeOutcomes,computeOutcomeMetrics}from'../lib/audit.js';
 const params={...structuredClone(DEFAULT_PARAMS),capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
 const dir=mkdtempSync(join(tmpdir(),'overnight-preview-db-'));
-const db=new TradingDatabase(dir),today=shanghaiDate();
+params.risk.research=true;
+const db=new TradingDatabase(dir,true),today=shanghaiDate();
 const names=['样例科技','示例股份','演示电子','样例光电','示例材料','演示能源','样例软件','示例装备','演示智造','样例通信'];
+// Production stores shared closing evidence separately from the research ledger.
+const historyDb=new TradingDatabase(dir);
 function previewCloses(day, count) {
  const provider=params.market.provider;
  const records=previousTradingDays(day,count).flatMap((date,j) => names.slice(0,8).map((_,i) => ({
    code: String(300001+i),date,close:i<2 && j%10===0 ? 12 : 11.99,limit_up:12
  })));
- return storeClosingData(db,{provider,records},provider);
+ return storeClosingData(historyDb,{provider,records},provider);
 }
 previewCloses(today,40);
 function synthKline(basePrice,idx,day){
@@ -132,9 +138,12 @@ db.markToMarket([{...quote('300002','buy'),price:23}],params.capital);
 db.prepareOrder({code:'300002',side:'sell',shares:100},params,quote('300002','sell'));
 let configRevision=0;
 async function dispatch(method,r){
- if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(recommendationSummary),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);const auditSummary={...summarizeOutcomes(db.listOutcomes(500)),pendingCount:db.pendingOutcomeTargets(today,1000).length};return{status:'ready',records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),linkedOrders:id?db.ordersForRecommendation(id):[],auditSummary,warnings:[],database:'SQLite',simulation:true}}
- if(method==='closingData')return r.action==='import'?storeClosingData(db,r.input,params.market.provider):previewCloses(today,1);
+ if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(recommendationSummary),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);const auditSummary={...summarizeOutcomes(db.listOutcomes(500),{mode:'unique',...r.filters}),pendingCount:db.pendingOutcomeTargets(today,1000).length};return{status:'ready',records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),exposure:exposure(db,params,today,new Date().toISOString()),linkedOrders:id?db.ordersForRecommendation(id):[],auditSummary,warnings:[],database:'SQLite',simulation:true}}
+ if(method==='closingData')return r.action==='import'?storeClosingData(historyDb,r.input,params.market.provider):previewCloses(today,1);
  if(method==='evaluateOutcomes'){
+  if(r.action==='scenario')return simulateRoundTrip(r.entryPrice,r.exitPrice,r.shares,params);
+  if(r.action==='backtest')return replayArchive(db,dir,params,r);
+  if(r.action==='repair')return repairEarly(db,dir);
   const targets=db.pendingOutcomeTargets(today,Number(r?.limit)||80);
   let evaluated=0;
   for(const t of targets){
@@ -183,4 +192,4 @@ const server=createServer(async(req,res)=>{
  res.setHeader('Content-Type','text/html; charset=utf-8');res.end(readFileSync(new URL('../preview/index.html',import.meta.url)));
 });
 server.listen(8767,'127.0.0.1',()=>console.log('Preview: http://127.0.0.1:8767/ (isolated demo database)'));
-process.on('SIGINT',()=>{server.close();db.close();process.exit(0)});
+process.on('SIGINT',()=>{server.close();db.close();historyDb.close();process.exit(0)});

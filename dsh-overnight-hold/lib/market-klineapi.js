@@ -66,7 +66,7 @@ export function normalizeQuote(row, expectedCode) {
     pct: n("change_pct"), vol_ratio: n("volume_ratio"), turnover: n("turnover_rate", "turnover"), float_mv: n("float_market_cap", "mktcap_float"),
     volume: n("volume"), amount: n("amount"), amount_wan: n("amount") === null ? null : n("amount") / 1e4,
     amplitude: n("amplitude") ?? (prev > 0 && high !== null && low !== null ? (high-low) / prev * 100 : null),
-    buy_ratio: inner > 0 && outer !== null ? outer / inner : null, limit_up: n("limit_up"),
+    buy_ratio: inner > 0 && outer !== null ? outer / inner : null, limit_up: n("limit_up"), limit_down:n("limit_down"),
     quote_time: day && (validClock(clock) || (explicit.length === 14 && validClock(explicit.slice(8)))) ? day + (explicit.length === 14 ? explicit.slice(8) : clock) : "",
     quote_clock: validClock(clock) ? clock : explicit.length === 14 && validClock(explicit.slice(8)) ? explicit.slice(8) : "", marketProvider: "klineapi" };
 }

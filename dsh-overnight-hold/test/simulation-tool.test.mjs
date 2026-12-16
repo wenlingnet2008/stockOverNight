@@ -11,7 +11,7 @@ const exec={agent:{id:"root",session:{header:{cwd:dir,origin:"chat"}}},callId:"s
 let choice="确认模拟下单",asks=0;
 const ctx={systemPrompt:{section:()=>{}},tools:{register:(tool)=>tools.set(tool.name,tool)},get:(name)=>name==="workingDirectory"?{get:()=>dir}:undefined,
   userQuestions:{async ask(request){asks++;assert.equal(request.agent,exec.agent);return{answers:[{id:request.questions[0].id,selected:[choice]}]};}}};
-apply(ctx,Config({market:{provider:"tencent"}}));
+apply(ctx,Config({risk:{research:true},market:{provider:"tencent"}}));
 const call=(name,args)=>tools.get(name).execute(args,exec),simulation=(args)=>call("overnight_simulation",args);
 const saved=await call("overnight_screen",{candidates:[{...stock,quote_time:stamp},{...stock,code:"300002",full_code:"sz300002",quote_time:stamp}],tradeDate:shanghaiDate()});
 const previous=globalThis.fetch;

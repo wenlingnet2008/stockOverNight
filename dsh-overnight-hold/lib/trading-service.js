@@ -1,14 +1,18 @@
+import {review} from "./review.js";
+import {exitSignal} from "./replay.js";
+import {estimateSellFees} from "./engine.js";
+import {cutMinutes,capture,withAccount,buildSavedPlan,evidenceFor} from "./archive.js";
+import {liveBlock,exposure} from "./execution.js";
+import {localTime,checkClock,quoteMillis,riskConfig} from "./risk.js";
 /** 工作台认证RPC；chat另走宿主人类确认卡片，二者共用模拟账本。 */
 import { TypertRemoteService, Remote } from "@deepseek-ai/dsh-typert-protocol";
 import { join, isAbsolute } from "node:path";
 import { withDatabase } from "./database.js";
-import { importRecommendationFiles, archiveRecommendation, archiveRecommendationPlan, recommendationSummary } from "./recommendations.js";
-import { historyLoader, storeClosingData, archiveClosingQuotes } from "./close-history.js";
-import { fetchBoardSnapshot, fetchStocks, fetchKline, fetchMinutes, screenLive, marketOptions, MARKET_PROVIDERS } from "./market.js";
+import { importRecommendationFiles, recommendationSummary } from "./recommendations.js";
+import { historyLoader, storeClosingData } from "./close-history.js";
+import { fetchBoardSnapshot, fetchStocks, fetchKline, fetchMinutes, screenLive, marketOptions } from "./market.js";
 import { fullCode, shanghaiDate } from "./strategy.js";
-import { buildPlan } from "./engine.js";
-import { evaluatePendingOutcomes, summarizeOutcomes } from "./audit.js";
-import { ensureDir, writeJsonAtomic } from "./store.js";
+import { summarizeOutcomes } from "./audit.js";
 export class OvernightTradingService extends TypertRemoteService {
   constructor(ctx, currentParams) {
     super(ctx,"overnightTrading");this.currentParams=currentParams;
@@ -30,23 +34,37 @@ export class OvernightTradingService extends TypertRemoteService {
     if(!s)throw new Error("无法取得有效模拟成交行情");
     const raw=s.quote_time.slice(0,8),tradeDate=`${raw.slice(0,4)}-${raw.slice(4,6)}-${raw.slice(6)}`;
     if(tradeDate!==shanghaiDate()||!/^\d{14}$/.test(s.quote_time))throw new Error(`行情属于 ${tradeDate} 或缺少日期，请取得当前交易日行情后再模拟下单`);
-    return {code:s.code,name:s.name,price:s.price,quoteTime:s.quote_time,tradeDate,source:result.source??params.market.provider};
+    return {...s,quoteTime:s.quote_time,tradeDate,source:result.source??params.market.provider};
   }
   async dashboard(request) {
     const {stateDir,params}=await this.scope(request);
-    return withDatabase(stateDir,(db)=>{
+    const common=withDatabase(stateDir,db=>{
       importRecommendationFiles(stateDir,db);
-      db.expireOrders();
       const runs=db.listRecommendations(1000),records=runs.map(recommendationSummary);
       const selectedId=request.recommendationId??records[0]?.id;
       const screen=selectedId?db.getRecommendation(selectedId):null;
-      const row=records.find((r)=>r.id===selectedId)??(screen?recommendationSummary(screen):null);
-      const hasOutcomes = typeof db.listOutcomes === "function";
-      const auditSummary = hasOutcomes ? { ...summarizeOutcomes(db.listOutcomes(500)), pendingCount: db.pendingOutcomeTargets(shanghaiDate(), 1000).length } : { total: 0, overall: { count: 0 }, byScoreBand: [], byStep: [], byRegime: [], recent: [], pendingCount: 0 };
-      return {status:"ready",records,latestId:records[0]?.id??null,selected:screen?{record:row,screen,plan:db.getPlan(selectedId)}:null,
-        account:db.summary(params.capital),linkedOrders:screen?db.db.prepare("SELECT * FROM simulation_orders WHERE run_id=? ORDER BY created_at DESC,rowid DESC").all(selectedId).map((o)=>db.orderView(o)):[],
-        strategy:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,params:params.params,plan:params.plan,market:params.market},
-        auditSummary,warnings:[],database:"SQLite",simulation:true};
+      const row=records.find(r=>r.id===selectedId)??(screen?recommendationSummary(screen):null);
+      const auditSummary={...summarizeOutcomes(db.listOutcomes(-1),{mode:"unique",...request.filters},db.auditBatches(runs.length<1000?runs:undefined)),pendingCount:db.pendingOutcomeTargets(shanghaiDate(),-1).length};
+      const plan=screen?db.getPlan(selectedId):null;
+      const now=new Date().toISOString();
+      let block="";
+      if(!params.risk?.research && screen){
+        block=liveBlock(db,screen,plan,params,now);
+        if(!block) try{
+          const stamp=localTime(now).replace(/\D/g,"");
+          checkClock("buy",screen.tradeDate,stamp,params,now,db.calendars());
+        }catch(e){block=e.message;}
+      }
+      return {status:"ready",records,latestId:records[0]?.id??null,selected:screen?{record:row,screen,plan}:null,
+        auditSummary,block,strategy:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,
+        params:params.params,plan:params.plan,market:params.market,risk:params.risk},warnings:[],database:"SQLite",simulation:true};
+    });
+    return withAccount(stateDir,params,db=>{
+      db.expireOrders();
+      const selectedId=common.selected?.record.id;
+      if(db.research && selectedId) common.selected.plan=db.getPlan(selectedId)??common.selected.plan;
+      return {...common,account:db.summary(params.capital),exposure:exposure(db,params,shanghaiDate(),new Date().toISOString()),
+        linkedOrders:selectedId?db.db.prepare("SELECT * FROM simulation_orders WHERE run_id=? ORDER BY created_at DESC,rowid DESC").all(selectedId).map(o=>db.orderView(o)):[]};
     });
   }
   async stockDetails(request) {
@@ -56,7 +74,10 @@ export class OvernightTradingService extends TypertRemoteService {
     if(!pick)throw new Error("股票不在所选推荐批次中");
     const latestId=withDatabase(stateDir,(db)=>db.listRecommendations(1)[0]?.recommendationId);
     const historical=screen.tradeDate!==shanghaiDate()||screen.recommendationId!==latestId;
-    if(historical)return {pick,historical:true,kline:pick.kline??[],minutes:pick.minutes??null,source:screen.source,warnings:[]};
+    if(historical){
+      const raw=evidenceFor(stateDir,screen)?.deepData?.[pick.full_code];
+      return {pick,historical:true,kline:raw?.kline??pick.kline??[],minutes:raw?.minutes??pick.minutes??null,source:screen.source,warnings:[]};
+    }
     const options=marketOptions(params),source=options.provider==="tencent"?"腾讯财经":"KLineAPI";
     const results=await Promise.allSettled([fetchKline(request.code,options),fetchMinutes(request.code,options)]);
     const warnings=results.filter((r)=>r.status==="rejected").map((r)=>r.reason.message);
@@ -67,9 +88,9 @@ export class OvernightTradingService extends TypertRemoteService {
       source,adjustment:options.provider==="tencent"?"前复权":"接口默认复权口径（未声明前复权）",warnings};
   }
   async orderDetails(request) {
-    const {stateDir}=await this.scope(request);
-    // 重载 Service 时账本模块可能仍为旧缓存；使用 v0.4.1 已有的表与读接口。
-    return withDatabase(stateDir,(db)=>{
+    const {stateDir,params}=await this.scope(request);
+    // 订单详情保留原始事件，并按当前模式选择账本。
+    return withAccount(stateDir,params,(db)=>{
       const order=db.getOrder(request.orderId);
       if(!order)throw new Error("模拟订单不存在");
       const events=db.db.prepare("SELECT event,created_at,payload FROM simulation_order_events WHERE order_id=? ORDER BY id").all(order.id)
@@ -80,30 +101,54 @@ export class OvernightTradingService extends TypertRemoteService {
   }
   async prepareOrder(request) {
     const {stateDir,params}=await this.scope(request),quote=await this.quote(request.code,params);
-    return withDatabase(stateDir,(db)=>{importRecommendationFiles(stateDir,db);return {...db.prepareOrder(request,params,quote),source:quote.source};});
+    return withAccount(stateDir,params,(db)=>{importRecommendationFiles(stateDir,db);return {...db.prepareOrder(request,params,quote),source:quote.source};});
   }
   async reviewOrder(request) {
     const {stateDir,params}=await this.scope(request);
-    const order=withDatabase(stateDir,(db)=>db.getOrder(request.orderId));if(!order)throw new Error("模拟订单不存在");
-    const quote=await this.quote(order.code,params);return withDatabase(stateDir,(db)=>({...db.reviewOrder(request.orderId,params,quote),source:quote.source}));
+    const order=withAccount(stateDir,params,(db)=>db.getOrder(request.orderId));if(!order)throw new Error("模拟订单不存在");
+    const quote=await this.quote(order.code,params);return withAccount(stateDir,params,(db)=>({...db.reviewOrder(request.orderId,params,quote),source:quote.source}));
   }
   async confirmOrder(request) {
     const {stateDir,params}=await this.scope(request);
     if(request.userConfirmed!==true||typeof request.confirmationToken!=="string")throw new Error("请先在工作台明确确认模拟订单");
-    return withDatabase(stateDir,(db)=>({ ...db.confirmOrder(request.orderId,request.confirmationToken,params),account:db.summary(params.capital) }));
+    return withAccount(stateDir,params,(db)=>({ ...db.confirmOrder(request.orderId,request.confirmationToken,params),account:db.summary(params.capital) }));
   }
-  async cancelOrder(request) {const {stateDir}=await this.scope(request);return withDatabase(stateDir,(db)=>db.cancelOrder(request.orderId));}
+  async cancelOrder(request) {const {stateDir,params}=await this.scope(request);return withAccount(stateDir,params,(db)=>db.cancelOrder(request.orderId));}
   async refreshPnl(request) {
-    const {stateDir,params}=await this.scope(request),positions=withDatabase(stateDir,(db)=>db.positions());
+    const {stateDir,params}=await this.scope(request),positions=withAccount(stateDir,params,(db)=>db.positions());
     const warnings=[];let quotes=[],positionQuotes=[];
     if(positions.length){try{const result=await fetchStocks(positions.map((p)=>fullCode(p.code)),marketOptions(params));quotes=result.stocks.filter((s)=>/^\d{14}$/.test(s.quote_time)).map((s)=>({code:s.code,price:s.price,quoteTime:s.quote_time}));
       quotes=quotes.filter((q)=>q.quoteTime.slice(0,8)===shanghaiDate().replaceAll("-",""));
       positionQuotes=result.stocks.filter((s)=>quotes.some((q)=>q.code===s.code)).map((s)=>({code:s.code,quoteTime:s.quote_time,
         openPct:s.prev_close>0&&s.open>0?(s.open/s.prev_close-1)*100:null,source:result.source??params.market.provider}));
+      await Promise.all(positionQuotes.map(async q=>{
+        const stock=result.stocks.find(s=>s.code===q.code),p=positions.find(p=>p.code===q.code);
+        q.entryPct=(stock.price/p.averageCost-1)*100;
+        q.netPnl=+(stock.price*p.shares-p.cost-estimateSellFees(stock.price*p.shares,params.fees)).toFixed(2);
+        const hm=q.quoteTime.slice(8,12);
+        const age=Date.now()-quoteMillis(q.quoteTime);
+        q.stale=!(age>=0 && age<=riskConfig(params.risk).quoteSeconds*1000);
+        if(q.stale){warnings.push(q.code+" 报价已过期，估值仅供参考，暂停纪律提醒");return;}
+        if(!(p.availableShares>0) || hm<"0925") return;
+        let path=[];
+        const force=params.plan.forceExitTime.replace(":","");
+        if(hm>="0930" && hm<=force)try{
+          const minutes=cutMinutes(await fetchMinutes(q.code,marketOptions(params)),shanghaiDate(),hm);
+          path=minutes.points;
+          withDatabase(stateDir,db=>db.storeMinutes(params.market.provider,q.code,shanghaiDate(),minutes));
+        }catch(e){warnings.push(q.code+" 早盘路径缺失 "+e.message);}
+        if(q.openPct!=null) {
+          const signal=exitSignal(path,stock.open,stock.prev_close,params.plan,"rules");
+          const trail=exitSignal(path,stock.open,stock.prev_close,params.plan,"trail");
+          q.high=Math.max(stock.open,...path.map(p=>p.price));
+          q.signal=hm>=force?"已到清仓时间":hm<"0930"?"开盘参考":
+            trail.reason==="移动止盈"?trail.reason:signal.time<=hm?signal.reason:Number(force.slice(0,2))*60+Number(force.slice(2))-Number(hm.slice(0,2))*60-Number(hm.slice(2))<=5?"临近清仓":null;
+        }
+      }));
       if(result.diagnostics.partial||quotes.length<positions.length)warnings.push("部分股票行情或日期获取失败，未更新的持仓保留上次估值");
       }
       catch(error){warnings.push(error.message);}}
-    return {account:withDatabase(stateDir,(db)=>quotes.length?db.markToMarket(quotes,params.capital):db.summary(params.capital)),warnings,
+    return {account:withAccount(stateDir,params,(db)=>quotes.length?db.markToMarket(quotes,params.capital):db.summary(params.capital)),warnings,
       positionQuotes,updatedCodes:quotes.map((q)=>q.code),failedCodes:positions.filter((p)=>!quotes.some((q)=>q.code===p.code)).map((p)=>p.code)};
   }
   async closingData(request) {
@@ -121,25 +166,13 @@ export class OvernightTradingService extends TypertRemoteService {
   }
   async generateRecommendations(request) {
     const {stateDir,params}=await this.scope(request),result=await screenLive(params, { loadHistory: historyLoader(stateDir, marketOptions(params).provider) });
-    archiveClosingQuotes(stateDir, result);
-    const {quoteSnapshot,...screen}=result;
-    const saved=archiveRecommendation(stateDir,{...screen,paramsForPlan:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,params:params.params,plan:params.plan,fees:params.fees}});
-    writeJsonAtomic(join(ensureDir(join(stateDir,"screens")),saved.tradeDate+".json"),saved);
-    if(quoteSnapshot)writeJsonAtomic(join(ensureDir(join(stateDir,"quotes")),saved.board+"-"+saved.tradeDate+".json"),{provider: saved.marketProvider, tradeDate: saved.tradeDate, stocks:quoteSnapshot});
-    const plan={...buildPlan({picks:saved.top,params,capital:params.capital,tradeDate:saved.tradeDate,marketRegime:saved.market?.regime}),recommendationId:saved.recommendationId,screenGeneratedAt:saved.generatedAt};
-    archiveRecommendationPlan(stateDir,plan,saved);
-    writeJsonAtomic(join(ensureDir(join(stateDir,"plans")),plan.tradeDate+".json"),plan);
+    const saved=capture(stateDir,result,params,true);
+    buildSavedPlan(stateDir,saved,params);
     return {recommendationId:saved.recommendationId,count:saved.top.length,simulation:false};
   }
   async evaluateOutcomes(request) {
     const {stateDir,params}=await this.scope(request);
-    const opts=marketOptions(params), source=MARKET_PROVIDERS[opts.provider]??opts.provider, today=shanghaiDate();
-    return evaluatePendingOutcomes({
-      readTargets:(day,lim)=>withDatabase(stateDir,(db)=>{importRecommendationFiles(stateDir,db);return db.pendingOutcomeTargets(day,lim);}),
-      writeOutcomes:(_rows,finalize)=>withDatabase(stateDir,(db)=>finalize(db)),
-      fetchKline:(code,o)=>fetchKline(code,{...opts,...o}),
-      source,today,limit:Number(request?.limit)||80,
-    });
+    return review(stateDir,params,request);
   }
 }
 // 在实例进入 Cordis 服务注册前完成元数据；Gateway 首次发现就能读取全部端点。

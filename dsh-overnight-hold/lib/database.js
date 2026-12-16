@@ -1,4 +1,6 @@
 /** SQLite：推荐、模拟账户、订单、成交、持仓与盈亏。所有金额使用整数分。 */
+import { guard } from "./execution.js";
+import { feeCents, quoteMillis, localTime, inWindow, riskConfig } from "./risk.js";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { join } from "node:path";
@@ -13,9 +15,10 @@ const dateNow = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZon
 const valuationKey = (v) => JSON.stringify([v.equity, v.realizedPnl, v.unrealizedPnl, v.totalPnl,
   v.positions.map((p) => [p.code, p.shares, p.availableShares, p.cost, p.price, p.quoteTime, p.unrealizedPnl]).sort((a,b) => a[0].localeCompare(b[0]))]);
 export class TradingDatabase {
-  constructor(stateDir) {
+  constructor(stateDir, research=false) {
+    this.research=research;
     mkdirSync(stateDir, { recursive: true });
-    this.path = join(stateDir, "overnight.sqlite");
+    this.path = join(stateDir, research?"research.sqlite":"overnight.sqlite");
     this.db = new DatabaseSync(this.path);
     this.db.exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;
       CREATE TABLE IF NOT EXISTS closing_quotes(
@@ -38,7 +41,15 @@ export class TradingDatabase {
       CREATE INDEX IF NOT EXISTS recommendation_time ON recommendation_runs(trade_date DESC,generated_at DESC);
       CREATE INDEX IF NOT EXISTS lots_open ON simulation_lots(code,shares_remaining);
       CREATE INDEX IF NOT EXISTS outcomes_date ON recommendation_outcomes(trade_date DESC,next_trade_date DESC);
-      PRAGMA user_version=1;`);
+      CREATE TABLE IF NOT EXISTS audit_stages(run_id TEXT,code TEXT,stage TEXT NOT NULL,metrics TEXT NOT NULL,PRIMARY KEY(run_id,code));
+      CREATE TABLE IF NOT EXISTS audit_revisions(id INTEGER PRIMARY KEY,run_id TEXT,code TEXT,changed_at TEXT,original TEXT,reason TEXT);
+      CREATE TABLE IF NOT EXISTS minute_archive(provider TEXT,code TEXT,day TEXT,captured_at TEXT,payload TEXT,PRIMARY KEY(provider,code,day));
+      CREATE TABLE IF NOT EXISTS execution_checks(order_id TEXT PRIMARY KEY,payload TEXT NOT NULL);
+      `);
+    if(this.db.prepare("PRAGMA user_version").get().user_version<2)this.db.exec("PRAGMA user_version=2");
+  }
+  calendars() {
+    return Object.fromEntries(this.db.prepare("SELECT * FROM trading_calendars").all().map(r=>[r.year,new Set(decode(r.sessions))]));
   }
   close() { this.db.close(); }
   expireOrders(now = timeNow()) {
@@ -70,13 +81,19 @@ export class TradingDatabase {
     return this.db.prepare("SELECT * FROM simulation_accounts WHERE id=1").get();
   }
   fee(side, gross, fees) {
-    const commission = Math.max(Math.round(gross * fees.commissionRate), cents(fees.minCommission));
-    const transfer = Math.round(gross * fees.transferFeeRate), stamp = side === "sell" ? Math.round(gross * fees.stampDutyRate) : 0;
-    return commission + transfer + stamp;
+    return feeCents(side,gross,fees);
+  }
+  executionCheck(id) {
+    const row=this.db.prepare("SELECT payload FROM execution_checks WHERE order_id=?").get(id);
+    return row ? decode(row.payload) : null;
   }
   orderView(row) {
-    if (!row) return null;
-    return { id: row.id, recommendationId: row.run_id, code: row.code, name: row.name, side: row.side, shares: row.shares, price: money(row.price_cents),
+    if(!row)return null;
+    const check=this.executionCheck(row.id);
+    const entry=this.db.prepare("SELECT json_extract(payload,'$.paramsForPlan.plan.entryWindow') AS win FROM recommendation_runs WHERE id=?").get(row.run_id)?.win??"14:30-14:55";
+    const hm=localTime(row.confirmed_at??row.created_at).slice(11,16);
+    const timing=this.research?"研究":row.side==="buy"?inWindow(hm,entry)?"窗口内":hm>="15:00"?"盘后":"窗口外":check?.late?"超时卖出":"卖出";
+    return { id: row.id, timing, check, recommendationId: row.run_id, code: row.code, name: row.name, side: row.side, shares: row.shares, price: money(row.price_cents),
       amount: money(row.price_cents * row.shares), fee: money(row.fee_cents), cashChange: money((row.side === "buy" ? -1 : 1) * row.price_cents * row.shares - row.fee_cents),
       tradeDate: row.trade_date, quoteTime: row.quote_time, status: row.status, createdAt: row.created_at, expiresAt: row.expires_at, confirmedAt: row.confirmed_at, fillId: row.fill_id, simulation: true };
   }
@@ -112,10 +129,14 @@ export class TradingDatabase {
     const realizedCents = this.db.prepare("SELECT COALESCE(SUM(pnl_cents),0) AS pnl FROM simulation_realized_pnl").get().pnl;
     const marketCents = positions.reduce((sum, p) => sum + cents(p.marketValue), 0);
     const unrealizedCents = positions.reduce((sum, p) => sum + cents(p.unrealizedPnl), 0);
-    return { simulation: true, initialCapital: money(a.initial_cents), cash: money(a.cash_cents), marketValue: money(marketCents), equity: money(a.cash_cents + marketCents),
+    const performance=this.db.prepare(`SELECT CASE WHEN c.order_id IS NULL THEN '历史' ELSE '实时' END category,
+      COUNT(DISTINCT l.buy_fill_id) trades,SUM(p.pnl_cents)/100.0 pnl FROM simulation_realized_pnl p
+      JOIN simulation_lots l ON l.id=p.lot_id JOIN simulation_fills f ON f.id=l.buy_fill_id
+      LEFT JOIN execution_checks c ON c.order_id=f.order_id GROUP BY category`).all();
+    return { simulation: true, research:this.research, performance:this.research?[]:performance, initialCapital: money(a.initial_cents), cash: money(a.cash_cents), marketValue: money(marketCents), equity: money(a.cash_cents + marketCents),
       realizedPnl: money(realizedCents), unrealizedPnl: money(unrealizedCents), totalPnl: money(a.cash_cents + marketCents - a.initial_cents),
       returnPct: (a.cash_cents + marketCents - a.initial_cents) / a.initial_cents * 100, positions, orders: this.listOrders(),
-      pnlRecords: this.db.prepare("SELECT p.*,f.name,f.trade_date FROM simulation_realized_pnl p JOIN simulation_fills f ON f.id=p.sell_fill_id ORDER BY p.id DESC LIMIT 100").all().map((r) => ({ id: r.id, orderFillId: r.sell_fill_id, code: r.code, name: r.name, shares: r.shares, tradeDate: r.trade_date, pnl: money(r.pnl_cents), cost: money(r.cost_cents), proceeds: money(r.proceeds_cents), sellFee: money(r.sell_fee_cents), createdAt: r.created_at })),
+      pnlRecords: this.db.prepare("SELECT p.*,f.name,f.trade_date,b.filled_at entry_time,       json_extract(r.payload,'$.paramsForPlan.plan.entryWindow') win,c.payload exit_check FROM simulation_realized_pnl p JOIN simulation_fills f ON f.id=p.sell_fill_id JOIN simulation_lots l ON l.id=p.lot_id       JOIN simulation_fills b ON b.id=l.buy_fill_id JOIN simulation_orders o ON o.id=b.order_id LEFT JOIN recommendation_runs r ON r.id=o.run_id       LEFT JOIN execution_checks c ON c.order_id=f.order_id ORDER BY p.id DESC LIMIT 100").all().map((r) => ({ id: r.id, orderFillId: r.sell_fill_id, entryTime:r.entry_time, timing:this.research?"研究":inWindow(localTime(r.entry_time).slice(11,16),r.win??"14:30-14:55")?"窗口内":localTime(r.entry_time).slice(11,16)>="15:00"?"盘后":"窗口外", exitCheck:r.exit_check?decode(r.exit_check):null, code: r.code, name: r.name, shares: r.shares, tradeDate: r.trade_date, pnl: money(r.pnl_cents), cost: money(r.cost_cents), proceeds: money(r.proceeds_cents), sellFee: money(r.sell_fee_cents), createdAt: r.created_at })),
       valuations: this.valuationHistory() };
   }
   valuationHistory(limit = 30) {
@@ -128,7 +149,7 @@ export class TradingDatabase {
     }
     return values;
   }
-  validateRisk(row, config) {
+  validateRisk(row, config, now, quote) {
     const a = this.account(config.capital), positions = this.positions(row.trade_date), gross = row.price_cents * row.shares;
     if (!Number.isSafeInteger(gross) || gross <= 0) throw new Error("模拟订单金额无效");
     if (row.side === "buy") {
@@ -140,6 +161,19 @@ export class TradingDatabase {
     } else {
       const p = positions.find((p) => p.code === row.code);
       if (!p || p.availableShares < row.shares) throw new Error("可卖股数不足，模拟账户执行 A 股 T+1 规则");
+    }
+    const check=guard(this,row,config,now,quote);
+    const original=this.executionCheck(row.id);
+    if(!quote && (!original || original.planId!==check.planId || original.provider!==config.market.provider)) throw Error("计划或行情源已变化，请重新复核");
+    if(quote){
+      if(!this.research) row.expires_at=new Date(Math.min(Date.parse(row.expires_at),quoteMillis(row.quote_time)+1000*riskConfig(config.risk).quoteSeconds)).toISOString();
+      if(row.side==="sell" && quote.open>0) {
+        check.open=quote.open;
+        check.priceDifference=money((row.price_cents-cents(quote.open))*row.shares);
+      }
+      this.db.prepare("INSERT OR REPLACE INTO execution_checks VALUES(?,?)").run(row.id,JSON.stringify({...check,provider:config.market.provider}));
+    }else if(row.side==="sell"){
+      this.db.prepare("UPDATE execution_checks SET payload=? WHERE order_id=?").run(JSON.stringify({...original,...check}),row.id);
     }
   }
   prepareOrder(input, config, quote, now = timeNow()) {
@@ -155,9 +189,9 @@ export class TradingDatabase {
     const row = { id: randomUUID(), run_id: input.recommendationId ?? null, code: input.code, name: String(quote.name ?? input.name ?? ""), side: input.side,
       shares: input.shares, price_cents: price, fee_cents: this.fee(input.side, gross, config.fees), trade_date: tradeDate, quote_time: String(quote.quoteTime ?? ""),
       status: "pending", created_at: now, expires_at: new Date(Date.parse(now) + 120000).toISOString(), fees_json: JSON.stringify(config.fees) };
-    this.validateRisk(row, config);
     const token = randomBytes(24).toString("hex");
     this.transaction(() => {
+      this.validateRisk(row,config,now,quote);
       this.db.prepare(`INSERT INTO simulation_orders(id,run_id,code,name,side,shares,price_cents,fee_cents,trade_date,quote_time,status,confirmation_hash,expires_at,created_at,fees_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(row.id,row.run_id,row.code,row.name,row.side,row.shares,row.price_cents,row.fee_cents,row.trade_date,row.quote_time,row.status,hash(token),row.expires_at,row.created_at,row.fees_json);
       this.event(row.id, "prepared", this.orderView(row));
     });
@@ -175,7 +209,7 @@ export class TradingDatabase {
     }
     if (!(quote.price > 0) || !Number.isSafeInteger(price) || !/^\d{4}-\d{2}-\d{2}$/.test(quote.tradeDate)) throw new Error("模拟报价无效");
     const next = { ...row, price_cents: price, fee_cents: fees, trade_date: quote.tradeDate, quote_time: quote.quoteTime, expires_at: new Date(Date.parse(now) + 120000).toISOString() };
-    this.validateRisk(next, config);
+    this.validateRisk(next,config,now,quote);
     this.db.prepare("UPDATE simulation_orders SET price_cents=?,fee_cents=?,trade_date=?,quote_time=?,confirmation_hash=?,expires_at=?,fees_json=?,status='pending' WHERE id=? AND status IN('pending','expired')").run(price,fees,quote.tradeDate,quote.quoteTime,hash(token),next.expires_at,JSON.stringify(config.fees),id);
     this.event(id,"reviewed",this.getOrder(id)); return { order: this.getOrder(id), confirmationToken: token };
     });
@@ -196,7 +230,7 @@ export class TradingDatabase {
       if (row.status !== "pending") throw new Error("订单已取消或过期");
       if (Date.parse(now) > Date.parse(row.expires_at)) throw new Error("确认报价已过期，请重新查看订单");
       if (row.trade_date !== dateNow(now)) throw new Error("模拟报价已跨交易日，请重新查看订单");
-      this.validateRisk(row, config);
+      this.validateRisk(row,config,now);
       const fillId = randomUUID(), gross = row.price_cents * row.shares;
       this.db.prepare("INSERT INTO simulation_fills VALUES(?,?,?,?,?,?,?,?,?,?)").run(fillId,row.id,row.code,row.name,row.side,row.shares,row.price_cents,row.fee_cents,row.trade_date,now);
       if (row.side === "buy") {
@@ -225,6 +259,18 @@ export class TradingDatabase {
     });
   }
   saveOutcome(row) {
+    if(!this.db.isTransaction) return this.transaction(()=>this.saveOutcome(row));
+    const old=this.db.prepare("SELECT o.*,s.stage,s.metrics FROM recommendation_outcomes o LEFT JOIN audit_stages s USING(run_id,code) WHERE o.run_id=? AND o.code=?").get(row.runId,row.code);
+    const stage=row.stage??(localTime(row.evaluatedAt??timeNow())<row.nextTradeDate+"T15:00:00"?"open":"final");
+    if(old){
+      if(old.stage==="final" && stage!=="final") return;
+      if(row.evaluatedAt && old.evaluated_at>row.evaluatedAt) return;
+      this.db.prepare("INSERT INTO audit_revisions(run_id,code,changed_at,original,reason) VALUES(?,?,?,?,?)")
+        .run(row.runId,row.code,timeNow(),JSON.stringify(old),row.reason??stage);
+    }
+    this.db.prepare("INSERT OR REPLACE INTO audit_stages VALUES(?,?,?,?)")
+      .run(row.runId,row.code,stage,JSON.stringify({...JSON.parse(old?.metrics??"{}"),...row.intraday}));
+    if(stage!=="final") row={...row,high:null,low:null,close:null,highPct:null,lowPct:null,closePct:null};
     this.db.prepare(`INSERT OR REPLACE INTO recommendation_outcomes
       (run_id,code,trade_date,next_trade_date,entry_price_cents,open_cents,high_cents,low_cents,close_cents,open_pct,high_pct,low_pct,close_pct,source,evaluated_at)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
@@ -235,37 +281,65 @@ export class TradingDatabase {
       String(row.source ?? ""), row.evaluatedAt ?? timeNow(),
     );
   }
-  pendingOutcomeTargets(today = dateNow(), limit = 80) {
-    return this.db.prepare(`SELECT s.run_id,s.code,s.name,r.trade_date,s.price_cents
-      FROM recommendation_stocks s
-      JOIN recommendation_runs r ON r.id=s.run_id
+  storeMinutes(provider,code,day,minutes,at=timeNow()){
+    if(!minutes?.points?.length || String(minutes.date).replaceAll("-","")!==day.replaceAll("-","")) return;
+    this.db.prepare(`INSERT INTO minute_archive VALUES(?,?,?,?,?) ON CONFLICT(provider,code,day)
+      DO UPDATE SET captured_at=excluded.captured_at,payload=excluded.payload
+      WHERE excluded.captured_at>=captured_at AND json_array_length(excluded.payload,'$.points')>=json_array_length(payload,'$.points')`)
+      .run(provider,code,day,at,JSON.stringify(minutes));
+  }
+  minutes(provider,code,day){
+    const r=this.db.prepare("SELECT payload FROM minute_archive WHERE provider=? AND code=? AND day=?").get(provider,code,day);
+    return r && decode(r.payload);
+  }
+  pendingOutcomeTargets(today = dateNow(), limit = 80, provider = null) {
+    return this.db.prepare(`SELECT s.run_id,s.code,s.name,r.trade_date,s.price_cents,json_extract(r.payload,'$.marketProvider') provider
+      FROM recommendation_stocks s JOIN recommendation_runs r ON r.id=s.run_id
       LEFT JOIN recommendation_outcomes o ON o.run_id=s.run_id AND o.code=s.code
-      WHERE o.run_id IS NULL AND r.trade_date<? AND s.price_cents>0
-      ORDER BY r.trade_date DESC,s.rank ASC LIMIT ?`).all(today, limit)
-      .map((r) => ({ runId: r.run_id, code: r.code, name: r.name, tradeDate: r.trade_date, entryPrice: money(r.price_cents) }));
+      LEFT JOIN audit_stages a ON a.run_id=s.run_id AND a.code=s.code
+      WHERE (o.run_id IS NULL OR a.stage!='final' OR (a.stage IS NULL AND datetime(o.evaluated_at,'+8 hours')<o.next_trade_date||' 15:00:00'))
+      AND r.trade_date<? AND s.price_cents>0 AND (? IS NULL OR json_extract(r.payload,'$.marketProvider') IS NULL OR json_extract(r.payload,'$.marketProvider')=?)
+      ORDER BY r.trade_date DESC,o.evaluated_at ASC,s.rank ASC LIMIT ?`).all(today,provider,provider,limit)
+      .map(r=>({runId:r.run_id,code:r.code,name:r.name,tradeDate:r.trade_date,entryPrice:money(r.price_cents),provider:r.provider}));
+  }
+  auditBatches(runs=this.listRecommendations(-1)){
+    // 空仓、尚待回填的批次也参与时点选择，防止退回较早且有收益的推荐。
+    return runs.map(r=>({
+      ...this.auditMetadata(r),runId:r.recommendationId,tradeDate:r.tradeDate,sequence:r.sequence,codes:r.top.map(p=>p.code)
+    }));
+  }
+  auditMetadata(r){
+    return {generatedAt:r.generatedAt,version:r.engine??"未标记",board:r.board,provider:r.marketProvider,
+      setup:r.settingsKey?.slice(0,10)??hash(JSON.stringify([r.engine,r.paramsSnapshot,r.paramsForPlan])).slice(0,10),
+      regimeLevel:r.market?.regime?.level??"unknown"};
   }
   listOutcomes(limit = 500) {
-    return this.db.prepare(`SELECT o.*,s.name,s.rank,s.score,s.payload AS stock_payload,r.payload AS run_payload
-      FROM recommendation_outcomes o
-      LEFT JOIN recommendation_stocks s ON s.run_id=o.run_id AND s.code=o.code
-      LEFT JOIN recommendation_runs r ON r.id=o.run_id
+    const runs=new Map();
+    const getRun=this.db.prepare("SELECT payload FROM recommendation_runs WHERE id=?");
+    return this.db.prepare(`SELECT o.*,s.name,s.rank,s.score,s.payload AS stock_payload,a.stage,a.metrics,
+      EXISTS(SELECT 1 FROM simulation_orders t WHERE t.run_id=o.run_id AND t.code=o.code AND t.side='buy' AND t.status='filled') AS filled
+      FROM recommendation_outcomes o LEFT JOIN recommendation_stocks s USING(run_id,code)
+      LEFT JOIN audit_stages a USING(run_id,code)
       ORDER BY o.trade_date DESC,o.next_trade_date DESC,s.rank ASC LIMIT ?`).all(limit)
-      .map((row) => {
-        const stock = row.stock_payload ? decode(row.stock_payload) : {};
-        const run = row.run_payload ? decode(row.run_payload) : {};
-        return {
-          runId: row.run_id, code: row.code, name: row.name ?? stock.name ?? row.code,
-          rank: row.rank ?? stock.rank ?? null, score: row.score ?? stock.score ?? null,
-          tradeDate: row.trade_date, nextTradeDate: row.next_trade_date,
-          entryPrice: money(row.entry_price_cents),
-          open: row.open_cents == null ? null : money(row.open_cents),
-          high: row.high_cents == null ? null : money(row.high_cents),
-          low: row.low_cents == null ? null : money(row.low_cents),
-          close: row.close_cents == null ? null : money(row.close_cents),
-          openPct: row.open_pct, highPct: row.high_pct, lowPct: row.low_pct, closePct: row.close_pct,
-          source: row.source, evaluatedAt: row.evaluated_at,
-          steps: stock.steps ?? {}, factors: stock.factors ?? {}, regimeLevel: run.market?.regime?.level ?? "unknown",
-        };
+      .map(row=>{
+        const stock=decode(row.stock_payload??"{}");
+        if(!runs.has(row.run_id)){
+          const r=decode(getRun.get(row.run_id).payload);
+          runs.set(row.run_id,{...this.auditMetadata(r),plan:this.getPlan(row.run_id)?.allocation??[]});
+        }
+        const {plan,...run}=runs.get(row.run_id);
+        const stage=row.stage??(localTime(row.evaluated_at)<row.next_trade_date+"T15:00:00"?"early":"final");
+        const price=k=>row[k+"_cents"]==null ? null : money(row[k+"_cents"]);
+        const result={...run,runId:row.run_id,code:row.code,name:row.name??row.code,rank:row.rank,score:row.score,
+          tradeDate:row.trade_date,nextTradeDate:row.next_trade_date,entryPrice:price("entry_price"),stage,
+          source:row.source,evaluatedAt:row.evaluated_at,intraday:decode(row.metrics??"{}"),filled:!!row.filled,
+          planned:plan.some(p=>p.code===row.code),steps:stock.steps??{},factors:stock.factors??{}};
+        for(const key of ["open","high","low","close"]){
+          const visible=key==="open"||stage==="final";
+          result[key]=visible?price(key):null;
+          result[key+"Pct"]=visible?row[key+"_pct"]:null;
+        }
+        return result;
       });
   }
   markToMarket(quotes, capital, tradeDate = dateNow()) {
@@ -281,4 +355,4 @@ export class TradingDatabase {
     });
   }
 }
-export function withDatabase(stateDir, action) { const db = new TradingDatabase(stateDir); try { return action(db); } finally { db.close(); } }
+export function withDatabase(stateDir, action, research=false) { const db = new TradingDatabase(stateDir,research); try { return action(db); } finally { db.close(); } }

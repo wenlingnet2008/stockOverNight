@@ -1,7 +1,10 @@
 /** 八步法筛选 + 隔夜动态仓位、相关性分散与费用计算，纯函数。 */
+import { DEFAULT_RISK, assessRisk, incomplete, feeCents, riskConfig } from "./risk.js";
+import { budgetLimits, sizeLots } from "./sizing.js";
 import { BOARD_PRESETS, DEFAULT_STRATEGY_PARAMS, pearsonCorrelation, round } from "./strategy.js";
 export { BOARD_PRESETS, FIELD_ALIASES, normalizeCandidate, evaluateFilters, screenCandidates, assessMarketRegime, pearsonCorrelation } from "./strategy.js";
 export const DEFAULT_PARAMS = {
+  risk: DEFAULT_RISK,
   market: { provider: "tencent" },
   params: DEFAULT_STRATEGY_PARAMS,
   plan: { entryWindow: "14:30-14:55", exitWindow: "09:30-10:00", forceExitTime: "10:00", takeProfitGapPct: 3, stopLossGapPct: 2, maxHoldDays: 1 },
@@ -10,36 +13,47 @@ export const DEFAULT_PARAMS = {
 
 /** 买入费用估算：佣金（含最低值）+ 过户费。 */
 export function estimateBuyFees(amount, fees) {
-  return round(Math.max(amount * fees.commissionRate, fees.minCommission) + amount * fees.transferFeeRate, 2);
+  return feeCents("buy",Math.round(amount*100),fees)/100;
 }
 
 /** 卖出费用估算：佣金（含最低值）+ 过户费 + 印花税。 */
 export function estimateSellFees(amount, fees) {
-  return round(
-    Math.max(amount * fees.commissionRate, fees.minCommission) + amount * fees.transferFeeRate + amount * fees.stampDutyRate,
-    2,
-  );
+  return feeCents("sell",Math.round(amount*100),fees)/100;
+}
+
+export function pairCorrelation(a,b) {
+  if (!a?.return_dates || !b?.return_dates) return pearsonCorrelation(a?.returns_20d,b?.returns_20d);
+  const ma=new Map(a.return_dates.map((d,i)=>[d,a.returns_20d[i]]));
+  const pairs=b.return_dates.map((d,i)=>[ma.get(d),b.returns_20d[i]]).filter(pair=>pair.every(Number.isFinite));
+  if([0,1].some(i=>new Set(pairs.map(v=>v[i])).size<2)) return null;
+  return pearsonCorrelation(pairs.map(r=>r[0]),pairs.map(r=>r[1]));
 }
 
 /**
  * 按 topN、单票上限、现金缓冲、市场情绪系数与相关性去重分配资金，按 100 股整手取整。
  * 单票预算不足一手、低于最低入围分、或与已选标的强相关时跳过并写明原因。
  */
-export function buildPlan({ picks, params, capital, tradeDate, marketRegime = null }) {
+export function buildPlan({ picks, params, capital, tradeDate, marketRegime = null, account = null, baseline = false, strict = false }) {
   if (!Array.isArray(picks)) throw new Error("picks 必须是数组");
   if (!Number.isFinite(capital) || capital <= 0) throw new Error("capital 必须是正数");
   if (!Number.isInteger(params.topN) || params.topN < 1 || params.topN > 10) throw new Error("持股数量必须是1–10的整数");
   const sp = params.params ?? DEFAULT_STRATEGY_PARAMS;
   const isV2 = (sp.scoring_version ?? "v2") === "v2";
-  const minScore = isV2 ? Number(sp.min_score ?? 72) : 0;
+  const risk=riskConfig(params.risk);
+  const baseScore = isV2 ? Number(sp.min_score ?? 72) : 0;
+  const weakFilter = !baseline && risk.weakFilter && marketRegime?.level === "weak";
+  const minScore = weakFilter ? Math.max(baseScore, risk.weakScore) : baseScore;
+  const held=account?.exposures??[];
   const maxCorr = isV2 ? Number(sp.max_corr ?? 0.75) : 1;
   const regimeControl = isV2 && sp.regime_control !== false;
 
-  const baseBudget = capital * (1 - params.cashBufferPct / 100);
   const regimeScale = regimeControl && marketRegime && Number.isFinite(marketRegime.budgetScale)
     ? Math.max(0, Math.min(1, marketRegime.budgetScale)) : 1;
-  const budget = round(baseBudget * regimeScale, 2);
-  const perNameCap = capital * (params.maxPositionPct / 100);
+  const limits = budgetLimits(params,capital,account,regimeScale,risk);
+  const {single, portfolio} = limits;
+  let riskLeft = limits.remainingRisk;
+  const budget=limits.budget/100, baseBudget=limits.baseBudget/100;
+  const available=limits.available/100, perNameCap=limits.perNameCap/100;
   const allocation = [];
   const skipped = [];
   const warnings = [];
@@ -47,7 +61,7 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
 
   if (regimeControl && marketRegime && regimeScale === 0) {
     warnings.push(`市场情绪处于「${marketRegime.label}」（${marketRegime.reason}），按风控纪律自动建议空仓`);
-    for (const pick of picks.slice(0, params.topN)) {
+    for (const pick of picks) {
       skipped.push({ code: pick?.code ?? "", name: pick?.name, reason: `市场普跌避险（${marketRegime.reason}），自动空仓保护` });
     }
   } else {
@@ -58,33 +72,49 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
     const selected = [];
     const seen = new Set();
     for (const pick of picks) {
-      if (selected.length >= params.topN) break;
       if (!pick || !pick.code || seen.has(pick.code)) {
         skipped.push({ code: pick?.code ?? "", reason: "缺少或重复证券代码" });
         continue;
       }
       seen.add(pick.code);
+      const issues=baseline?[]:assessRisk(pick,risk).reasons;
+      if (held.some(h=>h.code===pick.code)) issues.push("已持有或待确认");
+      if(strict) {
+        const issue=incomplete(pick,sp);
+        if(issue) issues.push(issue);
+      }
+      const sc = pick.score ?? pick.quant_score;
+      if (minScore > 0 && (!Number.isFinite(sc) || sc < minScore)) {
+        const threshold = (minScore > baseScore ? "弱市建仓" : "建仓") + "最低门槛 " + minScore + " 分";
+        if (Number.isFinite(sc)) issues.push(`基础分 ${sc} 分低于${threshold}`);
+        else {
+          const missing = issues.indexOf("基础分缺失");
+          if (missing >= 0) issues.splice(missing, 1);
+          issues.push("基础分缺失，" + threshold);
+        }
+      }
+      if (selected.length + held.length >= params.topN) issues.push("已达持股或预留名额上限");
+      if (issues.length) {
+        skipped.push({ code: pick.code, name: pick.name, reason: issues.join("、") });
+        continue;
+      }
       const price = Number(pick.price);
       if (!Number.isFinite(price) || price <= 0) {
         skipped.push({ code: pick.code, name: pick.name, reason: "缺少有效价格，无法计算手数" });
         continue;
       }
-      const sc = pick.score ?? pick.quant_score;
-      if (isV2 && minScore > 0 && Number.isFinite(sc) && sc < minScore) {
-        skipped.push({ code: pick.code, name: pick.name, reason: `总分 ${sc} 低于建仓最低门槛 ${minScore} 分` });
-        continue;
-      }
       if (isV2 && maxCorr < 1 && Array.isArray(pick.returns_20d) && pick.returns_20d.length >= 8) {
         let blockedBy = null, blockedCorr = 0;
-        for (const chosen of selected) {
-          const corr = pearsonCorrelation(pick.returns_20d, chosen.returns_20d);
+        for (const chosen of [...held,...selected]) {
+          const corr = pairCorrelation(pick,chosen);
+          if(strict && corr===null){blockedBy=chosen;blockedCorr=null;break;}
           if (corr !== null) {
             correlations.push({ a: chosen.code, b: pick.code, corr: round(corr, 2) });
             if (corr > maxCorr) { blockedBy = chosen; blockedCorr = corr; break; }
           }
         }
         if (blockedBy) {
-          skipped.push({ code: pick.code, name: pick.name, reason: `与已入选 ${blockedBy.name ?? blockedBy.code} 20日收益相关性 ${round(blockedCorr, 2)} > ${maxCorr}，避免同题材扎堆` });
+          skipped.push({ code: pick.code, name: pick.name, reason: blockedCorr===null?"相关性样本不足":`与已入选 ${blockedBy.name ?? blockedBy.code} 20日收益相关性 ${round(blockedCorr, 2)} > ${maxCorr}，避免同题材扎堆` });
           continue;
         }
       }
@@ -102,23 +132,33 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
       return scoreFactor * volFactor * gapFactor;
     });
     const weightSum = rawWeights.reduce((a, b) => a + b, 0) || 1;
-    let remainingBudget = budget;
+    let remainingBudget = available;
+    const maxShare=baseline || risk.redistribute ? budget : budget/params.topN;
+    // 建仓过滤只能减少对原入选标的的分配，不用新权重给剩余标的加仓。
+    const caps=new Map();
+    if(!baseline && !risk.redistribute && (risk.weakFilter || risk.highFilter || risk.tailFilter)){
+      const reference=buildPlan({picks,params,capital,tradeDate,marketRegime,account,baseline:true,strict});
+      for(const item of reference.allocation) caps.set(item.code,item.targetBudget);
+    }
 
     for (let i = 0; i < selected.length; i++) {
       const pick = selected[i];
       const price = Number(pick.price);
-      const targetBudget = Math.min(budget * (rawWeights[i] / weightSum), perNameCap, remainingBudget);
-      let shares = Math.floor(targetBudget / price / 100) * 100;
-      // 预算包含买入费用，避免整手取整后破坏现金缓冲与情绪仓位上限。
-      while (shares > 0 && shares * price + estimateBuyFees(shares * price, params.fees) > targetBudget) shares -= 100;
+      const targetBudget = Math.min(budget * (rawWeights[i] / weightSum), perNameCap, remainingBudget, maxShare, caps.get(pick.code)??Infinity);
+      const assessment=assessRisk(pick,risk);
+      const {originalShares,shares,loss} = sizeLots(price,targetBudget,assessment.gap,params.fees,
+        risk.slippageBps,baseline ? Infinity : Math.min(single,riskLeft));
       if (shares <= 0) {
-        skipped.push({ code: pick.code, name: pick.name, reason: `单票预算 ${round(targetBudget, 0)} 元不足一手（含费用）` });
+        skipped.push({ code: pick.code, name: pick.name, reason: originalShares?"压力损失额度不足一手":`单票预算 ${round(targetBudget, 0)} 元不足一手（含费用）` });
         continue;
       }
       const cost = round(shares * price, 2);
       const fee = estimateBuyFees(cost, params.fees);
       remainingBudget = Math.max(0, remainingBudget - cost - fee);
+      riskLeft-=loss;
       allocation.push({
+        originalShares,stressLoss:loss/100,stressGap:assessment.gap,tier:assessment.tier,
+        targetBudget:Math.floor(targetBudget*100)/100,
         code: pick.code,
         name: pick.name,
         score: pick.score ?? pick.quant_score ?? null,
@@ -140,7 +180,7 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
     warnings.push("买入金额与费用超过可用资金，下单前压缩手数或减少标的");
   }
   if (allocation.length === 0 && !(regimeControl && regimeScale === 0)) {
-    warnings.push("没有任何标的满足入围分数、相关性与整手约束，本轮保持空仓");
+    warnings.push("本轮保持空仓，请查看各标的的未入计划原因");
   }
 
   const boardPreset = BOARD_PRESETS[sp.board] ?? BOARD_PRESETS.all;
@@ -155,19 +195,24 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
   return {
     tradeDate,
     generatedAt: new Date().toISOString(),
-    engine: `overnight-hold/0.7.1-${isV2 ? "v2" : "v1"}`,
+    engine: `overnight-hold/0.8.2-${isV2 ? "v2" : "v1"}`,
     scoringVersion: isV2 ? "v2" : "v1",
     capital,
     baseBudget: round(baseBudget, 2),
     regimeScale,
     regime: marketRegime ?? null,
-    budget: round(budget, 2),
+    budget: round(budget, 2), available, singleLimit:single/100,portfolioLimit:portfolio/100,
+    stressLoss:round(allocation.reduce((sum,a)=>sum+a.stressLoss,0),2),
+    remainingStress:baseline ? null : Math.max(0,riskLeft)/100,
+    remainingFunds:round(Math.max(0,available-deployed-deployedFees),2),
+    risk, minScore, baseline, presetApplied:Object.entries(boardPreset).every(([k,v])=>(sp[k]??params.plan[k])===v),
+    effectiveParams:sp,
     slots,
     perNameBudget: round(perNameBudget, 2),
     allocation,
     deployed,
     deployedFees,
-    cashLeft: round(capital - deployed - deployedFees, 2),
+    cashLeft: round((account ? (account.cashCents-account.pendingCents)/100 : capital) - deployed - deployedFees, 2),
     skipped,
     correlations,
     boardPreset,
