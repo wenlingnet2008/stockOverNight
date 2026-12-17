@@ -17,6 +17,18 @@ const today=shanghaiDate(),stamp=today.replaceAll("-","")+"144000";
 const saved=withDatabase(dir,(db)=>setupRun(db,params));
 service.quote=async(code)=>({code,name:"Sample",price:20,prev_close:19.2,volume:10000,tradeDate:today,quoteTime:stamp});
 const before=await service.dashboard({sessionId:"session-test"});assert.equal(before.records.length,1);assert.equal(before.account.cash,100000);
+assert.equal(before.records[0].planCount,1);
+// 研究账本按批次覆盖，空仓计划不能误回退为主库计划。
+withDatabase(dir,db=>{
+  db.saveRecommendation(saved);
+  db.savePlan(before.selected.plan,saved.recommendationId);
+  db.savePlan({allocation:[]},saved.recommendationId);
+},true);
+const research=new OvernightTradingService(ctx,()=>({...params,risk:{...params.risk,research:true}}));
+const separate=await research.dashboard({sessionId:"session-test"});
+assert.equal(separate.records[0].planCount,0);
+assert.deepEqual(separate.selected.plan.allocation,[]);
+assert.equal((await service.dashboard({sessionId:"session-test"})).records[0].planCount,1);
 const prepared=await service.prepareOrder({sessionId:"session-test",recommendationId:saved.recommendationId,code:"300001",side:"buy",shares:100});
 assert.equal(prepared.order.status,"pending");
 await assert.rejects(()=>service.confirmOrder({sessionId:"session-test",orderId:prepared.order.id,confirmationToken:prepared.confirmationToken}),/明确确认/);

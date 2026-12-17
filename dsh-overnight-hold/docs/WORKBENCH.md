@@ -14,7 +14,7 @@
 
 | 方法 | 请求 | 返回/行为 |
 | --- | --- | --- |
-| dashboard | sessionId、可选 recommendationId | 可传 filters 筛选归因，返回 linkedOrders、strategy、block、exposure 和当前模式的账户摘要 |
+| dashboard | sessionId、可选 recommendationId | 可传 filters 筛选归因，返回 linkedOrders、strategy、block、exposure 和当前模式的账户摘要。records[].planCount 为每批最后归档的计划股数明细条数，未归档为 null，研究计划优先 |
 | stockDetails | sessionId、recommendationId、code | pick、kline、minutes、historical、source、adjustment、warnings；校验股票属于批次。历史批次仅返回归档图形，当前批次按配置源取数，部分失败分别提示 |
 | orderDetails | sessionId、orderId | order、events、fill；仅返回所选目录内的订单，不返回确认凭证或凭证散列 |
 | refreshPnl | sessionId | 原 account/warnings；新增 updatedCodes、failedCodes、positionQuotes（开盘涨跌幅/报价时间/来源）。仅接受上海当日日期的估值报价，失败保留旧估值 |

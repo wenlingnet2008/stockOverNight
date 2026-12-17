@@ -39,7 +39,34 @@ try{
  await page.getByRole('button',{name:'未入计划 · 查看原因',exact:true}).first().click();
  await page.getByRole('dialog').getByText('本批次未入计划').waitFor();
  await page.getByRole('button',{name:'关闭',exact:true}).click();
- await nav('建仓计划');assert.match(await body(),/计划后剩余风险/);assert.match(await body(),/剩余建仓资金/);assert.ok((await body()).includes('策略测算计划'));assert.ok((await body()).includes('实际可执行状态'));await page.screenshot({path:join(output,'build-plan.png'),fullPage:true});
+ await nav('建仓计划');
+ const plan=page.locator('.wb-plan'),picker=page.locator('#wb-plan-run');
+ const fold=name=>plan.locator('summary').filter({hasText:name});
+ assert.equal(await plan.locator('.wb-plan-totals dd').count(),4);
+ assert.equal(await plan.locator('details[open]').count(),0);
+ assert.match(await picker.locator('option:checked').innerText(),/入选 3 只/);
+ assert.match(await body(),/计划后剩余风险/);assert.match(await body(),/剩余建仓资金/);
+ assert.match(await plan.locator('tbody').innerText(),/已持有，不补仓/);
+ for(const width of [1440,1024,768,390]){
+   await page.setViewportSize({width,height:900});
+   const layout=await plan.evaluate(el=>{
+     const wrap=el.querySelector('.wb-table-wrap'),button=wrap.querySelector('button');
+     return {overflow:wrap.scrollWidth>wrap.clientWidth||el.scrollWidth>el.clientWidth,first:button.getBoundingClientRect().bottom};
+   });
+   assert.equal(layout.overflow,false,'建仓明细不应横向滚动 '+width);
+   if(width>=768)assert.ok(layout.first<900,'首屏可见买入按钮 '+width);
+   await page.screenshot({path:join(output,'build-plan-'+width+'.png')});
+ }
+ await page.setViewportSize({width:1440,height:1100});
+ await fold('批次资金与风控').click();assert.match(await body(),/策略测算计划/);assert.match(await body(),/隔夜压力损失/);
+ await fold('当前研究账户').click();assert.match(await body(),/组合剩余风险/);
+ await fold('交易纪律').click();assert.match(await plan.innerText(),/盘中与清仓/);
+ await picker.selectOption({index:1});await page.getByText('正在查看历史推荐批次').waitFor();
+ assert.equal(await plan.locator('button').count(),0);
+ await page.getByRole('button',{name:'返回最新',exact:true}).click();
+ await plan.getByRole('button',{name:'准备模拟买入'}).first().waitFor();
+ assert.equal(await plan.locator('details[open]').count(),0);
+ await page.screenshot({path:join(output,'build-plan.png'),fullPage:true});
  await page.getByRole('button',{name:'准备模拟买入',exact:true}).first().click();await page.locator('#oh-order-shares').fill('150');await page.getByRole('button',{name:'获取报价并复核',exact:true}).click();assert.ok((await page.getByRole('dialog').innerText()).includes('100 股整手'));
  await page.locator('#oh-order-shares').fill('100');await page.getByRole('button',{name:'获取报价并复核',exact:true}).click();await page.getByRole('button',{name:'确认模拟买入',exact:true}).waitFor();assert.ok((await page.getByRole('dialog').innerText()).includes('报价剩余'));
  await page.screenshot({path:join(output,'order-review.png')});await page.getByRole('button',{name:'确认模拟买入',exact:true}).click();await page.getByRole('heading',{name:'模拟成交回执',exact:true}).waitFor();await page.getByRole('button',{name:'完成',exact:true}).click();
@@ -208,16 +235,22 @@ try{
  assert.equal(await page.locator('[id="oh-params.min_close_pos"]').inputValue(),'72');
  assert.equal(await entry.locator('input:checked').count(),3);
  await nav('建仓计划');
+ await fold('批次资金与风控').click();
  assert.doesNotMatch(await body(),/位置 ≥ 99%/);
  await nav('尾盘选股');
  await page.getByRole('button',{name:'生成最新推荐',exact:true}).click();
  await page.getByText('已生成最新尾盘推荐',{exact:true}).waitFor();
  await nav('建仓计划');
  assert.match(await body(),/位置 ≥ 99%/);
+ assert.equal(await plan.locator('table,.wb-allocation').count(),0);
+ assert.match(await picker.locator('option:checked').innerText(),/入选 0 只/);
+ assert.match(await plan.locator('.wb-plan-counts').innerText(),/日内位置低于 99%/);
+ assert.equal(await plan.locator('details[open]').count(),0);
+ await fold('未入选原因').click();
  assert.match(await body(),/日内位置 [0-9.]+% < 99%/);
- const details=page.locator('section.wb-card').filter({has:page.getByRole('heading',{name:'建仓明细',exact:true})});
- await details.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
- await page.screenshot({path:join(output,'entry-reasons.png'),clip:await details.boundingBox()});
+ const failed=await plan.locator('.wb-plan-skips li').filter({hasText:/日内位置 [0-9.]+% < 99%/}).count();
+ assert.equal(await plan.locator('.wb-plan-counts li').filter({hasText:'日内位置低于'}).locator('strong').innerText(),failed+' 只');
+ await page.screenshot({path:join(output,'entry-reasons.png')});
  await nav('今日工作台');await page.locator('#oh-workspace').selectOption('');await page.getByRole('heading',{name:'未选择工作区',exact:true}).waitFor();assert.equal(await page.locator('.wb-pick').count(),0);
  assert.deepEqual(errors,[]);console.log('workbench-browser.test.mjs: 1440/1024/768/390px、初筛分组与归因筛选、建仓过滤保存与新旧批次隔离、三只对比、分时/K线、整手校验、确认回执、T+1、历史归档、设置草稿与空工作区通过');console.log('Screenshots: '+output);
 }catch(error){console.error((await body()).slice(-5000));console.error('page errors:',errors);await page.screenshot({path:join(output,'failure.png'),fullPage:true});throw error;}finally{await browser.close();}

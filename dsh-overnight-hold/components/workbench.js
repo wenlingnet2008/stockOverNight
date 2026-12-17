@@ -94,7 +94,7 @@ export function createWorkbench(React, services) {
           'aria-label': onRow ? '查看 ' + (r.name || r.code || r.tradeDate) : undefined,
           onClick: onRow ? (event) => { if (event.target.closest('button,input,a,select')) return; onRow(r); } : undefined,
           onKeyDown: onRow ? (event) => { if (event.target !== event.currentTarget) return; if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onRow(r); } } : undefined,
-        }, columns.map((c) => h('td', { key: c.key, className: c.numeric ? 'numeric' : '' }, c.render ? c.render(r, i) : r[c.key])))) :
+        }, columns.map((c) => h('td', { key: c.key, 'data-label':c.mobileLabel, className: c.numeric ? 'numeric' : '' }, c.render ? c.render(r, i) : r[c.key])))) :
         h('tr', null, h('td', { colSpan: columns.length }, h('div', { className: 'wb-empty' }, empty))))));
   }
   function Modal({ id, title, headAction, footer, children, onClose, wide, drawer, locked, backdropClose = false }) {
@@ -795,26 +795,123 @@ export function createWorkbench(React, services) {
       screen?.dataGaps?.length ? h(Card, { title: '数据完整性', action: h(Badge, { tone: 'warning' }, mono(screen.dataGaps.length), ' 项缺口') }, screen.dataGaps.map((w, i) => h('p', { key: i, className: 'wb-small wb-muted' }, typeof w === 'string' ? w : JSON.stringify(w)))) : null,
       compare ? h(Compare, { picks: checked, onClose: () => setCompare(false) }) : null);
   }
-  function PressureReview({plan, exposure, limits, research}) {
-    const riskLeft = plan.remainingStress ?? Math.max(0,plan.portfolioLimit-(plan.accountAtPlan?.risk??0)-plan.stressLoss);
-    const fundsLeft = plan.remainingFunds ?? Math.max(0,plan.available-plan.deployed-plan.deployedFees);
-    const grid = rows => h('div',{className:'wb-review-grid'},rows.map(([label,value]) =>
-      h('dl',{key:label},h('dt',null,label),h('dd',{className:'wb-mono'},money(value)))));
-    return h(Card,{title:'隔夜压力损失',subtitle:'假设隔夜下跌，计入双边费用和滑点。实际损失可能超过测算值。'},
-      h('div',{className:'oh-risk-grid'},
-        h('section',{className:'oh-risk-stack'}, h('h3',null,'批次测算 · ',plan.tradeDate),
-          grid([['本计划压力损失',plan.stressLoss],['当时组合上限',plan.portfolioLimit],
-            ['当时单票上限',plan.singleLimit],['原有压力占用',plan.accountAtPlan?.risk],
-            ['计划后剩余风险',riskLeft],['计划后剩余资金',fundsLeft]]),
-          h('p',{className:'wb-small wb-muted'},plan.accountAtPlan?'含当时持仓与待确认买入，已扣整批计划。':'按策略本金测算，扣除整批计划，未计入账户持仓。')),
-        h('section',{className:'oh-risk-stack'}, h('h3',null,research?'当前研究账户 · 仅供参考':'当前实时模拟账户'),
-          limits ? grid([['净资产',exposure.equity],['当前组合上限',limits.portfolio/100],
-            ['持仓及待确认压力',exposure.riskCents/100],['待确认预留资金',exposure.pendingCents/100],
-            ['组合剩余风险',limits.remainingRisk/100],['剩余建仓资金',limits.available/100]]) : h('p',null,'暂未读取同模式账户额度'),
-          limits && exposure.riskCents > limits.portfolio ? h(Notice,{tone:'error'},'组合压力超额 ',money((exposure.riskCents-limits.portfolio)/100)) : null,
-          h('p',{className:'wb-small wb-muted'},'按当前账户占用测算，资金沿用本批市场系数和预算上限。未下单计划不占用额度。'))),
-      h('p',{className:'wb-small wb-muted'},plan.presetApplied?'匹配板块预设':'使用自定义参数',' · 涨幅 ',plan.effectiveParams.pct_min,'–',plan.effectiveParams.pct_max,'% · 振幅 ',plan.effectiveParams.amp_min,'–',plan.effectiveParams.amp_max,'% · 入围 ',plan.minScore,' 分'));
+  function PlanPicker({state, data}) {
+    const selected = state.selected?.record;
+    const records = state.records ?? [];
+    if (!selected || !records.length) return null;
+    const choices = records.some(r => r.id === selected.id) ? records : [selected, ...records];
+    return h('label', {className:'wb-plan-picker wb-small wb-muted'}, '选股批次',
+      h('select', {id:'wb-plan-run', className:'wb-input', value:selected.id, disabled:state.busy || state.status === 'loading',
+        onChange:e => data.select(e.target.value)}, choices.map(r => {
+        const count = r.id === selected.id ? state.selected.plan?.allocation?.length ?? null : r.planCount;
+        const stamp = r.generatedAt ? time(r.generatedAt,false).replace(' CST','') : '#' + (r.sequence ?? r.id.slice(0,6));
+        const hint = count === null ? ' · 未归档计划' : count == null ? '' : ' · 入选 ' + count + ' 只';
+        return h('option', {key:r.id, value:r.id}, r.tradeDate + ' ' + stamp + hint + (r.id === state.latestId ? ' · 最新' : ''));
+      })));
   }
+
+  function PlanFold({title, summary, children}) {
+    return h('details', {className:'wb-collapsible wb-plan-fold'},
+      h('summary', null, h('strong', null, title), h('span',{className:'wb-small wb-muted'},summary),
+        h('span',{className:'wb-collapsible-caret','aria-hidden':true},'›')),
+      h('div',{className:'wb-plan-content'},children));
+  }
+
+  function PlanFacts({rows, primary = false}) {
+    return h('dl',{className:primary ? 'wb-plan-totals' : 'wb-plan-facts'},
+      rows.map(([label,value]) => h('div',{key:label},h('dt',{className:'wb-small wb-muted'},label),h('dd',{className:'wb-mono'},value))));
+  }
+
+  // 只按已归档的原因汇总。逐项保留当时阈值，缺失数据单列，同一标的同一项只计一次。
+  function skipCounts(skipped) {
+    const counts = new Map();
+    for (const {reason = ''} of skipped) {
+      const labels = new Set();
+      for (const part of String(reason).replace('关键量价、指数或分时数据未评估','关键数据未评估').split('、')) {
+        const bound = /^(日内位置|高点回落|MA(?:5|20) 乖离) [\d.]+% ([<>]) ([\d.]+%)/.exec(part);
+        const score = /基础分 [\d.]+ 分低于(弱市)?建仓最低门槛 ([\d.]+ 分)/.exec(part);
+        if (bound) labels.add(bound[1] + (bound[2] === '<' ? '低于 ' : '超过 ') + bound[3]);
+        else if (score) labels.add((score[1] ?? '') + '基础分低于 ' + score[2]);
+        else if (/空仓/.test(part)) labels.add('市场空仓保护');
+        else if (/缺失|缺少|过期|无效|未评估|快照|日K不足|相关性.*不足/.test(part)) labels.add('数据缺失或无效');
+        else if (/相关性/.test(part)) labels.add('相关性超限');
+        else if (/压力损失/.test(part)) labels.add('压力预算不足');
+        else if (/一手/.test(part)) labels.add('资金不足一手');
+        else if (/名额|已持有/.test(part)) labels.add('持仓限制');
+        else labels.add('其他未入选原因');
+      }
+      for (const label of labels) counts.set(label,(counts.get(label) ?? 0) + 1);
+    }
+    return [...counts].sort((a,b) => b[1]-a[1]);
+  }
+
+  function EmptyPlan({plan, skipped}) {
+    const protect = plan.regimeScale === 0;
+    const title = protect ? '市场普跌避险 · 自动建议空仓' :
+      skipped.length ? skipped.length + ' 只候选均未入选' : '本轮没有满足建仓条件的标的';
+    const items = protect ? [] : skipCounts(skipped);
+    return h(Card, {title, className:'wb-plan-overview', body:false,
+      action:items.length>1 ? h('span',{className:'wb-small wb-muted'},'同一只股票可能触发多项条件') : null},
+      items.length ? h('ul',{className:'wb-plan-counts'},items.map(([label,count]) =>
+        h('li',{key:label},h('span',null,label),
+          h('span',{className:'wb-plan-track','aria-hidden':true},h('span',{style:{width:count/skipped.length*100+'%'}})),
+          h('strong',null,count+' 只')))) : null,
+      h('div',{className:'wb-plan-note wb-small wb-muted'},protect ? plan.regime?.reason : entrySummary(plan),
+        h('span',null,'本批计划投入 ',money(0),'，未占用账户额度。')));
+  }
+
+  function PlanPositions({plan, rows, canTrade, busy, onOrder, riskLeft, required}) {
+    // 沿用计划的分配顺序，区分当时生效的单票和组合上限，不使用今天的账户余额。
+    let remaining = Math.round((plan.portfolioLimit - (plan.accountAtPlan?.risk ?? 0))*100);
+    const single = Math.round(plan.singleLimit * 100);
+    const reductions = new Map();
+    for (const a of rows) {
+      if (a.originalShares > a.shares) {
+        const bound = remaining > single ? '单票压力上限' : remaining < single ? '组合剩余额度' : '压力损失上限';
+        reductions.set(bound,(reductions.get(bound) ?? 0)+1);
+      }
+      remaining -= Math.round(a.stressLoss*100);
+    }
+    const share = plan.capital > 0 ? number(plan.deployed/plan.capital*100)+'%' : '—';
+    const actionableCount = rows.filter(a => !a.status.blocked).length;
+    const status = !canTrade ? '仅供查看' : actionableCount ? actionableCount + ' 只可准备模拟买入' : '暂无可执行标的';
+    const columns = [
+      {key:'name',label:'股票',render:stockCell},
+      {key:'price',label:'参考价',numeric:true,render:a=>money(a.price)},
+      {key:'shares',label:'计划股数',numeric:true,render:a=>h('div',null,
+        h('strong',{className:'wb-plan-shares'},number(a.shares,0),' 股'),
+        a.originalShares>a.shares ? h('small',null,'风控前 ',number(a.originalShares,0),' 股') : null)},
+      {key:'cost',label:'买入金额',numeric:true,render:a=>h('div',null,money(a.cost),
+        h('small',null,'另计费用 ',money(a.estimatedBuyFee)))},
+      {key:'stress',label:'压力损失',numeric:true,render:a=>a.stressLoss==null?'—':h('div',null,money(a.stressLoss),
+        a.stressGap!=null ? h('small',null,'假设下跌 ',a.stressGap,'%') : null)},
+      {key:'execution',label:'状态与操作',render:a=>a.status.blocked ? h(Badge,{tone:a.status.tone},a.status.text) :
+        h(Button,{primary:true,sm:true,disabled:busy || !canTrade,
+          onClick:()=>onOrder({code:a.code,name:a.name,side:'buy',shares:a.shares,price:a.price})},'准备模拟买入')},
+    ].map(c=>({...c,mobileLabel:c.label}));
+    return h(Card,{title:'计划买入 '+rows.length+' 只',body:false,className:'wb-plan-overview',
+      action:h('span',{className:'wb-small wb-muted'},status)},
+      h(PlanFacts,{primary:true,rows:[['计划投入（含费）',money(required)],['买入金额占策略本金',share],
+        ['计划压力损失',money(plan.stressLoss)],['计划后剩余风险额度',money(riskLeft)]]}),
+      h('div',{className:'wb-plan-table','aria-label':'建仓明细',role:'group'},h(Table,{dense:true,columns,rows})),
+      h('div',{className:'wb-plan-note wb-small wb-muted'},
+        h('span',null,reductions.size ? [...reductions].map(([bound,n])=>n+' 只股票因'+bound+'调减股数').join('，') : '按 100 股整手测算，买入金额未含费用。'),
+        plan.singleLimit != null ? h('span',null,'当时单票压力上限 ',money(plan.singleLimit)) : null));
+  }
+
+  function PlanAllocation({plan}) {
+    if (!plan.allocation?.length || !(plan.capital>0)) return null;
+    const pct = amount => Math.max(0,amount/plan.capital*100);
+    const rest = Math.max(0,100-pct(plan.deployed));
+    return h('div',{className:'wb-plan-allocation'},
+      h('h3',null,'资金分配'),h('div',{className:'wb-allocation','aria-label':'计划资金分配'},
+        plan.allocation.map((a,i)=>h('span',{key:a.code,className:'slot-'+(i%5),style:{width:pct(a.cost)+'%'},title:a.name+' '+number(pct(a.cost))+'%'}))),
+      h('div',{className:'wb-row wb-small'},plan.allocation.map((a,i)=>h('span',{key:a.code},
+        h('span',{className:'wb-alloc-dot slot-'+(i%5)}),' ',a.name,' ',number(pct(a.cost))+'%')),
+        h('span',null,h('span',{className:'wb-alloc-dot cash'}),' 其余本金 ',number(rest)+'%')),
+      h('p',{className:'wb-small wb-muted'},'按买入金额占策略本金的比例展示，不含费用。其余本金不代表可用现金。'));
+  }
+
   function BuildPlan({ state, config, canTrade, onOrder }) {
     const plan = state.selected?.plan, account = state.account;
     if (!plan) return h(Card, null, h(Empty, { title: '暂无对应建仓计划', description: '生成最新推荐会同时创建本轮建仓计划；历史批次可能未归档计划。' }));
@@ -840,86 +937,69 @@ export function createWorkbench(React, services) {
       if (a.cost > account.equity * maxPosPct / 100) return { text: '超过实际单票上限', blocked: true, tone: 'warning' };
       return { text: '可执行 · 下单复核', blocked: false, tone: 'primary' };
     };
-    const actionableItems = allocation.filter((a) => !checkAccount(a).blocked);
+    const rows = allocation.map(a=>({...a,status:checkAccount(a)}));
+    const actionableItems = rows.filter(a=>!a.status.blocked);
     const actionableNeed = actionableItems.reduce((sum, a) => sum + (Number(a.cost) || 0) + (Number(a.estimatedBuyFee) || 0), 0);
     const projectedCash = account.cash - actionableNeed - (account.research?0:(state.exposure?.pendingCents??0)/100);
     const projectedBuf = account.equity > 0 ? projectedCash / account.equity * 100 : null;
-    const cashPct = Math.max(0, 100 - allocation.reduce((s, a) => s + (Number(a.weightPct) || 0), 0));
-    const skipTone = (reason = '') => reason.includes('相关性') ? 'warning' : reason.includes('空仓') ? 'danger' : reason.includes('最低门槛') ? 'neutral' : 'warning';
-    const skipTag = (reason = '') => {
-      if (reason.includes('空仓')) return '空仓保护';
-      const tags = [];
-      if (/日内位置[ 缺]|高点回落|尾盘位置/.test(reason)) tags.push('尾盘质量');
-      if (/MA(5|20) 乖离/.test(reason)) tags.push('高位追涨');
-      if (reason.includes('弱市建仓')) tags.push('弱势市场');
-      if (tags.length) return tags.length > 1 ? '多项过滤' : tags[0];
-      if (reason.includes('最低门槛')) return '分数未达标';
-      if (reason.includes('相关性')) return '相关性去重';
-      if (reason.includes('压力损失')) return '压力预算';
-      if (reason.includes('一手')) return '整手约束';
-      if (/名额|已持有/.test(reason)) return '持仓限制';
-      return '数据校验';
-    };
-    return h('div', { className: 'wb-stack' },
-      plan.risk ? h(PressureReview,{plan,exposure:exp,limits,research:account.research}) : null,
-      plan.regime && plan.regimeScale != null && plan.regimeScale < 1 ? h(Notice, { tone: plan.regimeScale === 0 ? 'error' : '' },
-        h('div', { className: 'wb-between' },
-          h('span', null, `大盘情绪「${plan.regime.label ?? REGIME_LABELS[plan.regime.level] ?? plan.regime.level}」（${plan.regime.reason}）：`,
-            plan.regimeScale === 0 ? '已自动触发空仓保护，本轮不建议开新仓。' : `可投入预算已按 ${Math.round(plan.regimeScale * 100)}% 缩放至 ${money(plan.budget)}（原基准 ${money(plan.baseBudget)}）。`),
-          regimeBadge(plan.regime))) : null,
-      h('div', { className: 'wb-two-equal' },
-        h(Card, {
-          title: '策略测算计划',
-          subtitle: '使用本次推荐归档的策略资金',
-          action: h('div', { className: 'wb-row' },
-            plan.scoringVersion ? h(Badge, { tone: plan.scoringVersion === 'v1' ? 'neutral' : 'primary' }, scoringLabel(plan.scoringVersion)) : null,
-            regimeBadge(plan.regime)),
-        },
-          h('div', { className: 'wb-review-grid' }, [['策略资金', money(plan.capital)], ['有效预算', money(plan.budget ?? plan.capital)], ['计划投入含费', money(plan.deployed+(plan.deployedFees??0))], ['计划剩余现金', money(plan.cashLeft)]].map(([label, value]) => h('dl', { key: label }, h('dt', null, label), h('dd', { className: 'wb-mono' }, value))))),
-        h(Card, { title: '模拟账户实际可执行状态', subtitle: '订单按当前账户现金、权益与持仓复核' },
-          h('div', { className: 'wb-stack' },
-            h('div', { className: 'wb-review-grid' }, [['实际现金', money(account.cash)], ['当前权益', money(account.equity)], ['已有持仓', number(account.positions.length, 0) + ' / ' + maxNames + ' 只'], ['现金缓冲要求', number(minBuffer, 0) + '%']].map(([label, value]) => h('dl', { key: label }, h('dt', null, label), h('dd', { className: 'wb-mono' }, value)))),
-            actionableItems.length ? h('div', { className: 'wb-estimate wb-small' },
-              h('span', { className: 'wb-muted' }, `执行其余 ${actionableItems.length} 只后预计现金 `, mono(money(projectedCash))),
-              projectedBuf != null ? h(Badge, { tone: projectedBuf < minBuffer ? 'warning' : 'primary' }, `预计缓冲 ${number(projectedBuf)}%`) : null) : null))),
-      h(Card, { title: '资金分配', subtitle: '股数按 100 股整手测算，预算包含买入费用' },
-        h('div', { className: 'wb-stack' },
-          h('div', { className: 'wb-allocation', 'aria-label': '计划资金分配' },
-            allocation.map((a, i) => h('span', { key: a.code, className: 'slot-' + (i % 5), style: { width: a.weightPct + '%' }, title: a.name + ' ' + number(a.weightPct) + '%' }, a.weightPct >= 10 ? `${a.name} ${number(a.weightPct, 0)}%` : number(a.weightPct, 0) + '%')),
-            h('span', { style: { flex: 1 } }, cashPct >= 12 ? `现金 ${number(cashPct, 0)}%` : '')),
-          h('div', { className: 'wb-row wb-small', style: { gap: '12px' } },
-            allocation.map((a, i) => h('span', { key: a.code, className: 'wb-row', style: { gap: '4px' } }, h('span', { className: 'wb-alloc-dot slot-' + (i % 5) }), a.name, mono(number(a.weightPct) + '%'))),
-            h('span', { className: 'wb-row', style: { gap: '4px' } }, h('span', { className: 'wb-alloc-dot cash' }), '现金', mono(money(plan.cashLeft) + ` (${number(cashPct, 1)}%)`))))),
-      h(Card, { title: '建仓明细', subtitle: entrySummary(plan), body: false },
-        h(Table, {
-          dense: true,
-          columns: [
-            { key: 'name', label: '股票', render: stockCell },
-            { key: 'price', label: '参考价格', numeric: true, render: (a) => money(a.price) },
-            { key: 'shares', label: '计划股数', numeric: true, render: (a) => number(a.shares, 0) },
-            {key:'stress',label:'压力损失',numeric:true,render:a=>a.stressLoss==null?'—':h('div',null,money(a.stressLoss),h('small',null,a.stressGap,'% · 调整前 ',a.originalShares,' 股'))},
-            { key: 'cost', label: '买入金额', numeric: true, render: (a) => money(a.cost) },
-            { key: 'fees', label: '预计费用', numeric: true, render: (a) => money(a.estimatedBuyFee) },
-            { key: 'weight', label: '资金占比', numeric: true, render: (a) => number(a.weightPct) + '%' },
-            { key: 'state', label: '实际账户核对', render: (a) => { const st = checkAccount(a); return h(Badge, { tone: st.tone }, st.text); } },
-            { key: 'action', label: '操作', render: (a) => { const st = checkAccount(a); return h(Button, { primary: !st.blocked, sm: true, disabled: state.busy || !canTrade || st.blocked, title: st.blocked ? st.text : undefined, onClick: () => onOrder({ code: a.code, name: a.name, side: 'buy', shares: a.shares, price: a.price }) }, '准备模拟买入'); } },
-          ],
-          rows: allocation,
-          empty: plan.regimeScale === 0 ? '市场普跌避险 · 自动建议空仓' : '本轮没有满足建仓条件的标的',
-        }),
-        plan.skipped?.length ? h('div', { className: 'wb-card-body' },
-          h('h3', { style: { marginBottom: '8px' } }, '未入计划原因'),
-          h('div', { className: 'wb-stack', style: { gap: '6px' } }, plan.skipped.map((p, i) =>
-            h('div', { className: 'wb-row wb-small', key: (p.code || 'skip') + '-' + i },
-              h(Badge, { tone: skipTone(p.reason) }, skipTag(p.reason)),
-              h('strong', null, p.name || p.code),
-              p.code ? mono(p.code, { className: 'wb-mono wb-muted' }) : null,
-              h('span', { className: 'wb-muted' }, p.reason))))) : null),
-      h(Card, { title: '交易纪律时间轴' }, h('ol', { className: 'wb-timeline' }, [
-        ['T 日尾盘', planRules.entryWindow, '分批买入，保留现金缓冲与大盘情绪缩放；买入后不补仓。'],
-        ['T+1 开盘', planRules.exitWindow, '开盘止盈 +' + planRules.takeProfitGapPct + '%（强承接留仓看均价线/回撤2%移动止盈），止损 -' + planRules.stopLossGapPct + '%。'],
-        ['盘中与清仓', '09:40 / ' + planRules.forceExitTime, '09:40 压在均价线下且创新低提前止损；' + planRules.forceExitTime + ' 前市价清仓，最多持有 ' + planRules.maxHoldDays + ' 个交易日。'],
-      ].map(([label, when, description]) => h('li', { key: label }, h('h3', null, label), mono(when), h('p', { className: 'wb-small wb-muted' }, description))))));
+    const required = plan.deployed + (plan.deployedFees ?? 0);
+    const riskLeft = plan.remainingStress ?? Math.max(0,plan.portfolioLimit-(plan.accountAtPlan?.risk??0)-plan.stressLoss);
+    const fundsLeft = plan.remainingFunds ?? Math.max(0,plan.available-required);
+    const skipped = plan.skipped ?? [];
+    const market = plan.regime?.label ?? REGIME_LABELS[plan.regime?.level];
+    const activeRisk = limits && exp.riskCents > limits.portfolio;
+    const ruleText = entrySummary(plan);
+    const budgetLabel = [market, '预算 '+money(plan.budget ?? plan.capital)].filter(Boolean).join(' · ');
+    const accountLabel = '持仓 '+account.positions.length+' / '+maxNames+' 只' +
+      (limits ? ' · 剩余建仓资金 '+money(limits.available/100) : '');
+    return h('div', {className:'wb-stack wb-plan'},
+      activeRisk ? h(Notice,{tone:'error'},'当前组合压力超额 ',money((exp.riskCents-limits.portfolio)/100)) : null,
+      allocation.length ? h(PlanPositions,{plan,rows,canTrade,busy:state.busy,onOrder,riskLeft,required}) :
+        h(EmptyPlan,{plan,skipped}),
+      h('div',{className:'wb-card wb-plan-groups'},
+        skipped.length ? h(PlanFold,{title:'未入选原因',summary:skipped.length+' 只'},
+          allocation.length && ruleText ? h('p',{className:'wb-small wb-muted'},ruleText) : null,
+          h('ul',{className:'wb-plan-skips'},skipped.map((item,i) =>
+            h('li',{key:i},stockCell(item),h('span',{className:'wb-muted'},item.reason || '未记录原因'))))) : null,
+        h(PlanFold,{title:'批次资金与风控',summary:budgetLabel},
+          h('div',{className:'wb-between'},
+            h('h3',null,'策略测算计划 · ',plan.tradeDate),
+            h('div',{className:'wb-row'},plan.scoringVersion ? h(Badge,{tone:'primary'},scoringLabel(plan.scoringVersion)) : null,regimeBadge(plan.regime))),
+          h(PlanFacts,{rows:[['策略资金',money(plan.capital)],['基准预算',money(plan.baseBudget)],
+            ['有效预算',money(plan.budget ?? plan.capital)],['批次可用资金',money(plan.available)],
+            ['计划投入（含费）',money(required)],['预计买入费用',money(plan.deployedFees)],
+            ['计划后剩余资金',money(fundsLeft)],['计划剩余现金',money(plan.cashLeft)]]}),
+          plan.regime?.reason ? h('p',{className:'wb-small wb-muted'},plan.regime.reason) : null,
+          h(PlanAllocation,{plan}),
+          plan.risk ? h('div',{className:'wb-plan-section'},
+            h('h3',null,'隔夜压力损失'),
+            h(PlanFacts,{rows:[['当时单票上限',money(plan.singleLimit)],['当时组合上限',money(plan.portfolioLimit)],
+              ['原有压力占用',money(plan.accountAtPlan?.risk)],['本计划压力损失',money(plan.stressLoss)],
+              ['计划后剩余风险',money(riskLeft)]]}),
+            h('p',{className:'wb-small wb-muted'},
+              plan.accountAtPlan ? '已计入生成时的持仓和待确认买入。' : '按策略本金测算，未计入账户持仓。',
+              '压力损失包含双边费用和滑点，实际损失可能更高。')) : null,
+          plan.effectiveParams ? h('p',{className:'wb-small wb-muted'},plan.presetApplied?'匹配板块预设':'使用自定义参数',
+            ' · 涨幅 ',plan.effectiveParams.pct_min,'–',plan.effectiveParams.pct_max,'% · 振幅 ',
+            plan.effectiveParams.amp_min,'–',plan.effectiveParams.amp_max,'% · 入围 ',plan.minScore,' 分') : null,
+          ruleText ? h('p',{className:'wb-small wb-muted'},ruleText) : null),
+        h(PlanFold,{title:account.research?'当前研究账户':'当前模拟账户',summary:accountLabel},
+          h('h3',null,account.research?'研究账户 · 仅供参考':'实际可执行状态'),
+          h(PlanFacts,{rows:[['实际现金',money(account.cash)],['当前权益',money(account.equity)],
+            ['已有持仓',account.positions.length+' / '+maxNames+' 只'],['现金缓冲要求',number(minBuffer,0)+'%'],
+            ...(limits ? [['持仓及待确认压力',money(exp.riskCents/100)],['当前组合上限',money(limits.portfolio/100)],
+              ['组合剩余风险',money(limits.remainingRisk/100)],['待确认预留资金',money(exp.pendingCents/100)],
+              ['剩余建仓资金',money(limits.available/100)]] : [])]}),
+          actionableItems.length ? h('div',{className:'wb-estimate wb-small'},
+            h('span',null,'执行其余 ',actionableItems.length,' 只后预计现金 ',mono(money(projectedCash))),
+            projectedBuf != null ? h(Badge,{tone:projectedBuf<minBuffer?'warning':'primary'},'预计缓冲 '+number(projectedBuf)+'%') : null) : null,
+          h('p',{className:'wb-small wb-muted'},limits ? '使用当前账户占用和所选批次的市场系数及预算上限。未下单计划不占用额度。' : '暂未读取同模式账户额度。')),
+        h(PlanFold,{title:'交易纪律',summary:'尾盘买入 · 次日 '+planRules.forceExitTime+' 前清仓'},
+          h('ol',{className:'wb-timeline'},[
+            ['T 日尾盘',planRules.entryWindow,'分批买入，保留现金缓冲，按市场情绪调整预算。买入后不补仓。'],
+            ['T+1 开盘',planRules.exitWindow,'相对昨收止盈 +'+planRules.takeProfitGapPct+'%，止损 -'+planRules.stopLossGapPct+'%。强承接留仓跟踪均价线和高点回撤 2%。'],
+            ['盘中与清仓','09:40 / '+planRules.forceExitTime,'09:40 起低于均价线且创新低时提前止损，'+planRules.forceExitTime+' 前市价清仓，最多持有 '+planRules.maxHoldDays+' 个交易日。'],
+          ].map(([label,when,description])=>h('li',{key:label},h('h3',null,label),mono(when),h('p',{className:'wb-small wb-muted'},description)))))));
   }
   function Positions({ state, config, data, tab, setTab, onOrder, onReceipt, onToast }) {
     const [filter, setFilter] = React.useState('all');
@@ -1456,9 +1536,10 @@ export function createWorkbench(React, services) {
             h(Button, { quiet: true, icon: true, sm: true, id: 'wb-theme-toggle', 'aria-label': '切换主题', title: themeMeta[1], onClick: cycleTheme }, themeMeta[0]),
             h(Badge, { tone: 'account' }, h('span', { className: 'wb-dot muted', 'aria-hidden': true }), state.account?.research?'独立研究账本 · 逐笔确认':'模拟账户 · 逐笔确认')))),
         h('nav', { className: 'wb-main-nav', 'aria-label': '工作台主页面' }, h(Tabs, { items, value: page, onChange: navigate, label: '六大主页面' }))),
-      h('main', { className: 'wb-main' },
+      h('main', { className: 'wb-main' + (page === 'plan' ? ' wb-plan-page' : '') },
         h('header', { className: 'wb-page-head wb-between' },
           h('div', null, h('h1', null, headings[page][0]), h('p', { className: 'wb-muted' }, headings[page][1])),
+          page === 'plan' && current ? h(PlanPicker,{state,data}) : null,
           page === 'today' ? h(Button, { primary: true, disabled: state.busy || !current, onClick: generate }, state.busy ? '处理中…' : '生成最新推荐') : null),
         (state.positionQuotes??[]).some(q=>q.signal && state.account?.positions.some(p=>p.code===q.code && p.availableShares>0))?
           h(Notice,{tone:'warning'},(state.positionQuotes??[]).filter(q=>q.signal && state.account?.positions.some(p=>p.code===q.code && p.availableShares>0)).map(q=>q.code+' '+q.signal+' · '+shortTime(q.quoteTime)).join('　'),'　卖出须逐笔确认。'):null,
@@ -1468,12 +1549,12 @@ export function createWorkbench(React, services) {
           h('div', null, h(Badge, { tone: 'warning' }, '历史记录'), ' ', mono(screen.tradeDate), ' · ', selectedId === state.latestId ? '最近批次行情属于往日' : '正在查看历史推荐批次'),
           h(Button, { quiet: true, sm: true, disabled: state.busy, onClick: () => data.latest() }, '返回最新'))) : null,
         state.error ? h(Notice, { tone: 'error' }, h('div', { className: 'wb-between' }, h('span', null, state.error), h(Button, { quiet: true, sm: true, disabled: state.busy, onClick: () => data.refresh() }, '重试读取'))) : null,
-        warnings.length ? h('details', { className: 'wb-notice' }, h('summary', null, '行情与业务提示（' + warnings.length + '）'), warnings.map((w, i) => h('p', { key: i, className: 'wb-small' }, w))) : null,
+        warnings.length ? h('details', { className: page === 'plan' ? 'wb-notice info' : 'wb-notice' }, h('summary', null, '行情与业务提示（' + warnings.length + '）'), warnings.map((w, i) => h('p', { key: i, className: 'wb-small' }, w))) : null,
         !current && page !== 'settings' ? h(Card, null, h(Empty, { title: '未选择工作区', description: '请在顶部选择工作区，读取对应的推荐记录与独立模拟账户。' })) : null,
         current && state.status === 'loading' && !state.account ? h('div', { className: 'wb-loading', role: 'status' }, '正在读取工作区数据…') : null,
         current && state.account && page === 'today' ? h(Today, { state, config, stage, onStage: setStageChoice, navigate, generate, onOrder: openOrder, onDetail: openDetail, canTrade }) : null,
         current && state.account && page === 'screen' ? h(Screener, { key: current.id + '-' + selectedId, state, generate, canTrade, onOrder: openOrder, onDetail: openDetail }) : null,
-        current && state.account && page === 'plan' ? h(BuildPlan, { state, config, canTrade, onOrder: openOrder }) : null,
+        current && state.account && page === 'plan' ? h(BuildPlan, { key:selectedId, state, config, canTrade, onOrder: openOrder }) : null,
         current && state.account && page === 'positions' ? h(Positions, { key: current.id, state, config, data, tab: positionTab, setTab: setPositionTab, onOrder: openOrder, onReceipt: setReceipt, onToast: showToast }) : null,
         current && state.account && page === 'history' ? h(History, { key: current.id, state, data, tab: historyTab, setTab: setHistoryTab, onDetail: openDetail, onReceipt: setReceipt, onToast: showToast }) : null,
         visitedSettings || page === 'settings' ? h('div', { hidden: page !== 'settings' }, form ? h(ConfigEditor, { form, t, compact: true, served: pickForm(configService(ctx)).served, embedded: true, state: current ? state : null,

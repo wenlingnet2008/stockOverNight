@@ -30,6 +30,7 @@ assert.equal(detail.historical,true);assert.equal(detail.pick.code,'300001');
 const quote={code:'300001',name:'历史样例',price:20,tradeDate:'2000-01-01',quoteTime:'20000101144000'};
 const order=withDatabase(dir,db=>{db.saveRecommendation(run);return db.prepareOrder({code:'300001',side:'buy',shares:100,recommendationId:run.recommendationId},params,quote,'2000-01-01T06:40:00.000Z').order;},true);
 const home=await service.dashboard({sessionId:'test-session'});assert.equal(home.linkedOrders[0].id,order.id);
+assert.equal(home.records[0].planCount,null,'未归档计划不计为入选 0 只');
 const receipt=await service.orderDetails({sessionId:'test-session',orderId:order.id});assert.equal(receipt.order.id,order.id);assert.equal(receipt.events[0].event,'prepared');
 await assert.rejects(()=>service.orderDetails({sessionId:'missing-session',orderId:order.id}),/不存在/);
 console.log('service-reload.test.mjs: 首次挂载完整端点、绕过旧模块缓存、兼容旧账本缓存及会话认证通过');

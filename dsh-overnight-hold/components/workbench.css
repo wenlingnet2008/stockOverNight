@@ -362,6 +362,75 @@
 .wb-alloc-dot.slot-4{background:var(--t-secondary-container)}
 .wb-alloc-dot.cash{background:var(--t-track-hi);border:1px solid var(--wb-border-strong)}
 
+/* 建仓计划首屏保留批次决策和阻断信息，明细按工作区宽度重排。 */
+.oh-page .wb-plan-page,.wb-plan{gap:12px}
+.wb-plan-picker{display:flex;align-items:center;gap:10px;max-width:100%;min-width:0}
+.wb-plan-picker .wb-input{font-size:var(--body-sm-size);font-variant-numeric:tabular-nums;max-width:100%}
+.wb-plan-page details summary{cursor:pointer}
+.wb-plan-page .wb-notice.info{padding-block:7px}
+.wb-plan{--plan-pad:20px}
+.wb-plan .wb-plan-overview .wb-card-head{border:0;padding:16px var(--plan-pad) 10px;gap:4px 16px}
+.wb-plan-totals,.wb-plan-facts{margin:0;display:grid;gap:12px 16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.wb-plan-totals{padding:4px var(--plan-pad) 18px}
+.wb-plan-facts{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
+.wb-plan :is(dd,dt){overflow-wrap:anywhere}
+.wb-plan dd{margin:4px 0 0}
+.wb-plan-totals dd{font-size:clamp(16px,2.2cqw,21px);font-weight:600;line-height:1.4;letter-spacing:var(--mono-lg-tracking)}
+.wb-plan-totals>div:first-child dd,.wb-plan-shares{color:var(--t-primary)}
+.wb-plan-shares{font-size:16px}
+.wb-plan-table{border-top:1px solid var(--wb-border)}
+.wb-plan-table .wb-table{table-layout:fixed;white-space:normal;overflow-wrap:anywhere}
+.wb-plan-table .wb-table.dense :is(th,td){padding:11px 8px}
+.wb-plan-table .wb-table.dense th{font:500 var(--label-sm-size)/var(--label-sm-line) var(--font-body);padding-block:9px}
+.wb-plan-table .wb-table.dense :is(th,td):first-child{padding-left:var(--plan-pad);width:17%}
+.wb-plan-table .wb-table.dense :is(th,td):nth-child(2){width:13%}
+.wb-plan-table .wb-table.dense :is(th,td):last-child{text-align:right;width:20%;padding-right:var(--plan-pad)}
+.wb-plan-table .wb-badge{white-space:normal;text-align:left}
+.wb-plan-table small,.wb-plan-skips small{display:block;color:var(--t-on-surface-variant);font-size:var(--body-sm-size);line-height:var(--body-sm-line)}
+.wb-plan-note{border-top:1px solid var(--wb-border);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;padding:10px var(--plan-pad)}
+.wb-plan-counts,.wb-plan-skips{list-style:none;margin:0;padding:0}
+.wb-plan-counts{padding:0 var(--plan-pad) 12px}
+.wb-plan-counts li{display:grid;grid-template-columns:minmax(148px,23%) 1fr 56px;align-items:center;gap:12px;padding:7px 0}
+.wb-plan-counts strong{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.wb-plan-track,.wb-plan-track span{display:block;height:7px;border-radius:var(--radius-sm);background:var(--t-track)}
+.wb-plan-track span{background:var(--t-primary)}
+.wb-plan-fold+.wb-plan-fold{border-top:1px solid var(--wb-border)}
+.wb-plan-fold summary{display:grid;grid-template-columns:minmax(max-content,1fr) auto auto;align-items:center;gap:12px;padding:12px var(--plan-pad)}
+.wb-plan-fold summary:focus-visible{outline-offset:-3px}
+.wb-plan-fold summary:hover,.wb-plan-fold[open] summary{background:var(--t-card-subtle)}
+.wb-plan-fold summary strong{font-weight:600}
+.wb-plan-fold summary .wb-small{text-align:right;overflow-wrap:anywhere}
+.wb-plan-fold .wb-collapsible-caret{font-size:18px;transform:rotate(90deg)}
+.wb-plan-fold[open] .wb-collapsible-caret{transform:rotate(-90deg)}
+.wb-plan-content,.wb-plan-section,.wb-plan-allocation{display:flex;flex-direction:column;gap:12px}
+.wb-plan-content{padding:14px var(--plan-pad) 16px}
+.wb-plan-section,.wb-plan-allocation{border-top:1px solid var(--wb-border);padding-top:12px}
+.wb-plan-allocation .wb-allocation{height:10px;gap:0}
+.wb-plan-allocation .wb-allocation span{padding:0}
+.wb-plan-allocation .wb-row{column-gap:20px}
+.wb-plan-skips li{display:grid;grid-template-columns:128px 1fr;align-items:center;gap:12px;padding:8px 0;overflow-wrap:anywhere}
+.wb-plan-skips li+li{border-top:1px solid var(--wb-border)}
+@container(max-width:840px){
+  .wb-plan{--plan-pad:14px}
+  .wb-plan-table .wb-table.dense :is(th,td){padding-inline:5px}
+  .wb-plan-table .wb-table.dense :is(th,td):last-child{width:19%}
+}
+@container(max-width:720px){
+  .wb-plan-totals,.wb-plan-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wb-plan-picker{flex-wrap:wrap;gap:4px 10px}
+  .wb-plan-picker .wb-input{min-height:40px}
+  .wb-plan-table :is(.wb-table,tbody){display:block}
+  .wb-plan-table thead{display:none}
+  .wb-plan-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:12px;padding:14px var(--plan-pad)}
+  .wb-plan-table tr+tr{border-top:1px solid var(--wb-border)}
+  .wb-plan-table .wb-table.dense tr td:nth-child(n){padding:0;text-align:left;width:auto;border:0}
+  .wb-plan-table tr td:nth-child(3){grid-area:1/2}
+  .wb-plan-table td:not(:first-child)::before{display:block;content:attr(data-label);font:400 var(--body-sm-size)/var(--body-sm-line) var(--font-body);color:var(--t-on-surface-variant);margin-bottom:2px}
+  .wb-plan-table .wb-button{min-height:40px;white-space:normal}
+  .wb-plan-skips li{grid-template-columns:88px minmax(0,1fr);font-size:var(--body-sm-size)}
+  .wb-plan-counts li{grid-template-columns:minmax(118px,44%) 1fr 38px;gap:8px;font-size:var(--body-sm-size)}
+}
+
 /* Timeline */
 .wb-timeline{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gutter-md)}
 .wb-timeline li{padding:14px var(--gutter-md);border-left:3px solid var(--t-primary);border-radius:0 var(--radius-default) var(--radius-default) 0;background:var(--t-card-subtle)}

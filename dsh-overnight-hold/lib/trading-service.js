@@ -13,6 +13,16 @@ import { historyLoader, storeClosingData } from "./close-history.js";
 import { fetchBoardSnapshot, fetchStocks, fetchKline, fetchMinutes, screenLive, marketOptions } from "./market.js";
 import { fullCode, shanghaiDate } from "./strategy.js";
 import { summarizeOutcomes } from "./audit.js";
+// 与 getPlan 一样只取每批最后一次归档。研究账本中没有对应计划时沿用主库。
+function attachPlanCounts(db, records) {
+  if (!records.length) return;
+  const rows=db.db.prepare(`SELECT run_id, json_array_length(payload,'$.allocation') AS count
+    FROM recommendation_plans WHERE id IN (
+      SELECT MAX(id) FROM recommendation_plans WHERE run_id IN (SELECT value FROM json_each(?)) GROUP BY run_id
+    )`).all(JSON.stringify(records.map(r=>r.id)));
+  const counts=new Map(rows.map(r=>[r.run_id,r.count]));
+  for(const r of records) r.planCount=counts.get(r.id) ?? r.planCount ?? null;
+}
 export class OvernightTradingService extends TypertRemoteService {
   constructor(ctx, currentParams) {
     super(ctx,"overnightTrading");this.currentParams=currentParams;
@@ -41,6 +51,7 @@ export class OvernightTradingService extends TypertRemoteService {
     const common=withDatabase(stateDir,db=>{
       importRecommendationFiles(stateDir,db);
       const runs=db.listRecommendations(1000),records=runs.map(recommendationSummary);
+      attachPlanCounts(db,records);
       const selectedId=request.recommendationId??records[0]?.id;
       const screen=selectedId?db.getRecommendation(selectedId):null;
       const row=records.find(r=>r.id===selectedId)??(screen?recommendationSummary(screen):null);
@@ -62,7 +73,10 @@ export class OvernightTradingService extends TypertRemoteService {
     return withAccount(stateDir,params,db=>{
       db.expireOrders();
       const selectedId=common.selected?.record.id;
-      if(db.research && selectedId) common.selected.plan=db.getPlan(selectedId)??common.selected.plan;
+      if(db.research){
+        attachPlanCounts(db,common.records);
+        if(selectedId) common.selected.plan=db.getPlan(selectedId)??common.selected.plan;
+      }
       return {...common,account:db.summary(params.capital),exposure:exposure(db,params,shanghaiDate(),new Date().toISOString()),
         linkedOrders:selectedId?db.db.prepare("SELECT * FROM simulation_orders WHERE run_id=? ORDER BY created_at DESC,rowid DESC").all(selectedId).map(o=>db.orderView(o)):[]};
     });
