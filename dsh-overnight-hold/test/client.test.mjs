@@ -44,6 +44,10 @@ const ctx = {
   uiSession: { adapter: { current: { getSnapshot: () => ({ key: "session-stock" }), subscribe: () => () => {} } } },
   connection: { rpc: { async call(channel,endpoint,payload) {
     calls.push({channel,endpoint,request:payload.args.request});
+    if (endpoint==="overnightTrading/ifindSetup") {
+      if (payload.args.request.action==="save") throw new Error("transport failure " + JSON.stringify(payload.args.request));
+      return {ok:true,value:{installed:true,configured:true,ready:true,source:"env",canSave:false}};
+    }
     if(!["session-stock", "session-other"].includes(payload.args.request.sessionId))return {ok:false,error:{code:"remote-access/denied",message:"读取未获授权"}};
     return withDatabase(payload.args.request.sessionId === "session-other" ? otherDir : dir,(db)=>{
       const request=payload.args.request,method=endpoint.split("/")[1];
@@ -72,6 +76,12 @@ await data.load({ sessionId: "session-stock", cwd: "/wrong-initial", stateDir: c
 assert.equal(data.getSnapshot().selected.screen.top[0].name, "Today pick"); assert.equal(data.getSnapshot().records.length, 2);
 assert.equal(data.getSnapshot().selected.plan.recommendationId, newer.recommendationId);
 assert.ok(calls.every((c) => c.channel === "/api" && c.endpoint === "overnightTrading/dashboard" && c.request.sessionId === "session-stock"), "必须走认证RPC并携带选定工作会话");
+await data.ifindSetup("check","fixture-unused");
+assert.deepEqual(calls.at(-1).request,{action:"check",sessionId:"session-stock"});
+assert.equal(data.getSnapshot().ifindSetup.ready,true);
+await assert.rejects(data.ifindSetup("save","fixture-private"),error=>error.message==="iFinD 检查未完成，请检查工作区和宿主连接。");
+assert.equal(calls.at(-1).request.confirmed,true);
+assert.doesNotMatch(JSON.stringify([data.getSnapshot(),writes]),/fixture-private/);
 const main = bySlot.get("main:overnight-hold"), row = bySlot.get("plugins.row.config:dsh-overnight-hold#overnight-hold");
 function expand(node, path = "root") {
   if (node == null || typeof node !== "object") return node;

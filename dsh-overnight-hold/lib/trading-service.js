@@ -13,6 +13,8 @@ import { historyLoader, storeClosingData } from "./close-history.js";
 import { fetchBoardSnapshot, fetchStocks, fetchKline, fetchMinutes, screenLive, marketOptions } from "./market.js";
 import { fullCode, shanghaiDate } from "./strategy.js";
 import { summarizeOutcomes } from "./audit.js";
+import { IfindSetupError, ifindStatus, saveIfindKey } from "./ifind-setup.js";
+import { verifyIfindKey } from "./ifind.js";
 // 与 getPlan 一样只取每批最后一次归档。研究账本中没有对应计划时沿用主库。
 function attachPlanCounts(db, records) {
   if (!records.length) return;
@@ -67,7 +69,7 @@ export class OvernightTradingService extends TypertRemoteService {
         }catch(e){block=e.message;}
       }
       return {status:"ready",records,latestId:records[0]?.id??null,selected:screen?{record:row,screen,plan,fromWatchlist:fromWatchlist(screen,runs)}:null,
-        auditSummary,block,strategy:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,
+        auditSummary,block,ifindSetup:ifindStatus(),strategy:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,
         params:params.params,plan:params.plan,market:params.market,risk:params.risk},warnings:[],database:"SQLite",simulation:true};
     });
     return withAccount(stateDir,params,db=>{
@@ -188,11 +190,26 @@ export class OvernightTradingService extends TypertRemoteService {
     const {stateDir,params}=await this.scope(request);
     return review(stateDir,params,request);
   }
+  async ifindSetup(request) {
+    await this.scope(request);
+    try {
+      if (request.action === "check") return ifindStatus();
+      if (request.action === "verify") {
+        await verifyIfindKey();
+        return ifindStatus();
+      }
+      if (request.action === "save" && request.confirmed === true)
+        return await saveIfindKey(request.apiKey, verifyIfindKey);
+    } catch (error) {
+      return {...ifindStatus(),error:error instanceof IfindSetupError ? error.message : "iFinD 配置操作未完成，请重新检查。"};
+    }
+    throw new Error("请在工作台明确选择检查、验证连接或保存密钥。");
+  }
 }
 // 在实例进入 Cordis 服务注册前完成元数据；Gateway 首次发现就能读取全部端点。
 // Remote 标准初始化器只写入类原型，用无副作用的原型对象承载即可。
 const remoteDeclaration = Object.create(OvernightTradingService.prototype);
-for(const name of ["dashboard","prepareOrder","reviewOrder","confirmOrder","cancelOrder","refreshPnl","generateRecommendations","stockDetails","orderDetails","evaluateOutcomes","closingData"]){
+for(const name of ["dashboard","prepareOrder","reviewOrder","confirmOrder","cancelOrder","refreshPnl","generateRecommendations","stockDetails","orderDetails","evaluateOutcomes","closingData","ifindSetup"]){
   const initializers=[];
   Remote(name)(OvernightTradingService.prototype[name],{kind:"method",name,private:false,static:false,addInitializer:(fn)=>initializers.push(fn)});
   for(const initialize of initializers)initialize.call(remoteDeclaration);

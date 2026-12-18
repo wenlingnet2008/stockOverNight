@@ -6,13 +6,13 @@
 
 ## DSH 0.3.0-rc.1 升级兼容
 
-`0.8.6` 已明确支持 DSH `0.3.0-rc.1`，同时保留旧版 `0.2.2-rc.5` 及 `0.3.x` 正式版兼容。旧包 `0.5.1` 中的 `^0.3.0` 不包含 `0.3.0-rc.1`，会触发宿主版本检查。请用本包替换旧版本，并在插件面板重新启用；已有账户与成交记录保留；收盘行情、交易日历和审计表由插件自动创建，无需手工迁移。
+`0.8.7` 已明确支持 DSH `0.3.0-rc.1`，同时保留旧版 `0.2.2-rc.5` 及 `0.3.x` 正式版兼容。旧包 `0.5.1` 中的 `^0.3.0` 不包含 `0.3.0-rc.1`，会触发宿主版本检查。请用本包替换旧版本，并在插件面板重新启用；已有账户与成交记录保留；收盘行情、交易日历和审计表由插件自动创建，无需手工迁移。
 
-已安装旧版时，先停用「隔夜持股」，完整解压 `0.8.6` 到长期保留的目录，再通过 **Plugins → Add plugin** 重新添加包含 `package.json` 的目录。如宿主要求卸载旧版本，可按提示卸载插件代码后再安装新版；保留工作区中的 `.overnight-hold` 数据目录。安装代码与工作区账户/推荐记录分开。
+已安装旧版时，先停用「隔夜持股」，完整解压 `0.8.7` 到长期保留的目录，再通过 **Plugins → Add plugin** 重新添加包含 `package.json` 的目录。如宿主要求卸载旧版本，可按提示卸载插件代码后再安装新版；保留工作区中的 `.overnight-hold` 数据目录。安装代码与工作区账户/推荐记录分开。
 
 ## 1. 解压并安装
 
-1. 将 `dsh-overnight-hold-0.8.6.zip` 完整解压到长期保留的目录，例如 Windows 的 `C:\HarnessPlugins`，或 macOS / Linux 的 `~/HarnessPlugins`。
+1. 将 `dsh-overnight-hold-0.8.7.zip` 完整解压到长期保留的目录，例如 Windows 的 `C:\HarnessPlugins`，或 macOS / Linux 的 `~/HarnessPlugins`。
 2. 解压后得到 `dsh-overnight-hold` 文件夹，其中包含 `package.json`、`index.js`、`client.js`、`lib`、`locale` 和 `cordis.patch.yml`。
 3. 打开 Harness → **Plugins → Add plugin**，选择或填写这个文件夹的绝对路径，例如 `C:\HarnessPlugins\dsh-overnight-hold` 或 `/Users/你的用户名/HarnessPlugins/dsh-overnight-hold`。Linux 示例为 `/home/你的用户名/HarnessPlugins/dsh-overnight-hold`。
 4. 完成安装后启用「隔夜持股」。如侧边栏未出现，重启插件或 Harness。
@@ -28,7 +28,17 @@
 
 使用 KLineAPI 时，优先在**启动 Harness 的环境**中设置 `KLINEAPI_KEY`。也可以设置 `KLINEAPI_KEY_FILE`，指向一个内容为 `KLINEAPI_KEY=你的密钥` 的本地文件，再重启 Harness。macOS / Linux 还可以使用 `~/.config/klineapi/.env`。实际路径请使用新电脑上的路径。
 
-可选的 [iFinD 基本面](./README.md#ifind-基本面) 默认关闭。已安装 `ifind-finance-data` 技能时，插件按顺序读取当前用户 `~/.agents/skills/ifind-finance-data/config/mcp_config.json` 或 `~/.codex/skills/ifind-finance-data/config/mcp_config.json` 中的 `auth_token`。其他目录可在启动 Harness 的环境中用 `IFIND_MCP_CONFIG` 指定配置文件，环境变量 `IFIND_MCP_KEY` 优先级最高。无需在插件界面或项目文件中填写密钥。更新后重启 Harness，开启「策略设置 → iFinD 基本面」并保存，再生成最新推荐。
+### 同花顺 iFinD · Ifind Finance Data
+
+[iFinD 基本面](./README.md#ifind-基本面) 是可选的 V2 策略因子，默认关闭。先在「隔夜持股」选择工作区，进入 **策略设置 → iFinD 基本面**。
+
+1. 查看技能和 API 密钥两项状态。若技能未安装或不完整，按[同花顺官方指南](https://mcp.51ifind.com/gwstatic/static/ds_web/ifind-mcp-web/skills/SKILL_INSTALL_GUIDE.md)安装 `ifind-finance-data`，再点「重新检查」。这一步只读取本地文件。
+2. 已配置密钥时可直接点「验证连接」。首次使用时，从 [iFinD 个人中心](https://mcp.51ifind.com/#/profile) 获取 MCP API 密钥，在本机安全工作台或 HTTPS 页面点「配置 API 密钥」，粘贴后点「验证并保存密钥」。更换密钥也会先联网确认 A 股财报工具权限，验证失败会保留旧配置。
+3. 打开「启用 iFinD 基本面」，点「保存设置」，回到尾盘选股生成最新推荐。更换密钥和保存策略是两个独立操作。请勿将密钥发到聊天或写入项目文件。
+
+插件依次查找 `~/.agents/skills`、`~/.codex/skills`、`~/.dsh/skills` 下的 `ifind-finance-data`。多处安装时优先选取首个含有效格式密钥的完整技能。可用 `IFIND_SKILL_DIR` 指定技能根目录。工作台仅写入选中技能的 `config/mcp_config.json` 的 `auth_token`，同一宿主的工作区共用，保留文件中的其他字段。
+
+宿主环境变量 `IFIND_MCP_KEY` 优先于 `IFIND_MCP_CONFIG` 指定的配置文件，两者均优先于技能自带配置。启用覆盖后，工作台仅提供检查和验证，请在原配置中更改密钥。调整宿主环境变量后需要重启 Harness。
 
 安装包不携带任何人的密钥、资金记录、模拟账户或历史推荐。参数属于当前 Harness profile，新电脑安装后请重新配置。
 
@@ -54,7 +64,7 @@ node scripts/verify-install.mjs
 
 ## 5. 标准 npm 包与校验
 
-同目录下的 `dsh-overnight-hold-0.8.6.tgz` 是标准 npm 包，适合归档或命令行使用。需要目录安装时可执行 `tar -xzf dsh-overnight-hold-0.8.6.tgz`，得到 `package` 目录，再通过 Harness 添加该目录。一般用户直接使用 ZIP，前端与后端在同一插件目录中安装。
+同目录下的 `dsh-overnight-hold-0.8.7.tgz` 是标准 npm 包，适合归档或命令行使用。需要目录安装时可执行 `tar -xzf dsh-overnight-hold-0.8.7.tgz`，得到 `package` 目录，再通过 Harness 添加该目录。一般用户直接使用 ZIP，前端与后端在同一插件目录中安装。
 
 `SHA256SUMS.txt` 记录 ZIP 与 TGZ 的 SHA-256。需要校验时，可使用 macOS 的 `shasum -a 256 文件名`、Linux 的 `sha256sum 文件名`，或 Windows PowerShell 的 `Get-FileHash 文件名 -Algorithm SHA256`，将结果与校验文件比较。
 

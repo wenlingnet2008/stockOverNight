@@ -1,14 +1,14 @@
 # dsh-overnight-hold
 
-DeepSeek Harness 隔夜持股插件，v0.8.6。按用户提供的 `strategy.py` / `market.py` 实现尾盘八步法：**可切换行情源 → 快照初筛 → 日K与分时深度校验 → 基础评分与扩展因子排名 → 整手建仓 → 用户确认模拟交易 → 盈亏复盘**。Node 原生实现，无需 Python或requests。KLineAPI需要API Key，腾讯接口不需要。
+DeepSeek Harness 隔夜持股插件，v0.8.7。按用户提供的 `strategy.py` / `market.py` 实现尾盘八步法：**可切换行情源 → 快照初筛 → 日K与分时深度校验 → 基础评分与扩展因子排名 → 整手建仓 → 用户确认模拟交易 → 盈亏复盘**。Node 原生实现，无需 Python或requests。KLineAPI需要API Key，腾讯接口不需要。
 
 **V2.1 交易风控与策略验证** 保留原有 V2 评分，新增独立研究账本、压力预算、次日提醒和同日分钟对照。请先阅读 [V2.1 操作说明](./docs/V2.1.md)，特别是选股日与次日的分时归档步骤。
 
 ## 安装与更新
 
-其他电脑安装请使用 `dist/0.8.6/dsh-overnight-hold-0.8.6.zip`，解压后按 [INSTALL.md](./INSTALL.md) 在 Harness 中添加插件目录。Windows、macOS、Linux 使用同一份插件代码（需要对应系统的 Harness 和兼容运行时）。安装不需要克隆仓库、编译或安装 Python；宿主提供生产依赖。
+其他电脑安装请使用 `dist/0.8.7/dsh-overnight-hold-0.8.7.zip`，解压后按 [INSTALL.md](./INSTALL.md) 在 Harness 中添加插件目录。Windows、macOS、Linux 使用同一份插件代码（需要对应系统的 Harness 和兼容运行时）。安装不需要克隆仓库、编译或安装 Python；宿主提供生产依赖。
 
-开发目录执行 `npm run package -- dist/0.8.6` 会先构建共享工作台组件，再生成 ZIP、标准 npm `.tgz` 包和 `SHA256SUMS.txt`。打包使用 `package.json` 的文件白名单，排除本机状态、密钥、`node_modules`、测试和预览文件。`npm run verify` 可在解压目录检查文件、JavaScript 语法和当前 Node.js 的 SQLite 支持；它不替代宿主加载验证。
+开发目录执行 `npm run package -- dist/0.8.7` 会先构建共享工作台组件，再生成 ZIP、标准 npm `.tgz` 包和 `SHA256SUMS.txt`。打包使用 `package.json` 的文件白名单，排除本机状态、密钥、`node_modules`、测试和预览文件。`npm run verify` 可在解压目录检查文件、JavaScript 语法和当前 Node.js 的 SQLite 支持；它不替代宿主加载验证。
 
 在 Harness **Plugins → Add plugin** 中选择本目录的绝对路径。安装器将包链接到当前 profile 的 `node_modules`，包内 `cordis.patch.yml` 按包名插入 `overnight-hold` 行。它不改变 loader 的解析目录；未安装时直接用 `--patch` 加载源码，需要在覆盖层中写 `index.js` 的绝对路径。
 
@@ -123,6 +123,10 @@ v0.1 的 `filters` 与 `weights` 已由 `params` 和固定八步评分替代，�
 ## iFinD 基本面
 
 在「策略设置 → iFinD 基本面」开启，保存后回到「尾盘选股」生成最新推荐。仅在 V2 下启用，默认关闭。腾讯财经和 KLineAPI 都可搭配此因子。密钥配置见 [安装说明](./INSTALL.md#2-行情接口)。
+
+工作台自动检查本机的 Ifind Finance Data 技能、版本和 MCP API 密钥配置。已有密钥无需重新填写。「重新检查」只读本地配置。「验证连接」和保存新密钥时会联网核对 A 股财报工具权限，与选股请求共享限速队列。聊天工具 `overnight_strategy` 的完整返回中仅提供脱敏的 `ifindSetup` 状态。
+
+启用后，实时选股若缺少技能或密钥，会在取行情前提示如何配置。可补全配置或关闭该因子后重试。关闭因子、使用 V1 或离线回放时无需配置 iFinD。
 
 | params 参数 | 默认值 | 作用 |
 |---|---|---|

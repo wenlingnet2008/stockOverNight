@@ -11,6 +11,7 @@ import { isAbsolute, join } from "node:path";
 import { stat } from "node:fs/promises";
 import { fetchBoardSnapshot, fetchIndexData, fetchKline, fetchMinutes, screenLive, marketOptions, MARKET_PROVIDERS } from "./lib/market.js";
 import { activeFactors } from "./lib/factors.js";
+import { ifindStatus } from "./lib/ifind-setup.js";
 import { historyLoader, parseClosingData } from "./lib/close-history.js";
 import { BOARD_CONFIG, BOARD_PRESETS, STEP_NAMES } from "./lib/strategy.js";
 import { Config, effectiveConfig } from "./lib/config.js";
@@ -26,7 +27,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
-const VERSION = "0.8.6";
+const VERSION = "0.8.7";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;
@@ -104,6 +105,7 @@ export function apply(ctx, config) {
       const base = {
         plugin: "dsh-overnight-hold",
         version: VERSION,
+        ifindSetup: ifindStatus(),
         stateDir,
         pipeline: [
           { stage: "universe", tool: "overnight_fetch", output: `${MARKET_PROVIDERS[params.market.provider]}板块行情快照、日K、分时与指数` },

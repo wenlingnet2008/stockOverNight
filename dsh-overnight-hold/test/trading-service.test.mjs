@@ -10,6 +10,9 @@ import { withDatabase } from "../lib/database.js";
 import { shanghaiDate } from "../lib/strategy.js";
 import { quoteRecord, marketFetch } from "./fixtures/strategy-data.mjs";
 const dir=mkdtempSync(join(tmpdir(),"overnight-service-"));
+process.env.IFIND_SKILL_DIR=join(dir,"empty-skill");
+delete process.env.IFIND_MCP_KEY;
+delete process.env.IFIND_MCP_CONFIG;
 const params={...DEFAULT_PARAMS,stateDir:dir,capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
 const ctx={invocation:{peer:{principal:{kind:"owner"}}},sessions:{get:(id)=>id==="session-test"?{header:{cwd:dir}}:undefined},workingDirectory:{get:()=>dir},get:()=>undefined};
 const service=new OvernightTradingService(ctx,()=>params);
@@ -18,6 +21,13 @@ const saved=withDatabase(dir,(db)=>setupRun(db,params));
 service.quote=async(code)=>({code,name:"Sample",price:20,prev_close:19.2,volume:10000,tradeDate:today,quoteTime:stamp});
 const before=await service.dashboard({sessionId:"session-test"});assert.equal(before.records.length,1);assert.equal(before.account.cash,100000);
 assert.equal(before.records[0].planCount,1);
+const ifindRequest={sessionId:"session-test",action:"check"};
+assert.deepEqual(await service.ifindSetup(ifindRequest),before.ifindSetup);
+assert.equal(before.ifindSetup.issue,"skill");
+await assert.rejects(service.ifindSetup({...ifindRequest,action:"save"}),/明确选择/);
+const missing=await service.ifindSetup({...ifindRequest,action:"save",confirmed:true,apiKey:"fixture-private"});
+assert.match(missing.error,/请先安装/);
+assert.doesNotMatch(JSON.stringify(missing),/fixture-private/);
 // 研究账本按批次覆盖，空仓计划不能误回退为主库计划。
 withDatabase(dir,db=>{
   db.saveRecommendation(saved);
@@ -38,19 +48,22 @@ assert.equal(result.order.status,"filled");assert.equal(result.account.positions
 assert.equal((await service.confirmOrder({sessionId:"session-test",orderId:prepared.order.id,confirmationToken:prepared.confirmationToken,userConfirmed:true})).duplicate,true);
 const details=await service.orderDetails({sessionId:"session-test",orderId:prepared.order.id});assert.equal(details.fill.shares,100);assert.equal(details.events.at(-1).event,"user_confirmed");
 ctx.invocation.peer.principal.kind="guest";
+await assert.rejects(service.ifindSetup(ifindRequest),/仅允许本机用户/);
+await assert.rejects(service.ifindSetup({...ifindRequest,action:"save",confirmed:true}),/仅允许本机用户/);
 await assert.rejects(()=>service.dashboard({sessionId:"session-test"}),/仅允许本机用户/);
 await assert.rejects(()=>service.orderDetails({sessionId:"session-test",orderId:prepared.order.id}),/仅允许本机用户/);
 await assert.rejects(()=>service.stockDetails({sessionId:"session-test",recommendationId:saved.recommendationId,code:"300001"}),/仅允许本机用户/);
 await assert.rejects(()=>service.evaluateOutcomes({sessionId:"session-test"}),/仅允许本机用户/);
 await assert.rejects(()=>service.confirmOrder({sessionId:"session-test",orderId:prepared.order.id,confirmationToken:prepared.confirmationToken,userConfirmed:true}),/仅允许本机用户/);
 ctx.invocation.peer.principal.kind="owner";
+await assert.rejects(service.ifindSetup({...ifindRequest,sessionId:"bad-session"}),/不存在/);
 await assert.rejects(()=>service.dashboard({sessionId:"bad-session"}),/不存在/);
 const archived=withDatabase(dir,(db)=>db.saveRecommendation({tradeDate:"2000-01-01",top:[{code:"300001",name:"Archive",score:75}]}));
 const archiveDetail=await service.stockDetails({sessionId:"session-test",recommendationId:archived.recommendationId,code:"300001"});
 assert.equal(archiveDetail.historical,true);assert.deepEqual(archiveDetail.kline,[]);assert.equal(archiveDetail.minutes,null);
 await assert.rejects(()=>service.stockDetails({sessionId:"session-test",recommendationId:archived.recommendationId,code:"300099"}),/不在所选推荐/);
 const metadata=Object.getPrototypeOf(service)['@deepseek-ai/dsh-typert-protocol/remote-methods'];
-assert.deepEqual(metadata.methods.map((m)=>m.method),['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes','closingData']);
+assert.deepEqual(metadata.methods.map((m)=>m.method),['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes','closingData','ifindSetup']);
 // 模拟下单复核与估值都跟随当前行情源；不会仅切换选股接口。
 service.quote=Object.getPrototypeOf(service).quote;
 const originalFetch=globalThis.fetch, originalKey=process.env.KLINEAPI_KEY, hosts=[];

@@ -169,6 +169,12 @@ try{
  const factor=page.locator('#oh-factor-limit_up_gene');
  const fundamentals=page.locator('#oh-factor-ifind_fundamentals');
  const ifind=key=>fundamentals.locator('[id="oh-params.ifind_'+key+'"]');
+ const setup=fundamentals.getByRole('region',{name:'同花顺 iFinD 配置检查'});
+ assert.match(await setup.innerText(),/技能已安装.*1\.6\.0/);
+ assert.match(await setup.innerText(),/API 密钥已配置/);
+ assert.equal(await setup.getByRole('button').count(),1);
+ await setup.getByRole('button',{name:'重新检查'}).click();
+ await setup.getByText('已刷新演示状态。').waitFor();
  assert.equal(await ifind('enabled').isChecked(),false);
  assert.ok(await ifind('required').isDisabled() && await ifind('bonus').isDisabled());
  const risk=page.locator('#oh-risk'), trial=page.locator('#oh-trial'), dataCard=page.locator('#oh-data');
@@ -278,8 +284,10 @@ try{
  await page.screenshot({path:join(output,'entry-reasons.png')});
  // 财报样例只在预览进程内生成，不调用外部服务。
  const saveSettings=async()=>{
+   const refreshed=page.waitForResponse(response=>response.url().endsWith('/preview-api') && response.request().postDataJSON().method==='dashboard');
    await page.getByRole('button',{name:'保存设置',exact:true}).click();
    await page.getByText('已保存',{exact:true}).waitFor();
+   await (await refreshed).finished();
  };
  const refreshCandidates=async()=>{
    await nav('尾盘选股');
@@ -295,6 +303,46 @@ try{
  await nav('策略设置');
  assert.ok(await ifind('enabled').isChecked());
  assert.equal(await ifind('bonus').inputValue(),'7');
+ // 浏览器内模拟真实工作台三种状态。假密钥不会发到预览服务器或同花顺。
+ let mockSetup={installed:false,configured:false,ready:false,source:'skill',canSave:false,issue:'skill'};
+ const intercepted=[];
+ const handler=async route=>{
+   const {method,request}=route.request().postDataJSON();
+   if(method!=='ifindSetup')return route.continue();
+   intercepted.push(request);
+   const failure=request.action==='save' && request.apiKey==='fixture-invalid';
+   if(request.action==='save' && !failure)mockSetup={...mockSetup,ready:true,configured:true,issue:''};
+   await route.fulfill({json:{ok:true,value:failure?{...mockSetup,error:'iFinD 鉴权失败，请检查 API 密钥和账户权限。'}:mockSetup}});
+ };
+ await page.route('**/preview-api',handler);
+ const setupButton=name=>setup.getByRole('button',{name,exact:true});
+ await setupButton('重新检查').click();
+ await setup.getByText('技能未安装或不完整').waitFor();
+ assert.equal(await setup.getByRole('link',{name:'查看官方安装指南'}).count(),1);
+ await nav('尾盘选股');
+ await page.getByRole('button',{name:'前往配置 iFinD'}).click();
+ mockSetup={...mockSetup,installed:true,version:'1.6.0',issue:'key',canSave:true};
+ await setupButton('重新检查').click();
+ await setupButton('配置 API 密钥').click();
+ const secret=setup.locator('input[type=password]');
+ assert.equal(await secret.inputValue(),'');
+ await secret.fill('fixture-invalid');
+ await setupButton('验证并保存密钥').click();
+ await setup.getByText(/iFinD 鉴权失败/).waitFor();
+ assert.equal(await secret.inputValue(),'');
+ await secret.fill('fixture-valid');
+ await setupButton('验证并保存密钥').click();
+ await setup.getByText(/密钥已保存/).waitFor();
+ assert.equal(await secret.count(),0);
+ await setupButton('验证连接').click();
+ await setup.getByText(/连接成功/).waitFor();
+ await setupButton('更换 API 密钥').click();
+ assert.equal(await secret.inputValue(),'');
+ await setupButton('取消').click();
+ assert.deepEqual(intercepted.map(r=>r.action),['check','check','save','save','verify']);
+ assert.ok(intercepted.every(r=>r.action==='save'?r.confirmed && r.apiKey.startsWith('fixture-'):!('apiKey' in r)));
+ assert.doesNotMatch(await body(),/fixture-(invalid|valid)/);
+ await page.unroute('**/preview-api',handler);
  await refreshCandidates();
  const candidates=page.locator('.wb-table tbody tr');
  await candidates.filter({hasText:'iFinD 基本面 · 支持买入 +7'}).first().waitFor();
@@ -309,7 +357,8 @@ try{
  assert.match(await fundamentals.innerText(),/支持买入\s*6 只/);
  await ifind('required').click();
  await saveSettings();
- await fundamentals.screenshot({path:join(output,'ifind-enabled.png')});
+ await fundamentals.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+ await page.screenshot({path:join(output,'ifind-enabled.png'),clip:await fundamentals.boundingBox()});
  await refreshCandidates();
  await page.getByText(/查看基本面剔除原因（4 只）/).click();
  assert.equal(await candidates.count(),6);

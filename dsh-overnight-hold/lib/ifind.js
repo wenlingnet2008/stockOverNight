@@ -1,8 +1,6 @@
-/** iFinD 股票 MCP。只请求 get_stock_financials，独立于行情源和模拟账户。 */
+/** iFinD 股票 MCP。财报取数与工具权限验证共用限速队列。 */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { IfindSetupError, requireIfindKey } from "./ifind-setup.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isoDay } from "./trading-calendar.js";
 import { reportDateIssue } from "./factor-ifind.js";
@@ -12,19 +10,11 @@ const endpoint = "https://api-mcp.51ifind.com:8643/ds-mcp-servers/hexin-ifind-ds
 const batchSize = 5;
 const minIntervalMs = 510; // 两次间隔合计超过 1 秒，给定时器留出余量。
 const maxConcurrent = 2;
-function readToken() {
-  const clean = token => typeof token === "string" && /^[!-~]{10,}$/.test(token.trim())
-    && !/your[-_ ]?ifind|placeholder/i.test(token) ? token.trim() : "";
-  if (process.env.IFIND_MCP_KEY) return clean(process.env.IFIND_MCP_KEY);
-  const files = process.env.IFIND_MCP_CONFIG ? [process.env.IFIND_MCP_CONFIG] :
-    [".agents", ".codex"].map(dir => join(homedir(),dir,"skills/ifind-finance-data/config/mcp_config.json"));
-  for (const path of files) {
-    try {
-      const key = clean(JSON.parse(readFileSync(path,"utf8").replace(/^\uFEFF/, "")).auth_token);
-      if (key) return key;
-    } catch { /* 不对外暴露本机路径、密钥或解析异常。 */ }
-  }
-  return "";
+
+export function checkIfindPreflight(p, options = {}) {
+  if (!p.ifind_enabled || p.scoring_version !== "v2" || options.ifind) return;
+  if (options.tradeDate && isoDay(options.tradeDate) !== shanghaiDate()) return;
+  requireIfindKey();
 }
 
 // 同一宿主内所有选股批次共用。包括握手、初始化通知和重试；慢响应占用并发名额直至读完。
@@ -59,7 +49,7 @@ function checkError(value) {
   throw new IfindError("format");
 }
 
-async function connect(token, fetcher, signal) {
+async function connect(token, fetcher, signal, verifyOnly = false) {
   let session, id = 0;
   async function send(method, params, retry = true) {
     const notification = method.startsWith("notifications/");
@@ -86,6 +76,11 @@ async function connect(token, fetcher, signal) {
           if (!session) throw new IfindError("format");
           return;
         }
+        if (method === "tools/list") {
+          if (!Array.isArray(payload.result.tools)) throw new IfindError("format");
+          if (!payload.result.tools.some(tool => tool?.name === "get_stock_financials")) throw new IfindError("permission");
+          return;
+        }
         let data;
         try { data = JSON.parse(payload.result.content[0].text); }
         catch { throw new IfindError("format"); }
@@ -100,11 +95,27 @@ async function connect(token, fetcher, signal) {
   await send("initialize", { protocolVersion: "2025-03-26", capabilities: {},
     clientInfo: { name: "dsh-overnight-hold", version: "1.0.0" } });
   await send("notifications/initialized");
+  if (verifyOnly) return send("tools/list", {});
   return codes => {
     const symbols = codes.map(code => code.slice(2) + "." + code.slice(0,2).toUpperCase());
     const query = symbols.join("、") + " 最近一期财报的报告期、实际披露日期、营业收入同比增长率、归母净利润、归母净利润同比增长率、经营活动产生的现金流量净额";
     return send("tools/call", { name: "get_stock_financials", arguments: { query } });
   };
+}
+
+export async function verifyIfindKey(token = requireIfindKey()) {
+  try {
+    await connect(token,globalThis.fetch,AbortSignal.timeout(20000),true);
+  } catch (error) {
+    const messages = {
+      auth:"iFinD 鉴权失败，请检查 API 密钥和账户权限。",
+      permission:"当前 iFinD 账户未提供 A 股财报工具，请检查数据权限。",
+      limit:"iFinD 请求受限，请稍后再试。",
+      timeout:"iFinD 连接超时，请稍后重试。",
+      format:"iFinD 未返回可核对的工具清单。",
+    };
+    throw new IfindSetupError(messages[errorCode(error)] ?? "无法连接 iFinD，请检查宿主网络。");
+  }
 }
 
 function metric(header, raw) {
@@ -165,7 +176,9 @@ export async function loadIfind(candidates, p, options = {}) {
     else codes.push(code);
   }
   if (!codes.length) return result;
-  const token = options.ifind ? options.ifind.token : readToken();
+  let token;
+  // 扫描开始后本机配置仍可能发生变化，按数据缺失处理，不将异常或密钥写入快照。
+  try { token = options.ifind ? options.ifind.token : requireIfindKey(); } catch { token = ""; }
   if (!token) return new Map([...result, ...codes.map(code => [code,{error:"config"}])]);
   const account = createHash("sha256").update(token).digest("hex");
   if (today !== cacheDay || account !== cacheAccount) {

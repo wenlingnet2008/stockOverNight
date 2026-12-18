@@ -1511,6 +1511,79 @@ export function createWorkbench(React, services) {
         h('code', null, JSON.stringify({ provider, records: [{ code: '300001', date: '2026-12-10', close: 12, limit_up: 12 }] }))));
   }
 
+  function ifindHelp(setup) {
+    if (!setup.installed) return '请先安装同花顺 iFinD 技能，完成后点击「重新检查」。';
+    if (setup.issue === 'invalid') return '密钥配置文件格式有误，请先修复 JSON 文件。';
+    if (setup.issue === 'unreadable') return '无法读取密钥配置文件，请检查文件权限。';
+    if (!setup.configured) return '请先配置同花顺 iFinD MCP API 密钥。';
+    return '';
+  }
+
+  function IfindTools({ state, data }) {
+    const setup = state.ifindSetup;
+    const [editing, setEditing] = React.useState(false);
+    const [pending, setPending] = React.useState('');
+    const [notice, setNotice] = React.useState(null);
+    const disabled = !!pending || state.busy;
+    const link = (href, label) => h('a', {href, target:'_blank', rel:'noopener noreferrer'}, label);
+    const secure = typeof window !== 'undefined' && window.isSecureContext === true;
+    async function run(action, event) {
+      if (disabled) return;
+      // 密钥只从当前输入框读取一次，不进入策略草稿或组件状态。
+      let key;
+      if (action === 'save') {
+        const field = event.currentTarget.closest('.wb-ifind-edit').querySelector('input');
+        key = field.value.trim();
+        field.value = '';
+      }
+      setNotice(null);
+      setPending(action);
+      try {
+        const result = await data.ifindSetup(action, key);
+        if (result.error) {
+          setNotice({tone:'error', text:result.error});
+          return;
+        }
+        setEditing(false);
+        if (result.ready) setNotice({tone:'ok', text:action === 'check'
+          ? (result.demo ? '已刷新演示状态。' : '本地检查通过，尚未联网验证。')
+          : action === 'save' ? '已确认 A 股财报工具权限，密钥已保存。' : '连接成功，已确认 A 股财报工具权限。'});
+      } catch (error) { setNotice({tone:'error', text:error.message}); }
+      finally { setPending(''); }
+    }
+    if (!setup) return h(Notice, {tone:'info'}, state.status === 'loading' ? '正在检查 iFinD 配置…' : '未获取到 iFinD 配置状态，请更新并重载隔夜持股插件。');
+    const source = setup.demo ? '演示数据' : setup.source === 'env' ? '环境变量 IFIND_MCP_KEY'
+      : setup.source === 'custom' ? '外部配置 IFIND_MCP_CONFIG' : '技能配置文件 mcp_config.json';
+    const canEdit = setup.canSave && !setup.demo && secure;
+    return h('section', {className:'oh-evidence wb-ifind-setup wb-small', 'aria-label':'同花顺 iFinD 配置检查'},
+      h('div', {className:'wb-between'}, h('h3', null, '同花顺 iFinD · Ifind Finance Data'),
+        h(Button, {sm:true, disabled:disabled || (editing && canEdit), onClick:()=>run('check')}, '重新检查')),
+      h('div', {className:'wb-row'},
+        h(Badge, {tone:setup.installed ? 'primary' : 'warning'}, setup.installed ? '技能已安装' + (setup.version ? ' · v'+setup.version : '') : '技能未安装或不完整'),
+        h(Badge, {tone:setup.configured ? 'primary' : 'warning'}, setup.configured ? 'API 密钥已配置' : 'API 密钥未就绪'),
+        setup.installed || setup.source !== 'skill' ? h('span', {className:'wb-muted'}, source) : null),
+      !setup.ready ? h(Notice, null, ifindHelp(setup), ' ', !setup.installed
+        ? link('https://mcp.51ifind.com/gwstatic/static/ds_web/ifind-mcp-web/skills/SKILL_INSTALL_GUIDE.md', '查看官方安装指南')
+        : null) : null,
+      setup.demo ? h('p', {className:'wb-muted'}, '仅演示配置状态，不读取或保存真实密钥。')
+        : setup.source !== 'skill' ? h('p', {className:'wb-muted'}, '密钥由宿主环境管理。请在原配置中更新，修改环境变量后重启 Harness。')
+        : setup.canSave && !secure ? h('p', null, '请通过本机工作台或 HTTPS 配置密钥。') : null,
+      editing && canEdit ? h('div', {className:'wb-ifind-edit'},
+        h('label', null, 'iFinD MCP API 密钥', h('input', {className:'wb-input', type:'password', autoComplete:'new-password',
+          placeholder:'粘贴新密钥', maxLength:8192, disabled, spellCheck:false})),
+        h('p', {className:'wb-muted'}, '仅在同花顺验证通过后写入技能配置，所有工作区共用。验证失败保留原配置。'),
+        h('div', {className:'wb-row'},
+          h(Button, {primary:true, sm:true, disabled, onClick:e=>run('save', e)}, setup.configured ? '验证并替换密钥' : '验证并保存密钥'),
+          h(Button, {sm:true, disabled, onClick:()=>{setEditing(false);setNotice(null);}}, '取消')))
+        : null,
+      !setup.demo && setup.installed ? h('div', {className:'wb-row'},
+        setup.ready && !(editing && canEdit) ? h(Button, {sm:true, disabled, onClick:()=>run('verify')}, '验证连接') : null,
+        canEdit && !editing ? h(Button, {sm:true, primary:!setup.configured, disabled, onClick:()=>{setEditing(true);setNotice(null);}}, setup.configured ? '更换 API 密钥' : '配置 API 密钥') : null,
+        link('https://mcp.51ifind.com/#/profile', '前往 iFinD 个人中心获取密钥')) : null,
+      pending ? h(Notice, {tone:'info'}, pending === 'check' ? '正在检查本地配置…' : '正在验证同花顺连接和 A 股财报工具权限…')
+        : notice && (notice.tone === 'error' || setup.ready) ? h(Notice, {tone:notice.tone}, notice.text) : null);
+  }
+
   function StrategyPage({ ctx, t, data }) {
     const fallback = React.useMemo(() => ({ getSnapshot: () => ({ ids: [], byId: {} }), subscribe: () => () => {} }), []);
     const catalog = useSnapshot(ctx.sessions?.list ?? ctx.get('sessions')?.list ?? fallback), active = useSnapshot(ctx.uiSession?.adapter?.current ?? ctx.get('uiSession')?.adapter?.current ?? fallback);
@@ -1605,6 +1678,13 @@ export function createWorkbench(React, services) {
         (state.positionQuotes??[]).some(q=>q.signal && state.account?.positions.some(p=>p.code===q.code && p.availableShares>0))?
           h(Notice,{tone:'warning'},(state.positionQuotes??[]).filter(q=>q.signal && state.account?.positions.some(p=>p.code===q.code && p.availableShares>0)).map(q=>q.code+' '+q.signal+' · '+shortTime(q.quoteTime)).join('　'),'　卖出须逐笔确认。'):null,
         state.account?.research?h(Notice,null,'独立研究账本 · 允许盘后情景测算，资金与正式模拟隔离。'):null,
+        current && ['today','screen'].includes(page) && config.params?.ifind_enabled && config.params.scoring_version !== 'v1' && state.ifindSetup && !state.ifindSetup.ready
+          ? h(Notice, null, h('div', {className:'wb-between'},
+            h('span', null, '实时选股前需要完成 iFinD 配置。', ifindHelp(state.ifindSetup)),
+            h(Button, {sm:true, onClick:()=>{
+              navigate('settings');
+              requestAnimationFrame(()=>document.getElementById('oh-factor-ifind_fundamentals')?.scrollIntoView({block:'start'}));
+            }}, '前往配置 iFinD'))) : null,
         state.block && !historical && ['screen','plan','today'].includes(page)?h(Notice,null,'暂停新建仓 · '+state.block):null,
         historical ? h(Notice, null, h('div', { className: 'wb-between' },
           h('div', null, h(Badge, { tone: 'warning' }, '历史记录'), ' ', mono(screen.tradeDate), ' · ', selectedId === state.latestId ? '最近批次行情属于往日' : '正在查看历史推荐批次'),
@@ -1619,6 +1699,7 @@ export function createWorkbench(React, services) {
         current && state.account && page === 'positions' ? h(Positions, { key: current.id, state, config, data, tab: positionTab, setTab: setPositionTab, onOrder: openOrder, onReceipt: setReceipt, onToast: showToast }) : null,
         current && state.account && page === 'history' ? h(History, { key: current.id, state, data, tab: historyTab, setTab: setHistoryTab, onDetail: openDetail, onReceipt: setReceipt, onToast: showToast }) : null,
         visitedSettings || page === 'settings' ? h('div', { hidden: page !== 'settings' }, form ? h(ConfigEditor, { form, t, compact: true, served: pickForm(configService(ctx)).served, embedded: true, state: current ? state : null,
+          ifindTools: current && page === 'settings' ? h(IfindTools, { key: current.id, state, data }) : null,
           closingTools: current ? h(ClosingTools, { key: current.id, state, data, provider: config.market?.provider ?? 'tencent' }) : null }) : h(Notice, { tone: 'error' }, '配置服务不可用，暂时无法读取或保存策略参数。')) : null,
         h('footer', { className: 'wb-footer' }, '行情按实际日期标注 · 上海时区 CST · 模拟成交按参考报价计算 · 所有买卖逐笔确认')),
       orderDraft && state.account && orderDraft.sessionId === current?.id ? h(OrderDialog, { draft: orderDraft, data, account: state.account, config, provider: config.market?.provider, onClose: () => setOrderDraft(null), onToast: showToast }) : null,

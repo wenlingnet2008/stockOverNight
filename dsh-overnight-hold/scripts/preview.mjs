@@ -149,8 +149,10 @@ db.markToMarket([{...quote('300002','buy'),price:23}],params.capital);
 }
 db.prepareOrder({code:'300002',side:'sell',shares:100},params,quote('300002','sell'));
 let configRevision=0;
+const ifindSetup={installed:true,version:'1.6.0',configured:true,ready:true,source:'skill',canSave:false,issue:'',demo:true};
 async function dispatch(method,r){
- if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(run=>({...recommendationSummary(run),planCount:db.getPlan(run.recommendationId)?.allocation?.length??null})),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);const auditSummary={...summarizeOutcomes(db.listOutcomes(-1),{mode:'unique',...r.filters},db.auditBatches(runs)),pendingCount:db.pendingOutcomeTargets(today,1000).length};return{status:'ready',records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),exposure:exposure(db,params,today,new Date().toISOString()),linkedOrders:id?db.ordersForRecommendation(id):[],auditSummary,warnings:[],database:'SQLite',simulation:true}}
+ if(method==='ifindSetup' && r.action==='check')return ifindSetup;
+ if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(run=>({...recommendationSummary(run),planCount:db.getPlan(run.recommendationId)?.allocation?.length??null})),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);const auditSummary={...summarizeOutcomes(db.listOutcomes(-1),{mode:'unique',...r.filters},db.auditBatches(runs)),pendingCount:db.pendingOutcomeTargets(today,1000).length};return{status:'ready',ifindSetup,records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),exposure:exposure(db,params,today,new Date().toISOString()),linkedOrders:id?db.ordersForRecommendation(id):[],auditSummary,warnings:[],database:'SQLite',simulation:true}}
  if(method==='closingData')return r.action==='import'?storeClosingData(historyDb,r.input,params.market.provider):previewCloses(today,1);
  if(method==='evaluateOutcomes'){
   if(r.action==='scenario')return simulateRoundTrip(r.entryPrice,r.exitPrice,r.shares,params);

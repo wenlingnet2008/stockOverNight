@@ -7,7 +7,7 @@ import {apply} from '../index.js';
 import {OvernightTradingService as CachedService} from '../lib/trading-service.js';
 import {TradingDatabase,withDatabase} from '../lib/database.js';
 import {DEFAULT_PARAMS} from '../lib/engine.js';
-const methods=['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes','closingData'];
+const methods=['dashboard','prepareOrder','reviewOrder','confirmOrder','cancelOrder','refreshPnl','generateRecommendations','stockDetails','orderDetails','evaluateOutcomes','closingData','ifindSetup'];
 const key='@deepseek-ai/dsh-typert-protocol/remote-methods';
 assert.deepEqual(CachedService.prototype[key].methods.map(m=>m.method),methods,'完整元数据在 Service 构造之前就绪');
 // Prime an old, cached module exactly as a long-running Host can retain it.

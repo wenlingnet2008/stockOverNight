@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { ifindStatus, setupMessage } from '../lib/ifind-setup.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [major, minor] = process.versions.node.split('.').map(Number);
@@ -33,4 +34,8 @@ try {
   db.close();
 }
 console.log(`${pkg.name} v${pkg.version}：必要文件、JavaScript 语法与 Node.js ${process.versions.node} 的 SQLite 支持通过。`);
+const setup = ifindStatus();
+console.log('同花顺 iFinD（可选，本地检查）', setup.ready
+  ? `技能已安装 ${setup.version}，API 密钥已配置。可在策略设置中验证连接。`
+  : setupMessage(setup));
 console.log('请在 DeepSeek Harness → Plugins → Add plugin 中选择本目录，再启用插件验证宿主加载。');

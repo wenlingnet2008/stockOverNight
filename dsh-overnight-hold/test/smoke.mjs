@@ -79,6 +79,9 @@ const call = (toolName, args) => tools.get(toolName).execute(args);
 // 3. 策略自述
 const summary = await call("overnight_strategy", {});
 assert.equal(summary.plugin, "dsh-overnight-hold");
+assert.deepEqual(Object.keys(summary.ifindSetup).sort(), ["canSave","configured","installed","issue","ready","source","version"]);
+assert.equal(summary.ifindSetup.ready, summary.ifindSetup.installed && summary.ifindSetup.configured);
+assert.ok(sections[0].text.includes("ifindSetup"));
 assert.equal(summary.pipeline.length, 5);
 assert.equal(summary.config.topN, 2);
 assert.equal(summary.scoring.version, "v2");

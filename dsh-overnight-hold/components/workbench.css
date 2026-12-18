@@ -661,6 +661,10 @@
 .oh-risk-inputs .oh-field,.oh-risk-inputs .oh-control,.oh-setting-stats>*{min-width:0}
 .oh-risk-inputs :is(input,select):disabled{background:var(--t-track);border-color:var(--wb-border);color:var(--t-outline);cursor:not-allowed}
 .oh-evidence{padding:14px;background:var(--t-card-subtle);border-radius:var(--radius-md)}
+.wb-ifind-setup{overflow-wrap:anywhere}
+.wb-ifind-setup a{color:var(--t-primary);text-decoration:underline;text-underline-offset:3px}
+.wb-ifind-edit,.wb-ifind-edit label{display:grid;gap:8px;min-width:0}
+.wb-ifind-edit .wb-input{width:100%}
 .oh-setting-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .oh-setting-stats strong{display:block;font-size:var(--body-md-size);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .oh-risk-grid .oh-setting-stats{grid-template-columns:repeat(2,minmax(0,1fr))}

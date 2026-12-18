@@ -512,7 +512,7 @@ export function screenCandidates(rows, config, options = {}) {
   market.regime = assessMarketRegime(market, options.indexData, p.board);
   if (p.regime_control && market.regime.level === "avoid") warnings.push(`市场情绪预警：${market.regime.label}（${market.regime.reason}），建仓计划将建议空仓`);
   else if (p.regime_control && market.regime.level === "weak") warnings.push(`市场情绪偏弱：${market.regime.reason}，建仓预算将按 ${Math.round(market.regime.budgetScale * 100)}% 缩减`);
-  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.8.6-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
+  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.8.7-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
     total: rows.length, accepted: kept.length, evaluated: candidates.length, rejected, top, watchlist, dataGaps, warnings,
     market, stats: { snapshot: rows.length, stage1, deep_checked: candidates.length, kept: kept.length, limitUp: coverage, ...(ifind ? { ifind } : {}) }, paramsSnapshot: { params: p, topN, factors: active },
     nextStep: top.length ? "用 overnight_plan 生成建仓计划" : "无标的通过筛选，当日空仓" };

@@ -1,4 +1,4 @@
-import { loadIfind } from "./ifind.js";
+import { checkIfindPreflight, loadIfind } from "./ifind.js";
 import {clipEvidence} from "./archive.js";
 /** 行情适配层：策略只消费统一字段；一个操作始终使用一个数据源。 */
 import * as tencent from "./market-tencent.js";
@@ -30,7 +30,9 @@ export async function screenLive(config, options = {}) {
   const selected = { ...marketOptions(config), ...options }, { id } = provider(selected);
   // 旧源的协议、评分和失败行为全部保持不变。
   if (id === "tencent") return { ...await tencent.screenLive(config, selected), marketProvider: id };
-  const p = strategyParams(config), snapshot = await fetchBoardSnapshot(p.board, { ...selected, resolveDates: false }), prepared = prepareCandidates(snapshot.stocks, p);
+  const p = strategyParams(config);
+  checkIfindPreflight(p,options);
+  const snapshot = await fetchBoardSnapshot(p.board, { ...selected, resolveDates: false }), prepared = prepareCandidates(snapshot.stocks, p);
   const needed = [...new Set(prepared.candidates.map((s) => indexFor(s.full_code)))];
   const { indexes, warnings } = needed.length ? await fetchIndexData({ ...selected, indexCodes: needed }) : { indexes: {}, warnings: [] };
   const deepData = {}, deepErrors = [];

@@ -82,13 +82,14 @@ function IfindSettings(props) {
     : !validNumber("params.ifind_bonus", bonus) ? "加分请填 0–100 的整数。"
     : "支持买入时排名加 " + bonus + " 分。" + (required ? "不支持买入或未评估均剔除。" : "不支持买入或未评估不加分，仍可入选。");
   return h("div", {className:"oh-risk-stack"},
+    props.ifindTools ?? settingHelp("请在「隔夜持股 → 策略设置」中选择工作区，检查同花顺 iFinD 技能和 API 密钥。"),
     h("div", {className:"oh-risk-inputs"},
       settingInput(switches, "params.ifind_enabled", "启用 iFinD 基本面", v1),
       settingInput(switches, "params.ifind_required", "必须支持买入", inactive),
       settingInput(props, "params.ifind_bonus", "支持买入时的排名加分", inactive)),
     settingRule(rule),
     settingHelp("保存后重新选股生效。只使用选股日前已披露的财报，结论由本策略计算。加分不改变八步基础分和仓位权重。"),
-    settingHelp("宿主读取 iFinD 技能密钥，每批最多 5 只，每秒最多 2 次请求。缺少密钥、超时或数据不全时标为未评估。"),
+    settingHelp("启用后，实时选股前先检查技能和 API 密钥。每批最多 5 只，每秒最多 2 次请求。查询超时或数据不全时标为未评估。"),
     stats ? h("section", {className:"oh-evidence"},
       h("h3",null,"已选批次 · ",screen.tradeDate," · ",stats.required ? "必须支持买入" : "排名加分"),
       settingStats([["深度校验",stats.total+" 只"],["支持买入",stats.hits+" 只"],
