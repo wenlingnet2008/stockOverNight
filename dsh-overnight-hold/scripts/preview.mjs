@@ -82,6 +82,12 @@ function createPicks(day=today, indexPct=1.15){
   if(i===4||i===8)sample.minutes.points=[];
   return sample;
  });
+ // 三种仅差换手率、仅超涨幅上限、两项均未达标的快照。
+ for (const [code,name,pct,turnover] of [['300011','样例新材',5.96,2.96],['300012','模拟动力',6.12,4.85],['300013','演示精工',6.22,2.97]]) {
+   const price=Number((20*(1+pct/100)).toFixed(2));
+   samples.push({code,name,pct,turnover,price,prev_close:20,open:20.3,high:21.4,low:20.1,amount:220000000,
+     volume:104000,vol_ratio:2.49,buy_ratio:1.54,float_mv:155e8,quote_time:day.replaceAll('-','')+'144000'});
+ }
  const idxData=Object.fromEntries(Object.entries(indexes).map(([id,index])=>[id,{...index,pct:indexPct,minutes:{...index.minutes,date:day.replaceAll('-','')}}]));
  const screen=screenCandidates(samples,params,{tradeDate:day,indexData:idxData,loadHistory:historyLoader(dir, params.market.provider)});
  const run=db.saveRecommendation({...screen,source:'本地演示样例',generatedAt:new Date().toISOString(),paramsForPlan:params});

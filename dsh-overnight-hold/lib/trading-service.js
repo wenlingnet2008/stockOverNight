@@ -8,7 +8,7 @@ import {localTime,checkClock,quoteMillis,riskConfig} from "./risk.js";
 import { TypertRemoteService, Remote } from "@deepseek-ai/dsh-typert-protocol";
 import { join, isAbsolute } from "node:path";
 import { withDatabase } from "./database.js";
-import { importRecommendationFiles, recommendationSummary } from "./recommendations.js";
+import { fromWatchlist, importRecommendationFiles, recommendationSummary } from "./recommendations.js";
 import { historyLoader, storeClosingData } from "./close-history.js";
 import { fetchBoardSnapshot, fetchStocks, fetchKline, fetchMinutes, screenLive, marketOptions } from "./market.js";
 import { fullCode, shanghaiDate } from "./strategy.js";
@@ -66,7 +66,7 @@ export class OvernightTradingService extends TypertRemoteService {
           checkClock("buy",screen.tradeDate,stamp,params,now,db.calendars());
         }catch(e){block=e.message;}
       }
-      return {status:"ready",records,latestId:records[0]?.id??null,selected:screen?{record:row,screen,plan}:null,
+      return {status:"ready",records,latestId:records[0]?.id??null,selected:screen?{record:row,screen,plan,fromWatchlist:fromWatchlist(screen,runs)}:null,
         auditSummary,block,strategy:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,
         params:params.params,plan:params.plan,market:params.market,risk:params.risk},warnings:[],database:"SQLite",simulation:true};
     });

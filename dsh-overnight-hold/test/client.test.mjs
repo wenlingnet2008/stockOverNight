@@ -221,6 +221,18 @@ button(home,"放弃修改").props.onClick();home=draw();const configPage=expand(
   assert.equal(props("params.ifind_bonus").value,"5");
   assert.equal(props("params.ifind_required").disabled,true);
   assert.ok(text(settings).includes("选股不查询 iFinD"));
+  await click("放弃修改");
+  assert.equal(props("params.watch_enabled").checked,true);
+  assert.equal(props("params.watch_turnover_min").value,"2.5");
+  assert.equal(props("params.watch_pct_max").value,"7");
+  change("params.watch_pct_max","101");
+  await click("保存设置");
+  assert.equal(props("params.watch_pct_max")["aria-invalid"],true);
+  change("params.watch_enabled",false);
+  assert.equal(props("params.watch_pct_max").value,"7");
+  assert.equal(props("params.watch_turnover_min").disabled,true);
+  await click("保存设置");
+  assert.deepEqual(writes.at(-1).ops,[{op:"set",path:["params","watch_enabled"],value:false}]);
   Object.assign(formSnapshot,{revision:7,value:config});
 }
 const cash=()=>withDatabase(dir,(db)=>db.summary(config.capital).cash);

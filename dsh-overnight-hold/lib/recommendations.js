@@ -4,6 +4,15 @@ import { join } from "node:path";
 import { ensureDir, listFilesNewestFirst, readJson, writeJsonAtomic } from "./store.js";
 import { withDatabase } from "./database.js";
 const validScreen = (s) => s && /^\d{4}-\d{2}-\d{2}$/.test(s.tradeDate) && Array.isArray(s.top);
+// 只比较所选批次之前最近一次同日、同源、同板块的全板扫描。旧批次不补算。
+export function fromWatchlist(screen, runs) {
+  if (!screen?.liveScan || !screen.paramsSnapshot?.params?.watch_enabled || !screen.top.length) return [];
+  const previous = runs.find(r => r.liveScan && r.tradeDate === screen.tradeDate &&
+    r.marketProvider === screen.marketProvider && r.board === screen.board && r.generatedAt < screen.generatedAt);
+  if (!previous?.watchlist?.length) return [];
+  const watched = new Set(previous.watchlist.map(s => s.code));
+  return screen.top.filter(s => watched.has(s.code)).map(s => s.code);
+}
 const summary = (s) => ({ id: s.recommendationId, tradeDate: s.tradeDate, generatedAt: s.generatedAt ?? "", count: s.top.length, scanned: s.total ?? 0,
   accepted: s.accepted ?? s.top.length, boardName: s.board_name ?? "", source: s.source ?? "", sequence: s.sequence,
   file: `${s.recommendationId}.json`, picks: s.top.slice(0,3).map(({code,name,price,score,rank_score,factor_bonus,pct,pctChange}) => ({code,name,price,score,rank_score,factor_bonus,pct:pct??pctChange??null})) });

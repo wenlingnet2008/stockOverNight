@@ -25,6 +25,26 @@ try{
  await page.getByText('排名分',{exact:true}).first().waitFor();
  assert.match(await page.locator('.wb-table').first().innerText(),/涨停基因/);
  assert.equal(await page.locator('.wb-table tbody tr').count(),10);
+ const watchTab=page.getByRole('tab',{name:/潜力候选观察池/});
+ await watchTab.click();
+ const watch=page.locator('.wb-watch');
+ assert.equal(await watch.locator('li').count(),3);
+ assert.match(await watch.innerText(),/换手率还差\s*0.04/);
+ assert.match(await watch.innerText(),/涨幅超出\s*0.22/);
+ assert.equal(await page.getByRole('button',{name:'准备模拟买入'}).count(),0);
+ for (const [width,height,scheme] of [[1440,1150,'light'],[768,1500,'dark'],[390,1850,'light']]){
+   await page.setViewportSize({width,height});
+   await page.emulateMedia({colorScheme:scheme});
+   assert.ok(await watch.evaluate(el=>[el,...el.querySelectorAll('li,dl,dd,.wb-row')].every(n=>n.scrollWidth<=n.clientWidth)), 'watchlist '+width);
+   await page.locator('.wb-card').filter({has:watch}).screenshot({path:join(output,'watchlist-'+width+'.png')});
+ }
+ await page.setViewportSize({width:1440,height:1100});
+ await watch.getByLabel('未达标条件').selectOption('gain');
+ assert.equal(await watch.locator('li').count(),2);
+ await watch.getByRole('searchbox').fill('300013');
+ assert.equal(await watch.locator('li').count(),1);
+ await watch.getByRole('searchbox').fill('');
+ await page.getByRole('tab',{name:/正式候选/}).click();
  await page.getByRole('searchbox').fill('300010');assert.equal(await page.locator('.wb-table tbody tr').count(),1);assert.ok((await body()).includes('样例通信'));await page.getByRole('searchbox').fill('');
  for(const i of [0,1,2])await page.locator('tbody input[type=checkbox]').nth(i).check();
  assert.equal(await page.locator('tbody input[type=checkbox]').nth(3).isDisabled(),true);
@@ -190,7 +210,7 @@ try{
  for(const [width,height,scheme] of [[1440,1520,'light'],[768,2220,'dark'],[390,3100,'light']]){
    await page.setViewportSize({width,height});
    await page.emulateMedia({colorScheme:scheme});
-   for(const [card,name] of [[risk,'risk-settings'],[factor,'factor-settings'],[fundamentals,'ifind-settings']]){
+   for(const [card,name] of [[risk,'risk-settings'],[factor,'factor-settings'],[fundamentals,'ifind-settings'],[page.locator('#oh-watch'),'watch-settings']]){
      await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
      assert.ok(await card.evaluate(el=>[el,...el.querySelectorAll('section,.oh-risk-inputs,.oh-field')].every(n=>n.scrollWidth<=n.clientWidth)),name+' '+width);
      await page.screenshot({path:join(output,name+'-'+width+'.png'),clip:await card.boundingBox()});
@@ -303,6 +323,23 @@ try{
  await page.getByText(/查看基本面剔除原因/).waitFor({state:'detached'});
  assert.equal(await candidates.count(),10);
  assert.equal(await candidates.filter({hasText:'iFinD'}).count(),0);
+ await nav('策略设置');
+ const watchSetting=key=>page.locator('[id="oh-params.watch_'+key+'"]');
+ assert.ok(await watchSetting('enabled').isChecked());
+ await watchSetting('turnover_min').fill('2.98');
+ await watchSetting('pct_max').fill('6.5');
+ await saveSettings();
+ await refreshCandidates();
+ await watchTab.click();
+ assert.equal(await watch.locator('li').count(),1);
+ assert.match(await watch.innerText(),/300012/);
+ await nav('策略设置');
+ await watchSetting('enabled').click();
+ assert.ok(await watchSetting('turnover_min').isDisabled());
+ await saveSettings();
+ await refreshCandidates();
+ await watchTab.waitFor({state:'detached'});
+ assert.equal(await candidates.count(),10);
  await nav('今日工作台');await page.locator('#oh-workspace').selectOption('');await page.getByRole('heading',{name:'未选择工作区',exact:true}).waitFor();assert.equal(await page.locator('.wb-pick').count(),0);
  assert.deepEqual(errors,[]);console.log('workbench-browser.test.mjs: 1440/1024/768/390px、初筛分组与归因筛选、建仓过滤保存与新旧批次隔离、三只对比、分时/K线、整手校验、确认回执、T+1、历史归档、设置草稿与空工作区通过');console.log('Screenshots: '+output);
 }catch(error){console.error((await body()).slice(-5000));console.error('page errors:',errors);await page.screenshot({path:join(output,'failure.png'),fullPage:true});throw error;}finally{await browser.close();}

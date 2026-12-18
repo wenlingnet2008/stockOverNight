@@ -723,9 +723,44 @@ export function createWorkbench(React, services) {
         h('ul',{className:'wb-plan-skips'},skipped.map(p=>h('li',{key:p.code},stockCell(p),
           h('span',null,p.ifind.value,' · ',p.ifind.desc))))) : null);
   }
+  function Watchlist({screen,query,onQuery}) {
+    const [filter,setFilter] = React.useState('all');
+    const p = screen.paramsSnapshot.params, entries = screen.watchlist;
+    const matches = entries.filter(s => (!query || s.code.includes(query) || s.name.includes(query)) &&
+      (filter === 'all' || (filter === 'turnover' ? s.turnoverShortfall > 0 : s.pctExcess > 0)));
+    const gap = (label, value) => value > 0 ? h('div', {className:'wb-watch-gap'},
+      label, h('strong',{className:'wb-mono'}, value < 0.01 ? '<0.01' : number(value)), ' 个百分点') : null;
+    const quote = s => /^\d{14}$/.test(s.quote_time) ? time(s.quote_time).slice(11,19)
+      : s.quote_time ? shortTime(s.quote_time) : '日期待核';
+    return h('div',{className:'wb-watch'},
+      h('div',{className:'wb-controls wb-between'},
+        h('div',{className:'wb-row'},
+          h('input',{type:'search',className:'wb-input',placeholder:'搜索观察股名称 / 代码','aria-label':'搜索观察股名称或代码',
+            value:query,onChange:e=>onQuery(e.target.value)}),
+          h('select',{className:'wb-input','aria-label':'未达标条件',value:filter,onChange:e=>setFilter(e.target.value)},
+            h('option',{value:'all'},'全部未达标条件'),h('option',{value:'turnover'},'换手率不足'),h('option',{value:'gain'},'涨幅超限')),
+          h('span',{className:'wb-small wb-muted'},'显示 ',matches.length,' / ',entries.length,' 只')),
+        h(Badge,{tone:'warning'},'仅观察 · 不参与建仓')),
+      h('div',{className:'wb-controls wb-small wb-watch-info'},
+        h('strong',null,'正式初筛要求换手率 ≥ ',p.turnover_min,'%，涨幅 ≤ ',p.pct_max,'%。'),
+        '观察池将这两项分别放宽至 ',Math.min(p.turnover_min,p.watch_turnover_min),'% 和 ',Math.max(p.pct_max,p.watch_pct_max),'%，其余条件不变。',
+        h('p',{className:'wb-muted'},'先看只差一项的股票，再按差距从小到大排列。仅使用本批次快照，重新生成推荐后更新。')),
+      matches.length ? h('ul',{className:'wb-watch-list'},matches.map(s=>h('li',{key:s.full_code},
+        h('div',{className:'wb-watch-name'},h('strong',null,s.name || s.code),
+          h('small',{className:'wb-muted wb-mono'},s.code,' · ',quote(s))),
+        h('dl',null,...[['快照价',money(s.price)],['涨幅',pnl(s.pct,true)],['换手率',number(s.turnover)+'%'],
+          ['量比',number(s.vol_ratio)],['外内比',number(s.buy_ratio)]].map(([key,value])=>
+          h('div',{key},h('dt',{className:'wb-muted'},key),h('dd',{className:'wb-mono'},value)))),
+        h('div',{className:'wb-watch-gaps'},gap('换手率还差 ',s.turnoverShortfall),gap('涨幅超出 ',s.pctExcess))))) :
+        h('div',{className:'wb-empty'},entries.length ? '没有匹配的观察股' : '本轮没有接近初筛门槛的观察股'));
+  }
   function Screener({ state, generate, canTrade, onOrder, onDetail }) {
     const [query, setQuery] = React.useState(''), [onlyPlan, setOnlyPlan] = React.useState(false), [selected, setSelected] = React.useState([]), [compare, setCompare] = React.useState(false), [sort, setSort] = React.useState('rank'), [sortDir, setSortDir] = React.useState('asc');
     const screen = state.selected?.screen, plan = state.selected?.plan, top = screen?.top ?? [];
+    const [view,setView] = React.useState('official');
+    const hasWatch = screen?.paramsSnapshot?.params?.watch_enabled && Array.isArray(screen.watchlist);
+    const observing = hasWatch && view === 'watch';
+    const promoted = state.selected?.fromWatchlist ?? [];
     const allocMap = new Map((plan?.allocation ?? []).map((a) => [a.code, a]));
     const planCodes = new Set(allocMap.keys());
     React.useEffect(() => { setSelected([]); setCompare(false); }, [state.selected?.record.id]);
@@ -759,7 +794,9 @@ export function createWorkbench(React, services) {
     const columns = [
       { key: 'select', label: '对比', render: (p) => h('input', { type: 'checkbox', 'aria-label': '对比 ' + p.name, checked: selected.includes(p.code), disabled: !selected.includes(p.code) && selected.length >= 3, title: !selected.includes(p.code) && selected.length >= 3 ? '最多同时对比 3 只候选' : undefined, onChange: () => toggle(p.code) }) },
       { key: 'rank', label: '排名', header: sortHeader('rank', '排名'), numeric: true },
-      { key: 'name', label: '股票', render: (p) => { const a = allocMap.get(p.code); return stockCellWith(p, a ? h(Badge, { tone: 'plan' }, '计划') : null); } },
+      { key: 'name', label: '股票', render: p => h('div',null,
+        stockCellWith(p,allocMap.has(p.code) ? h(Badge,{tone:'plan'},'计划') : null),
+        promoted.includes(p.code) ? h(Badge,{tone:'primary'},'观察池转入') : null) },
       { key: 'price', label: '快照价格', header: sortHeader('price', '快照价格'), numeric: true, render: (p) => money(p.price) },
       { key: 'pct', label: '涨幅', header: sortHeader('pct', '涨幅'), numeric: true, render: (p) => pnl(change(p), true) },
       { key: 'score', label: '排名分', header: sortHeader('score', '排名分'), numeric: true, render: rankCell },
@@ -799,6 +836,9 @@ export function createWorkbench(React, services) {
           h(Button, { primary: true, disabled: state.busy, onClick: generate }, state.busy ? '处理中…' : '生成最新推荐')),
         body: false,
       },
+        hasWatch ? h('div',{className:'wb-subtabs-bar wb-watch-tabs'},h(Tabs,{label:'候选分组',value:view,onChange:setView,
+          items:[{id:'official',label:'正式候选',count:top.length},{id:'watch',label:'潜力候选观察池',count:screen.watchlist.length}]})) : null,
+        observing ? h(Watchlist,{screen,query,onQuery:setQuery}) : h(React.Fragment ?? 'div',null,
         h('div', { className: 'wb-controls wb-between' },
           h('div', { className: 'wb-row' },
             h('input', { id: 'wb-candidate-search', type: 'search', className: 'wb-input', placeholder: '搜索股票名称 / 代码', 'aria-label': '搜索股票名称或代码', value: query, onChange: (e) => setQuery(e.target.value) }),
@@ -811,8 +851,8 @@ export function createWorkbench(React, services) {
             checked.map((p) => h(Badge, { key: p.code, tone: 'primary' }, p.name, h('button', { type: 'button', style: { border: 0, background: 'transparent', color: 'inherit', padding: '0 2px', lineHeight: 1 }, 'aria-label': '取消对比 ' + p.name, onClick: () => toggle(p.code) }, '×'))),
             h(Button, { sm: true, primary: checked.length >= 2, disabled: checked.length < 2, onClick: () => setCompare(true) }, '对比已选 ', mono(checked.length + '/3')))),
         h(IfindSummary, {screen}),
-        h(Table, { columns, rows: picks, dense: true, onRow: (p) => onDetail(p, picks), empty: !screen ? '尚未生成推荐' : top.length ? '没有匹配的候选' : '本轮保持空仓' })),
-      screen?.dataGaps?.length ? h(Card, { title: '数据完整性', action: h(Badge, { tone: 'warning' }, mono(screen.dataGaps.length), ' 项缺口') }, screen.dataGaps.map((w, i) => h('p', { key: i, className: 'wb-small wb-muted' }, typeof w === 'string' ? w : JSON.stringify(w)))) : null,
+        h(Table, { columns, rows: picks, dense: true, onRow: (p) => onDetail(p, picks), empty: !screen ? '尚未生成推荐' : top.length ? '没有匹配的候选' : '本轮保持空仓' }))),
+      !observing && screen?.dataGaps?.length ? h(Card, { title: '数据完整性', action: h(Badge, { tone: 'warning' }, mono(screen.dataGaps.length), ' 项缺口') }, screen.dataGaps.map((w, i) => h('p', { key: i, className: 'wb-small wb-muted' }, typeof w === 'string' ? w : JSON.stringify(w)))) : null,
       compare ? h(Compare, { picks: checked, onClose: () => setCompare(false) }) : null);
   }
   function PlanPicker({state, data}) {

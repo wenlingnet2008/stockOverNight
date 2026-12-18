@@ -72,6 +72,10 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
     const selected = [];
     const seen = new Set();
     for (const pick of picks) {
+      if (pick?.watchOnly) {
+        skipped.push({ code: pick.code, name: pick.name, reason: "仅供观察，未通过正式初筛" });
+        continue;
+      }
       if (!pick || !pick.code || seen.has(pick.code)) {
         skipped.push({ code: pick?.code ?? "", reason: "缺少或重复证券代码" });
         continue;
@@ -197,7 +201,7 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
   return {
     tradeDate,
     generatedAt: new Date().toISOString(),
-    engine: `overnight-hold/0.8.5-${isV2 ? "v2" : "v1"}`,
+    engine: `overnight-hold/0.8.6-${isV2 ? "v2" : "v1"}`,
     scoringVersion: isV2 ? "v2" : "v1",
     capital,
     baseBudget: round(baseBudget, 2),

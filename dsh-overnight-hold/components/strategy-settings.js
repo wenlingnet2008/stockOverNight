@@ -18,6 +18,26 @@ function settingStats(items) {
     h("div", {key:label}, h("span", {className:"wb-small wb-muted"}, label), h("strong", {className:"wb-mono"}, value))));
 }
 
+function WatchSettings(props) {
+  const { draft, t } = props;
+  const enabled = draft["params.watch_enabled"];
+  const limits = ["turnover_min","pct_max","watch_turnover_min","watch_pct_max"].map(k=>"params."+k);
+  const [turn, gain, low, high] = limits.map(k=>Number(draft[k]));
+  const ranges = [];
+  if (low < turn) ranges.push("换手率 " + low + "% 至不足 " + turn + "%");
+  if (high > gain) ranges.push("涨幅超过 " + gain + "% 至 " + high + "%");
+  const rule = !enabled ? "已关闭，保留观察阈值。" : !limits.every(k=>validNumber(k,draft[k])) ? "请检查选股和观察池阈值。"
+    : ranges.length ? ranges.join("，或") + "。其余初筛条件须满足。"
+    : "观察范围没有超出正式初筛范围，观察池将为空。";
+  return h("div", {className:"oh-risk-stack"},
+    h("div",{className:"oh-risk-inputs"},
+      settingInput({...props,switchStyle:true},"params.watch_enabled",t("watchEnabled")),
+      settingInput(props,"params.watch_turnover_min",t("watchTurnover"),!enabled),
+      settingInput(props,"params.watch_pct_max",t("watchChange"),!enabled)),
+    settingRule(rule),
+    settingHelp("保存后重新选股生效。观察股不参与评分和建仓。达到正式门槛后，仍需通过深度校验和排名。"));
+}
+
 function GeneSettings(props) {
   const {draft, disabled, update, state} = props;
   const v1 = draft["params.scoring_version"] === "v1";

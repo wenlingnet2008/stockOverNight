@@ -4,6 +4,7 @@ import { activeFactors, evaluateFactors, factorDefaults, validateFactors } from 
 /** 尾盘八步法：支持 v1（原 Python 基准）与 v2（增强风控与市场择时），纯计算层。 */
 export const DEFAULT_STRATEGY_PARAMS = Object.freeze({
   ...factorDefaults,
+  watch_enabled: true, watch_turnover_min: 2.5, watch_pct_max: 7,
   board: "cyb", pct_min: 2.5, pct_max: 6, vr_min: 1.5, turnover_min: 3, turnover_max: 10,
   mv_min: 50, mv_max: 200, amp_min: 3, amp_max: 9, buy_ratio_min: 1.1, exclude_st: true,
   s5_required: false, s6_required: false, s7_required: false, s8_required: false, s7_ratio: 80, top_n: 10,
@@ -78,6 +79,7 @@ export function strategyParams(config = {}) {
   }
   for (const key of ["pct", "turnover", "mv", "amp"]) if (p[`${key}_min`] > p[`${key}_max`]) throw new Error(`${key}_min 不得大于 ${key}_max`);
   validateFactors(p);
+  if (p.watch_turnover_min > 100 || p.watch_pct_max > 100) throw new Error("观察池阈值必须在 0–100 之间");
   if (p.s7_ratio > 100) throw new Error("s7_ratio 不得超过 100");
   if (p.min_score > 100) throw new Error("min_score 不得超过 100");
   if (p.min_close_pos > 1) throw new Error("min_close_pos 必须在 0–1 之间");
@@ -399,26 +401,53 @@ export function evaluateStock(s, p, indexData = {}, tradeDate = "", active = act
     index_code: indexFor(s.full_code),
   };
 }
-export function prepareCandidates(rows, p) {
+// 仅复查因换手率偏低、涨幅偏高而落选的快照。观察股不占用深度取数名额。
+function watchCandidate(s, p, relaxed, day) {
+  if (s.turnover === null || s.pct === null) return;
+  const turnoverShortfall = Math.max(0, p.turnover_min - s.turnover);
+  const pctExcess = Math.max(0, s.pct - p.pct_max);
+  if (!turnoverShortfall && !pctExcess) return;
+  if (s.turnover < relaxed.turnover_min || s.pct > relaxed.pct_max) return;
+  if (s.quote_time && normDate(s.quote_time) !== day) return;
+  if (evaluateFilters(s, relaxed).length) return;
+  const { code, full_code, name, price, pct, turnover, vol_ratio, buy_ratio, quote_time } = s;
+  return { code, full_code, name, price, pct, turnover, vol_ratio, buy_ratio, quote_time, watchOnly:true,
+    turnoverShortfall:round(turnoverShortfall, 6), pctExcess:round(pctExcess, 6) };
+}
+
+export function prepareCandidates(rows, p, tradeDate) {
   const accepted = [], rejected = [], seen = new Set();
+  // 行情适配器第一次初筛只取正式股，第二次选股时才有完整的批次日期。
+  const day = normDate(tradeDate);
+  const relaxed = day && p.watch_enabled && { ...p, turnover_min:Math.min(p.turnover_min, p.watch_turnover_min),
+    pct_max:Math.max(p.pct_max, p.watch_pct_max) };
+  const watchlist = [];
   rows.forEach((row, i) => {
     const s = normalizeCandidate(row, i), reasons = evaluateFilters(s, p);
-    if (seen.has(s.full_code) && s.full_code) reasons.push("重复证券代码");
+    const duplicate = seen.has(s.full_code) && s.full_code;
+    if (duplicate) reasons.push("重复证券代码");
     if (s.full_code) seen.add(s.full_code);
-    if (reasons.length) rejected.push({ code: s.code, name: s.name, reasons }); else accepted.push(s);
+    if (reasons.length) {
+      rejected.push({ code: s.code, name: s.name, reasons });
+      const watch = relaxed && !duplicate && watchCandidate(s, p, relaxed, day);
+      if (watch) watchlist.push(watch);
+    } else accepted.push(s);
   });
+  const gaps = s => Number(s.turnoverShortfall > 0) + Number(s.pctExcess > 0);
+  const distance = s => s.turnoverShortfall + s.pctExcess;
+  watchlist.sort((a,b) => gaps(a) - gaps(b) || distance(a) - distance(b) || a.code.localeCompare(b.code));
   const prescore = (s) => Object.values(snapshotSteps(s, p)).reduce((sum, st) => sum + st.score, 0);
   if (accepted.length > MAX_DEEP_CHECK) {
     accepted.sort((a, b) => prescore(b) - prescore(a) || (closePosition(b) ?? 0) - (closePosition(a) ?? 0) || (b.amount ?? 0) - (a.amount ?? 0) || a.code.localeCompare(b.code));
   }
-  return { candidates: accepted.slice(0, MAX_DEEP_CHECK), stage1: accepted.length, rejected };
+  return { candidates: accepted.slice(0, MAX_DEEP_CHECK), stage1: accepted.length, rejected, watchlist };
 }
 export function screenCandidates(rows, config, options = {}) {
   if (!Array.isArray(rows)) throw new Error("candidates 必须是数组");
   if (!rows.length && !options.allowEmpty) throw new Error("candidates 为空，先获取尾盘行情再筛选");
   const p = strategyParams(config), topN = options.topN ?? p.top_n;
   if (!Number.isInteger(topN) || topN < 1 || topN > 80) throw new Error("候选数量必须是 1–80 的整数");
-  const tradeDate = options.tradeDate ?? shanghaiDate(), { candidates, stage1, rejected } = prepareCandidates(rows, p);
+  const tradeDate = options.tradeDate ?? shanghaiDate(), { candidates, stage1, rejected, watchlist } = prepareCandidates(rows, p, tradeDate);
   const warnings = [], dataGaps = [], kept = [];
   const risk = riskConfig(config.risk);
   if (stage1 > MAX_DEEP_CHECK) warnings.push(`初筛 ${stage1} 只，按快照质量仅深度校验前 ${MAX_DEEP_CHECK} 只`);
@@ -483,8 +512,8 @@ export function screenCandidates(rows, config, options = {}) {
   market.regime = assessMarketRegime(market, options.indexData, p.board);
   if (p.regime_control && market.regime.level === "avoid") warnings.push(`市场情绪预警：${market.regime.label}（${market.regime.reason}），建仓计划将建议空仓`);
   else if (p.regime_control && market.regime.level === "weak") warnings.push(`市场情绪偏弱：${market.regime.reason}，建仓预算将按 ${Math.round(market.regime.budgetScale * 100)}% 缩减`);
-  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.8.5-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
-    total: rows.length, accepted: kept.length, evaluated: candidates.length, rejected, top, dataGaps, warnings,
+  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.8.6-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
+    total: rows.length, accepted: kept.length, evaluated: candidates.length, rejected, top, watchlist, dataGaps, warnings,
     market, stats: { snapshot: rows.length, stage1, deep_checked: candidates.length, kept: kept.length, limitUp: coverage, ...(ifind ? { ifind } : {}) }, paramsSnapshot: { params: p, topN, factors: active },
     nextStep: top.length ? "用 overnight_plan 生成建仓计划" : "无标的通过筛选，当日空仓" };
 }

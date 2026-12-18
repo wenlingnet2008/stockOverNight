@@ -34,7 +34,7 @@ with zipfile.ZipFile(archive) as package:
     assert packaged['exports']['./client'] == './client.js'
     assert packaged['dsh']['client']['platform'] == 'web'
     client = files['client.js'].decode()
-    for label in ['今日工作台', '尾盘选股', '建仓计划', '持仓与订单', '复盘与历史', '策略设置', '建仓资格过滤', '套用三组过滤预设', '必须满足并加分', '启用 iFinD 基本面', '必须支持买入', '单票仓位试算', '组合剩余风险', '数据管理', '初筛条件 · 区间表现', '较整体（百分点）']:
+    for label in ['今日工作台', '尾盘选股', '建仓计划', '持仓与订单', '复盘与历史', '策略设置', '建仓资格过滤', '套用三组过滤预设', '必须满足并加分', '启用 iFinD 基本面', '必须支持买入', '潜力候选观察池', '观察池转入', '单票仓位试算', '组合剩余风险', '数据管理', '初筛条件 · 区间表现', '较整体（百分点）']:
         assert label in client, label
     assert 'BEGIN STITCH STYLES' in client and '--light-primary:#005C55' in client
     assert '../../tailwind.config.js' not in client and '../components/' not in client
