@@ -39,10 +39,12 @@ export function createWorkbench(React, services) {
   const rankCell = p => h('div', { className: 'wb-mono' },
     h('strong', { style: { color: 'var(--t-primary)' } }, number(p.rank_score ?? score(p), 0)),
     p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', number(score(p), 0), ' + ', p.factor_bonus) : null);
+  const ifindBadge = f => f ? h('div', {className:'wb-small',title:f.desc},
+    h(Badge, {tone:f.pass ? 'primary' : 'warning'}, '基本面 · ', f.value)) : null;
   const factorCell = p => Object.values(p.factors ?? {}).map(f =>
     h('div', { key: f.id, className: 'wb-small', title: f.desc }, h(Badge, {
       tone: f.pass ? 'primary' : f.pass === null ? 'warning' : 'neutral',
-    }, f.name, ' · ', f.value, f.awarded ? ' +' + f.awarded : ''), h('div', { className: 'wb-muted' }, f.desc)));
+    }, f.name, ' · ', f.value, f.awarded ? ' +' + f.awarded : ''), h('div', { className: 'wb-muted wb-factor-text' }, f.desc)));
   const streakEvidence = p => {
     const t=p.tail;
     if (!Number.isInteger(t?.limitUpCoverage)) return '旧批次未记录独立连板覆盖';
@@ -54,7 +56,7 @@ export function createWorkbench(React, services) {
   const pnl = (v, percent = false, withYuan = false) => h('span', { className: 'wb-mono ' + (v > 0 ? 'wb-rise' : v < 0 ? 'wb-fall' : '') }, percent ? pct(v) : withYuan ? signedMoney(v) : (v > 0 ? '+' : '') + number(v));
   const statusNames = { pending:'待确认', filled:'已成交', cancelled:'已取消', expired:'已过期' };
   const actionable = (o) => ['pending', 'expired'].includes(o.status);
-  const sourceName = (id) => id === 'tencent' ? '腾讯财经' : id === 'klineapi' ? 'KLineAPI' : id || '尚无行情';
+  const sourceName = (id) => id === 'tencent' ? '腾讯财经' : id === 'klineapi' ? 'KLineAPI' : id === 'ifind' ? 'iFinD' : id || '尚无行情';
   const REGIME_TONES = { strong: 'primary', neutral: 'neutral', weak: 'warning', avoid: 'danger' };
   const REGIME_LABELS = { strong: '强势可配', neutral: '震荡适度', weak: '弱势减仓', avoid: '普跌避险', unknown: '未记录情绪' };
   const scoringLabel = (v) => v === 'v1' ? 'v1 基准' : 'v2 增强';
@@ -612,6 +614,7 @@ export function createWorkbench(React, services) {
             h('span', { className: 'wb-mono wb-small wb-muted' }, p.code)),
           h('div', { className: 'wb-mono wb-pick-score' }, number(p.rank_score ?? score(p), 0), h('small', null, '分'))),
         p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', score(p), ' · 排名加分 +', p.factor_bonus) : null,
+        ifindBadge(p.factors?.ifind_fundamentals),
         h('div', { className: 'wb-row' }, mono(money(p.price), { className: 'wb-mono wb-price' }), pnl(change(p), true)),
         h('div', { className: 'wb-between wb-small wb-muted', style: { marginTop: '8px', gap: '6px' } },
           h('span', { className: 'wb-row', style: { gap: '5px', marginTop: 0 } }, h(StepDots, { steps: p.steps }), mono((p.passed_count ?? '—') + '/8')),
@@ -705,6 +708,21 @@ export function createWorkbench(React, services) {
               h(Empty, { title: '尚无推荐记录', description: '生成最新推荐后，查看评分与建仓计划。', action: h(Button, { primary: true, disabled: state.busy, onClick: generate }, '生成最新推荐') }))),
         h(RiskRail, { screen, plan, account, config, failedCodes: state.failedCodes })));
   }
+  function IfindSummary({screen}) {
+    const stats = screen?.stats?.ifind;
+    if (!stats) return null;
+    const skipped = stats.required ? (screen.rejected ?? []).filter(p => p.ifind) : [];
+    return h('div', { className:'wb-controls wb-small' },
+      h('div',{className:'wb-row'},
+        h('strong',null,'iFinD 基本面'), stats.required ? '必须支持买入' : '仅排名加分',
+        h('span',{className:'wb-muted'},'深度校验 ',stats.total,' 只'),
+        h(Badge,{tone:'primary'},'支持买入 ',stats.hits),
+        h(Badge,{tone:'neutral'},'不支持买入 ',stats.misses),
+        h(Badge,{tone:stats.unknown ? 'warning' : 'neutral'},'未评估 ',stats.unknown)),
+      skipped.length ? h('details',null,h('summary',null,'查看基本面剔除原因（',skipped.length,' 只）'),
+        h('ul',{className:'wb-plan-skips'},skipped.map(p=>h('li',{key:p.code},stockCell(p),
+          h('span',null,p.ifind.value,' · ',p.ifind.desc))))) : null);
+  }
   function Screener({ state, generate, canTrade, onOrder, onDetail }) {
     const [query, setQuery] = React.useState(''), [onlyPlan, setOnlyPlan] = React.useState(false), [selected, setSelected] = React.useState([]), [compare, setCompare] = React.useState(false), [sort, setSort] = React.useState('rank'), [sortDir, setSortDir] = React.useState('asc');
     const screen = state.selected?.screen, plan = state.selected?.plan, top = screen?.top ?? [];
@@ -737,7 +755,7 @@ export function createWorkbench(React, services) {
     const checked = top.filter((p) => selected.includes(p.code));
     const toggle = (code) => setSelected((old) => old.includes(code) ? old.filter((c) => c !== code) : old.length < 3 ? [...old, code] : old);
     const total = screen?.total, kept = screen?.accepted ?? screen?.stats?.kept;
-    const passRate = total > 0 && kept != null ? number(kept / total * 100, 0) + '% 通过初筛' : '等待扫描';
+    const passRate = total > 0 && kept != null ? '占扫描股票的 ' + number(kept / total * 100, 1) + '%' : '等待扫描';
     const columns = [
       { key: 'select', label: '对比', render: (p) => h('input', { type: 'checkbox', 'aria-label': '对比 ' + p.name, checked: selected.includes(p.code), disabled: !selected.includes(p.code) && selected.length >= 3, title: !selected.includes(p.code) && selected.length >= 3 ? '最多同时对比 3 只候选' : undefined, onChange: () => toggle(p.code) }) },
       { key: 'rank', label: '排名', header: sortHeader('rank', '排名'), numeric: true },
@@ -773,6 +791,7 @@ export function createWorkbench(React, services) {
       state.busy ? h('div', { className: 'wb-loading', role: 'status' }, '操作处理中，扫描完成后会刷新推荐与计划…') : null,
       h(Card, {
         title: '候选榜',
+        className: screen?.stats?.ifind ? 'wb-ifind-list' : '',
         subtitle: screen ? `${screen.tradeDate} · ${sourceName(screen.source)} · ${time(screen.generatedAt)}` : '默认候选数量 10 只，按策略配置生成。',
         action: h('div', { className: 'wb-row' },
           screen ? h(Badge, { tone: (screen.scoringVersion ?? screen.params?.scoring_version) === 'v1' ? 'neutral' : 'primary' }, scoringLabel(screen.scoringVersion ?? screen.params?.scoring_version)) : null,
@@ -791,6 +810,7 @@ export function createWorkbench(React, services) {
           h('div', { className: 'wb-row' },
             checked.map((p) => h(Badge, { key: p.code, tone: 'primary' }, p.name, h('button', { type: 'button', style: { border: 0, background: 'transparent', color: 'inherit', padding: '0 2px', lineHeight: 1 }, 'aria-label': '取消对比 ' + p.name, onClick: () => toggle(p.code) }, '×'))),
             h(Button, { sm: true, primary: checked.length >= 2, disabled: checked.length < 2, onClick: () => setCompare(true) }, '对比已选 ', mono(checked.length + '/3')))),
+        h(IfindSummary, {screen}),
         h(Table, { columns, rows: picks, dense: true, onRow: (p) => onDetail(p, picks), empty: !screen ? '尚未生成推荐' : top.length ? '没有匹配的候选' : '本轮保持空仓' })),
       screen?.dataGaps?.length ? h(Card, { title: '数据完整性', action: h(Badge, { tone: 'warning' }, mono(screen.dataGaps.length), ' 项缺口') }, screen.dataGaps.map((w, i) => h('p', { key: i, className: 'wb-small wb-muted' }, typeof w === 'string' ? w : JSON.stringify(w)))) : null,
       compare ? h(Compare, { picks: checked, onClose: () => setCompare(false) }) : null);
@@ -876,7 +896,7 @@ export function createWorkbench(React, services) {
     const actionableCount = rows.filter(a => !a.status.blocked).length;
     const status = !canTrade ? '仅供查看' : actionableCount ? actionableCount + ' 只可准备模拟买入' : '暂无可执行标的';
     const columns = [
-      {key:'name',label:'股票',render:stockCell},
+      {key:'name',label:'股票',render:a=>h('div',null,stockCell(a),ifindBadge(a.ifind))},
       {key:'price',label:'参考价',numeric:true,render:a=>money(a.price)},
       {key:'shares',label:'计划股数',numeric:true,render:a=>h('div',null,
         h('strong',{className:'wb-plan-shares'},number(a.shares,0),' 股'),
@@ -937,7 +957,8 @@ export function createWorkbench(React, services) {
       if (a.cost > account.equity * maxPosPct / 100) return { text: '超过实际单票上限', blocked: true, tone: 'warning' };
       return { text: '可执行 · 下单复核', blocked: false, tone: 'primary' };
     };
-    const rows = allocation.map(a=>({...a,status:checkAccount(a)}));
+    const rows = allocation.map(a=>({...a,status:checkAccount(a),
+      ifind:state.selected.screen?.top?.find(p=>p.code===a.code)?.factors?.ifind_fundamentals}));
     const actionableItems = rows.filter(a=>!a.status.blocked);
     const actionableNeed = actionableItems.reduce((sum, a) => sum + (Number(a.cost) || 0) + (Number(a.estimatedBuyFee) || 0), 0);
     const projectedCash = account.cash - actionableNeed - (account.research?0:(state.exposure?.pendingCents??0)/100);
@@ -1377,8 +1398,8 @@ export function createWorkbench(React, services) {
           h(Table, { dense: true, rowKey: r => r.key, rows: audit.byFactor ?? [],
             columns: [
               { key: 'name', label: '因子与参数', render: r => h('div', null, r.name, ' v', r.version,
-                h('div', { className: 'wb-muted wb-small' }, Object.entries(r.params).map(([k,v]) => k + '=' + v).join(' · '),
-                  ' · +', r.bonus, r.required ? ' · 必选' : '', ' · ', sourceName(r.provider))) },
+                h('div', { className: 'wb-muted wb-small' }, [...Object.entries(r.params).map(([k,v]) => k + '=' + v),
+                  '+' + r.bonus, r.required ? '必选' : '', sourceName(r.provider)].filter(Boolean).join(' · '))) },
               ...[['hit', '命中'], ['miss', '未命中']].flatMap(([k, label]) => [
                 { key: k, label: label + '样本', numeric: true, render: r => r[k].count },
                 { key: k+'Win', label: '开盘胜率', numeric: true, render: r => r[k].openWinRatePct == null ? '—' : number(r[k].openWinRatePct, 1) + '%' },

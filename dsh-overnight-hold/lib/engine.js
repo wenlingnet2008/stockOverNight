@@ -78,6 +78,8 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
       }
       seen.add(pick.code);
       const issues=baseline?[]:assessRisk(pick,risk).reasons;
+      if (isV2 && sp.ifind_enabled && sp.ifind_required && pick.factors?.ifind_fundamentals?.pass !== true)
+        issues.push("iFinD 基本面未确认支持买入");
       if (held.some(h=>h.code===pick.code)) issues.push("已持有或待确认");
       if(strict) {
         const issue=incomplete(pick,sp);
@@ -195,7 +197,7 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
   return {
     tradeDate,
     generatedAt: new Date().toISOString(),
-    engine: `overnight-hold/0.8.4-${isV2 ? "v2" : "v1"}`,
+    engine: `overnight-hold/0.8.5-${isV2 ? "v2" : "v1"}`,
     scoringVersion: isV2 ? "v2" : "v1",
     capital,
     baseBudget: round(baseBudget, 2),

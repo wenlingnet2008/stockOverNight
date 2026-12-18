@@ -170,6 +170,7 @@ export function normalizeCandidate(row, index = 0) {
   s.isST = bool(s.isST) || /ST|退/i.test(s.name);
   s.suspended = bool(s.suspended) || (s.turnover === 0 && s.vol_ratio === 0);
   s.limitUp = s.limitUp !== undefined ? bool(s.limitUp) : s.limit_up > 0 && s.price >= s.limit_up;
+  if (row.ifind) s.ifind = row.ifind;
   s.kline = row.kline ?? []; s.minutes = row.minutes ?? { date: "", points: [] };
   return { ...s, pctChange: s.pct, volumeRatio: s.vol_ratio, turnoverRate: s.turnover };
 }
@@ -362,7 +363,7 @@ export function evaluateStock(s, p, indexData = {}, tradeDate = "", active = act
     s5: s.volume === null ? missing("s5", "缺少今日成交量，无法判断") : step5Volume(bars, minutes, p),
     s6: step6MA(bars, s.price, p), s7: step7Intraday(s, minutes, indexInfo, p.s7_ratio / 100),
     s8: step8TailHigh(s, minutes, p), x1: snapshot.x1, x2: x2Step };
-  const score = Object.values(steps).reduce((sum, st) => sum + st.score, 0), { kline: _k, minutes: _m, ...stock } = s;
+  const score = Object.values(steps).reduce((sum, st) => sum + st.score, 0), { kline: _k, minutes: _m, ifind: _ifind, ...stock } = s;
   const closes = bars.map((b) => b.close);
   const ma5 = closes.length >= 5 ? mean(closes.slice(-5)) : null;
   const ma20 = closes.length >= 20 ? mean(closes.slice(-20)) : null;
@@ -375,7 +376,7 @@ export function evaluateStock(s, p, indexData = {}, tradeDate = "", active = act
     if (Number.isSafeInteger(row?.closeCents) && row.closeCents > 0 && Number.isSafeInteger(row.limitCents)
       && row.closeCents <= row.limitCents) daily.set(day,row);
   }
-  const extension = evaluateFactors(active, { stock: s, date, bars, minutes, indexInfo, steps, score,
+  const extension = evaluateFactors(active, { stock: s, date, tradeDate, bars, minutes, indexInfo, steps, score,
     provider: history.provider, calendars: history.calendars, closes: daily });
   // 连板风险固定检查选股日前五个交易日，独立于评分版本、涨停因子的开关和窗口。
   const recent = previousTradingDays(date, 5, history.calendars);
@@ -423,6 +424,9 @@ export function screenCandidates(rows, config, options = {}) {
   if (stage1 > MAX_DEEP_CHECK) warnings.push(`初筛 ${stage1} 只，按快照质量仅深度校验前 ${MAX_DEEP_CHECK} 只`);
   const active = activeFactors(p);
   const history = candidates.length ? options.loadHistory?.(candidates, tradeDate) ?? options.history : undefined;
+  const fundamental = active.find(f => f.id === "ifind_fundamentals");
+  const ifind = fundamental && { total: candidates.length, hits: 0, misses: 0, unknown: 0, required: fundamental.required };
+  const ifindIssues = new Set();
   const gene = active.find(f => f.id === "limit_up_gene");
   const coverage = gene ? {days:gene.params.days, total:candidates.length, complete:0, hits:0, unknown:0} : null;
   for (const candidate of candidates) {
@@ -430,6 +434,11 @@ export function screenCandidates(rows, config, options = {}) {
     const st = evaluateStock(deep ? { ...candidate, ...deep } : candidate, p, options.indexData, tradeDate, active, history);
     st.risk = assessRisk(st, risk);
     if (st.tail.consecutive === null) dataGaps.push(st.code + " 近5日连板未评估，已覆盖 " + st.tail.limitUpCoverage + "/5 日");
+    if (ifind) {
+      const { pass, desc } = st.factors.ifind_fundamentals;
+      if (pass === null) ifindIssues.add(desc);
+      ifind[pass === true ? "hits" : pass === false ? "misses" : "unknown"]++;
+    }
     if (coverage) {
       const record = st.factors.limit_up_gene;
       if (record.checkedDays === coverage.days) coverage.complete++;
@@ -447,7 +456,15 @@ export function screenCandidates(rows, config, options = {}) {
     }
     const bad = ["s5", "s6", "s7", "s8"].filter((k) => p[`${k}_required`] && st.steps[k].pass !== true);
     for (const k of bad) reasons.push(`${STEP_NAMES[k]}为必须满足：${st.steps[k].desc}`);
-    if (reasons.length) rejected.push({ code: st.code, name: st.name, reasons }); else kept.push(st);
+    if (reasons.length) {
+      const f = st.factors.ifind_fundamentals;
+      rejected.push({ code: st.code, name: st.name, reasons,
+        ...(f?.required && f.pass !== true ? { ifind: { value: f.value, desc: f.desc } } : {}) });
+    } else kept.push(st);
+  }
+  if (ifind?.unknown) {
+    const reason = [...ifindIssues].join("、");
+    warnings.push(`iFinD 基本面有 ${ifind.unknown}/${ifind.total} 只未评估，${ifind.required ? "已按必选规则剔除" : "未加分"}。${reason}`);
   }
   if (p.scoring_version === "v1") {
     kept.sort((a, b) => b.score - a.score || b.passed_count - a.passed_count || b.vol_ratio - a.vol_ratio || a.code.localeCompare(b.code));
@@ -466,8 +483,8 @@ export function screenCandidates(rows, config, options = {}) {
   market.regime = assessMarketRegime(market, options.indexData, p.board);
   if (p.regime_control && market.regime.level === "avoid") warnings.push(`市场情绪预警：${market.regime.label}（${market.regime.reason}），建仓计划将建议空仓`);
   else if (p.regime_control && market.regime.level === "weak") warnings.push(`市场情绪偏弱：${market.regime.reason}，建仓预算将按 ${Math.round(market.regime.budgetScale * 100)}% 缩减`);
-  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.8.4-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
+  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.8.5-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
     total: rows.length, accepted: kept.length, evaluated: candidates.length, rejected, top, dataGaps, warnings,
-    market, stats: { snapshot: rows.length, stage1, deep_checked: candidates.length, kept: kept.length, limitUp: coverage }, paramsSnapshot: { params: p, topN, factors: active },
+    market, stats: { snapshot: rows.length, stage1, deep_checked: candidates.length, kept: kept.length, limitUp: coverage, ...(ifind ? { ifind } : {}) }, paramsSnapshot: { params: p, topN, factors: active },
     nextStep: top.length ? "用 overnight_plan 生成建仓计划" : "无标的通过筛选，当日空仓" };
 }

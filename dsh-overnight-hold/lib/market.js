@@ -1,3 +1,4 @@
+import { loadIfind } from "./ifind.js";
 import {clipEvidence} from "./archive.js";
 /** 行情适配层：策略只消费统一字段；一个操作始终使用一个数据源。 */
 import * as tencent from "./market-tencent.js";
@@ -40,6 +41,7 @@ export async function screenLive(config, options = {}) {
     // 日期取自该证券的数据，不以API响应时间代替行情日期。
     const raw = snapshot.stocks.find((row) => row.full_code === s.full_code);
     klineapi.resolveQuoteDate(raw, bars, minutes);
+    s.quote_time = raw.quote_time;
     for (const r of results) if (r.status === "rejected") deepErrors.push(`${s.code}：${r.reason.message}`);
     if (minutes.avg_estimated) deepErrors.push(`${s.code} 分时均价由分钟成交量加权估算`);
   });
@@ -48,6 +50,9 @@ export async function screenLive(config, options = {}) {
   const tradeDate = options.tradeDate ?? (date ? `${date.slice(0,4)}-${date.slice(4,6)}-${date.slice(6)}` : shanghaiDate());
   const requestedTop = options.topN ?? p.top_n;
   if (!Number.isInteger(requestedTop) || requestedTop < 1 || requestedTop > 80) throw new Error("候选数量必须是1–80的整数");
+  // KLineAPI 的批量快照可能只有时分秒，等每只证券的日期得到确认后再取财报。
+  const reports = await loadIfind(prepared.candidates, p, { ...options, tradeDate });
+  for (const [code, report] of reports) deepData[code].ifind = report;
   const evidence=clipEvidence(snapshot.stocks,deepData,indexes,tradeDate);
   const result = screenCandidates(snapshot.stocks, config, { ...selected, topN: 80, tradeDate, indexData: indexes, deepData,loadHistory:(candidates,day)=>{
     const history=options.loadHistory?.(candidates,day);

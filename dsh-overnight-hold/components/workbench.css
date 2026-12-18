@@ -299,6 +299,10 @@
 .wb-table.dense th,.wb-table.dense td{padding:10px 10px}
 .wb-table tbody tr:last-child td{border-bottom:0}
 .wb-table tbody tr:hover{background:color-mix(in srgb,var(--t-card-subtle) 70%,var(--t-card))}
+.wb-factor-text{max-width:280px;white-space:normal;overflow-wrap:anywhere}
+.wb-ifind-list .wb-table.dense :is(th,td){padding-inline:5px}
+.wb-ifind-list .wb-table td:last-child .wb-button{display:flex;margin:auto;padding-inline:3px}
+.wb-ifind-list summary{cursor:pointer;padding-top:6px}
 .wb-table td.numeric,.wb-table th.numeric{text-align:right}
 .wb-table .numeric{font-family:var(--font-mono);font-size:var(--mono-md-size);font-variant-numeric:tabular-nums}
 .wb-table td small{display:block;font-size:var(--body-sm-size);line-height:var(--body-sm-line);color:var(--t-on-surface-variant);margin-top:2px}

@@ -26,7 +26,7 @@ with zipfile.ZipFile(archive) as package:
         assert path.suffix not in {'.sqlite', '.db', '.wal', '.tgz', '.zip'}
     files = {entry.removeprefix(name + '/'): package.read(entry) for entry in entries}
     for required in ['package.json', 'index.js', 'client.js', 'cordis.patch.yml', 'INSTALL.md', 'README.md',
-                     'lib/sizing.js', 'lib/risk.js', 'lib/execution.js', 'lib/trading-service.js', 'lib/factors.js', 'lib/factor-limit-up.js', 'lib/close-history.js', 'lib/trading-calendar.js', 'lib/database.js', 'lib/config.js', 'docs/WORKBENCH.md', 'scripts/verify-install.mjs']:
+                     'lib/sizing.js', 'lib/risk.js', 'lib/execution.js', 'lib/trading-service.js', 'lib/factors.js', 'lib/factor-limit-up.js', 'lib/ifind.js', 'lib/factor-ifind.js', 'lib/close-history.js', 'lib/trading-calendar.js', 'lib/database.js', 'lib/config.js', 'docs/WORKBENCH.md', 'scripts/verify-install.mjs']:
         assert required in files, required
     packaged = json.loads(files['package.json'])
     assert packaged['name'] == name and packaged['version'] == version
@@ -34,7 +34,7 @@ with zipfile.ZipFile(archive) as package:
     assert packaged['exports']['./client'] == './client.js'
     assert packaged['dsh']['client']['platform'] == 'web'
     client = files['client.js'].decode()
-    for label in ['今日工作台', '尾盘选股', '建仓计划', '持仓与订单', '复盘与历史', '策略设置', '建仓资格过滤', '套用三组过滤预设', '必须满足并加分', '单票仓位试算', '组合剩余风险', '数据管理', '初筛条件 · 区间表现', '较整体（百分点）']:
+    for label in ['今日工作台', '尾盘选股', '建仓计划', '持仓与订单', '复盘与历史', '策略设置', '建仓资格过滤', '套用三组过滤预设', '必须满足并加分', '启用 iFinD 基本面', '必须支持买入', '单票仓位试算', '组合剩余风险', '数据管理', '初筛条件 · 区间表现', '较整体（百分点）']:
         assert label in client, label
     assert 'BEGIN STITCH STYLES' in client and '--light-primary:#005C55' in client
     assert '../../tailwind.config.js' not in client and '../components/' not in client

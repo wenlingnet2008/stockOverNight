@@ -6,6 +6,7 @@ import {repairEarly} from '../lib/audit.js';
 import { createServer } from 'node:http';
 import { readFileSync,mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';import{join}from'node:path';
+import { minimumPeriod } from '../lib/factor-ifind.js';
 import { previousTradingDays } from '../lib/trading-calendar.js';
 import { historyLoader, storeClosingData } from '../lib/close-history.js';
 import { TradingDatabase } from '../lib/database.js';
@@ -65,6 +66,11 @@ function createPicks(day=today, indexPct=1.15){
    turnover:turnMap[i]??6.0,vol_ratio:i===6||i===8?1.65:2.25-i*0.04,
    prev_close:price/(1+pct/100),open:price*.975,high:price*(highFactor[i]??1.005),low:price*.95,limit_up:price*1.2,
    volume:38000,amount:price*38000*100,quote_time:day.replaceAll('-','')+'144000'};
+  if (params.params.ifind_enabled && i !== 9) {
+    const period=minimumPeriod(day);
+    sample.ifind={period,disclosed:new Date(Date.parse(period)+20*86400000).toISOString().slice(0,10),
+      profit:120000000,cashFlow:80000000,revenueYoY:8.4,profitYoY:i%3===1 ? -12.5 : 15.2};
+  }
   sample.kline=synthKline(price,i,day);
   if(i===7)sample.kline[sample.kline.length-1].volume=260000; // 演示天量放量受限
   sample.minutes.date=day.replaceAll('-','');

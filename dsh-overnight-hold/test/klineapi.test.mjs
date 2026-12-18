@@ -37,6 +37,21 @@ const cfg={...DEFAULT_PARAMS,capital:100000,topN:3,maxPositionPct:35,cashBufferP
 const result=await screenLive(cfg,{...opts,codes:['300001'],tradeDate});
 assert.equal(result.source,'KLineAPI');assert.equal(result.top[0].score,100);assert.equal(result.top[0].quote_time,'20261210143300');assert.equal(result.top[0].missingFactors.length,0);
 assert.ok(result.warnings.some(w=>w.includes('复权')));assert.ok(calls.every(u=>!u.host.includes('gtimg')));
+// 先从分时确认日期。历史快照即使没有显式 tradeDate 也不能请求今天的财报。
+const NativeDate=Date;
+let today='2026-12-11';
+globalThis.Date=class extends NativeDate { constructor(...args){super(...(args.length?args:[today+'T06:33:00Z']));} };
+const withFactor={...cfg,params:{...cfg.params,ifind_enabled:true}};
+let requests=0;
+const scan=()=>screenLive(withFactor,{...opts,codes:['300001'],ifind:{token:'fixture',fetch:async()=>{
+  requests++;return new Response(null,{status:403});
+}}});
+assert.match((await scan()).top[0].factors.ifind_fundamentals.desc,/非当日/);
+assert.equal(requests,0);
+today=tradeDate;
+assert.match((await scan()).top[0].factors.ifind_fundamentals.desc,/鉴权/);
+assert.equal(requests,1);
+globalThis.Date=NativeDate;
 // 全板范围仍按原前缀枚举，不使用最多200名的涨幅榜。
 const universeCalls=[];await fetchBoardSnapshot('cyb',{...options,resolveDates:false,fetch:fixtureFetch(universeCalls)});
 const batches=universeCalls.filter(u=>u.pathname==='/v1/batch');assert.equal(batches.length,60);assert.ok(batches.every(u=>u.searchParams.get('codes').split(',').length<=50));

@@ -147,6 +147,10 @@ try{
  assert.equal(await entry.locator('input:checked').count(),0);
  assert.equal(await filter('minPosition').inputValue(),'75');
  const factor=page.locator('#oh-factor-limit_up_gene');
+ const fundamentals=page.locator('#oh-factor-ifind_fundamentals');
+ const ifind=key=>fundamentals.locator('[id="oh-params.ifind_'+key+'"]');
+ assert.equal(await ifind('enabled').isChecked(),false);
+ assert.ok(await ifind('required').isDisabled() && await ifind('bonus').isDisabled());
  const risk=page.locator('#oh-risk'), trial=page.locator('#oh-trial'), dataCard=page.locator('#oh-data');
  const mode=page.locator('#oh-gene-mode'),days=factor.locator('[id="oh-params.limit_up_days"]');
  assert.equal(await mode.inputValue(),'bonus');
@@ -162,6 +166,7 @@ try{
  const scoring=page.locator('[id="oh-params.scoring_version"]');
  await scoring.selectOption('v1');
  assert.ok(await mode.isDisabled() && await days.isDisabled());
+ assert.ok(await ifind('enabled').isDisabled());
  await scoring.selectOption('v2');
  assert.equal(await days.inputValue(),'20');
  await mode.selectOption('bonus');
@@ -185,7 +190,7 @@ try{
  for(const [width,height,scheme] of [[1440,1520,'light'],[768,2220,'dark'],[390,3100,'light']]){
    await page.setViewportSize({width,height});
    await page.emulateMedia({colorScheme:scheme});
-   for(const [card,name] of [[risk,'risk-settings'],[factor,'factor-settings']]){
+   for(const [card,name] of [[risk,'risk-settings'],[factor,'factor-settings'],[fundamentals,'ifind-settings']]){
      await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
      assert.ok(await card.evaluate(el=>[el,...el.querySelectorAll('section,.oh-risk-inputs,.oh-field')].every(n=>n.scrollWidth<=n.clientWidth)),name+' '+width);
      await page.screenshot({path:join(output,name+'-'+width+'.png'),clip:await card.boundingBox()});
@@ -251,6 +256,53 @@ try{
  const failed=await plan.locator('.wb-plan-skips li').filter({hasText:/日内位置 [0-9.]+% < 99%/}).count();
  assert.equal(await plan.locator('.wb-plan-counts li').filter({hasText:'日内位置低于'}).locator('strong').innerText(),failed+' 只');
  await page.screenshot({path:join(output,'entry-reasons.png')});
+ // 财报样例只在预览进程内生成，不调用外部服务。
+ const saveSettings=async()=>{
+   await page.getByRole('button',{name:'保存设置',exact:true}).click();
+   await page.getByText('已保存',{exact:true}).waitFor();
+ };
+ const refreshCandidates=async()=>{
+   await nav('尾盘选股');
+   await page.getByRole('button',{name:'生成最新推荐',exact:true}).click();
+   await page.getByText('已生成最新尾盘推荐',{exact:true}).waitFor();
+ };
+ await nav('策略设置');
+ await page.locator('[id="oh-params.pct_min"]').fill('2.5');
+ await ifind('enabled').click();
+ await ifind('bonus').fill('7');
+ await saveSettings();
+ await page.reload();await page.locator('.wb-pick').first().waitFor();
+ await nav('策略设置');
+ assert.ok(await ifind('enabled').isChecked());
+ assert.equal(await ifind('bonus').inputValue(),'7');
+ await refreshCandidates();
+ const candidates=page.locator('.wb-table tbody tr');
+ await candidates.filter({hasText:'iFinD 基本面 · 支持买入 +7'}).first().waitFor();
+ assert.equal(await candidates.count(),10);
+ assert.equal(await candidates.filter({hasText:'iFinD 基本面 · 不支持买入'}).count(),3);
+ assert.equal(await candidates.filter({hasText:'iFinD 基本面 · 未评估'}).count(),1);
+ await candidates.first().click();
+ await page.getByText('查看财报依据',{exact:true}).click();
+ assert.match(await page.getByRole('dialog').innerText(),/实际披露.*[\s\S]*经营现金流净额/);
+ await page.getByRole('button',{name:'关闭',exact:true}).click();
+ await nav('策略设置');
+ assert.match(await fundamentals.innerText(),/支持买入\s*6 只/);
+ await ifind('required').click();
+ await saveSettings();
+ await fundamentals.screenshot({path:join(output,'ifind-enabled.png')});
+ await refreshCandidates();
+ await page.getByText(/查看基本面剔除原因（4 只）/).click();
+ assert.equal(await candidates.count(),6);
+ assert.equal(await candidates.filter({hasText:'iFinD 基本面 · 支持买入 +7'}).count(),6);
+ assert.match(await body(),/归母净利润同比 -12.50%/);
+ await page.screenshot({path:join(output,'ifind-required.png')});
+ await nav('策略设置');
+ await ifind('enabled').click();
+ await saveSettings();
+ await refreshCandidates();
+ await page.getByText(/查看基本面剔除原因/).waitFor({state:'detached'});
+ assert.equal(await candidates.count(),10);
+ assert.equal(await candidates.filter({hasText:'iFinD'}).count(),0);
  await nav('今日工作台');await page.locator('#oh-workspace').selectOption('');await page.getByRole('heading',{name:'未选择工作区',exact:true}).waitFor();assert.equal(await page.locator('.wb-pick').count(),0);
  assert.deepEqual(errors,[]);console.log('workbench-browser.test.mjs: 1440/1024/768/390px、初筛分组与归因筛选、建仓过滤保存与新旧批次隔离、三只对比、分时/K线、整手校验、确认回执、T+1、历史归档、设置草稿与空工作区通过');console.log('Screenshots: '+output);
 }catch(error){console.error((await body()).slice(-5000));console.error('page errors:',errors);await page.screenshot({path:join(output,'failure.png'),fullPage:true});throw error;}finally{await browser.close();}

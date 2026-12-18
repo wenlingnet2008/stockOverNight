@@ -2,7 +2,7 @@
 function settingInput(props, id, label, inactive = false) {
   const {draft, disabled, update, t, isInvalid} = props;
   return h(Field, {key:id, id, label, meta:FIELD_META[id], value:draft[id], disabled:disabled || inactive,
-    onChange:update(id), t, invalid:isInvalid(id)});
+    onChange:update(id), t, invalid:isInvalid(id), switchStyle:props.switchStyle});
 }
 function localSelect(id, label, value, options, onChange, disabled = false) {
   return h("div", {className:"oh-field"}, h("label", {htmlFor:id}, label),
@@ -49,6 +49,30 @@ function GeneSettings(props) {
         ["未命中", (stats.total-stats.hits-stats.unknown) + " 只"], ["未评估", stats.unknown + " 只"]]),
       settingHelp("有确切封板记录即可命中。未发现封板且覆盖不足记为未评估。此处保留原批次结果，修改草稿不会重扫。"))
       : settingHelp(screen ? "该批次未记录涨停评估结果，保存后重新选股可查看覆盖情况。" : "选股后可查看所选批次的覆盖和命中情况。"));
+}
+
+function IfindSettings(props) {
+  const {draft, state} = props;
+  const v1 = draft["params.scoring_version"] === "v1";
+  const inactive = v1 || !draft["params.ifind_enabled"];
+  const required = draft["params.ifind_required"], bonus = draft["params.ifind_bonus"];
+  const switches = {...props, switchStyle:true};
+  const screen = state?.selected?.screen, stats = screen?.stats?.ifind;
+  const rule = v1 ? "切回 V2 后恢复基本面设置。" : inactive ? "已关闭。选股不查询 iFinD，保留加分和必选设置。"
+    : !validNumber("params.ifind_bonus", bonus) ? "加分请填 0–100 的整数。"
+    : "支持买入时排名加 " + bonus + " 分。" + (required ? "不支持买入或未评估均剔除。" : "不支持买入或未评估不加分，仍可入选。");
+  return h("div", {className:"oh-risk-stack"},
+    h("div", {className:"oh-risk-inputs"},
+      settingInput(switches, "params.ifind_enabled", "启用 iFinD 基本面", v1),
+      settingInput(switches, "params.ifind_required", "必须支持买入", inactive),
+      settingInput(props, "params.ifind_bonus", "支持买入时的排名加分", inactive)),
+    settingRule(rule),
+    settingHelp("保存后重新选股生效。只使用选股日前已披露的财报，结论由本策略计算。加分不改变八步基础分和仓位权重。"),
+    settingHelp("宿主读取 iFinD 技能密钥，每批最多 5 只，每秒最多 2 次请求。缺少密钥、超时或数据不全时标为未评估。"),
+    stats ? h("section", {className:"oh-evidence"},
+      h("h3",null,"已选批次 · ",screen.tradeDate," · ",stats.required ? "必须支持买入" : "排名加分"),
+      settingStats([["深度校验",stats.total+" 只"],["支持买入",stats.hits+" 只"],
+        ["不支持买入",stats.misses+" 只"],["未评估",stats.unknown+" 只"]])) : null);
 }
 
 function riskScenario(draft, state) {

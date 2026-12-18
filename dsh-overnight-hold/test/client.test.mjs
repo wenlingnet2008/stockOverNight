@@ -199,6 +199,28 @@ button(home,"放弃修改").props.onClick();home=draw();const configPage=expand(
   assert.equal(props("params.limit_up_bonus").value,"5");
   await click("保存设置");
   assert.ok(writes.at(-1).ops.some(o=>o.path[1]==="limit_up_enabled" && !o.value));
+  await click("放弃修改");
+  assert.equal(props("params.ifind_enabled").checked,false);
+  assert.equal(props("params.ifind_required").disabled,true);
+  assert.equal(props("params.ifind_bonus").disabled,true);
+  change("params.ifind_enabled",true);
+  change("params.ifind_required",true);
+  change("params.ifind_bonus","8");
+  change("params.scoring_version","v1");
+  assert.equal(props("params.ifind_enabled").disabled,true);
+  assert.equal(props("params.ifind_bonus").disabled,true);
+  change("params.scoring_version","v2");
+  assert.equal(props("params.ifind_required").checked,true);
+  assert.equal(props("params.ifind_bonus").value,"8");
+  await click("保存设置");
+  assert.deepEqual(Object.fromEntries(writes.at(-1).ops.map(o=>[o.path.join("."),o.value])),{
+    "params.ifind_enabled":true,"params.ifind_required":true,"params.ifind_bonus":8,
+  });
+  change("params.ifind_bonus","");
+  change("params.ifind_enabled",false);
+  assert.equal(props("params.ifind_bonus").value,"5");
+  assert.equal(props("params.ifind_required").disabled,true);
+  assert.ok(text(settings).includes("选股不查询 iFinD"));
   Object.assign(formSnapshot,{revision:7,value:config});
 }
 const cash=()=>withDatabase(dir,(db)=>db.summary(config.capital).cash);

@@ -16,6 +16,7 @@ assert.deepEqual(params.params, {
   max_bias_ma5: 10, max_bias_ma20: 22, max_tail_pullback: 1.0, min_close_pos: 0.72,
   max_vol_expand: 8.0, max_corr: 0.75, regime_control: true,
   limit_up_enabled: true, limit_up_days: 20, limit_up_bonus: 5, limit_up_required: false,
+  ifind_enabled: false, ifind_required: false, ifind_bonus: 5,
 });
 const normalized = normalizeCandidate({ 代码: "300001", 名称: "样例", 现价: "20", 涨跌幅: "4%", 量比: 2, 换手率: "6%", 流通市值: 100e8, 振幅: 5, 外内比: 1.6 });
 assert.equal(normalized.full_code, "sz300001"); assert.equal(normalized.pct, 4); assert.equal(normalized.float_mv, 100e8);

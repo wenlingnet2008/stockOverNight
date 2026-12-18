@@ -8,6 +8,12 @@ export function settingsKey(config) {
   // 旧批次可能没有独立的连板检查结果，升级后重新扫描才能用于实时建仓。
   const normalized = {riskEvidenceVersion:2,...config.params,...config.plan,...config.fees,...riskConfig(config.risk),
     provider:config.market.provider,capital:config.capital,topN:config.topN,maxPositionPct:config.maxPositionPct,cashBufferPct:config.cashBufferPct};
+  // 未启用时沿用旧批次的配置摘要，忽略保留在表单中的加分、必选设置。
+  if (!normalized.ifind_enabled || normalized.scoring_version === "v1") {
+    delete normalized.ifind_enabled;
+    delete normalized.ifind_bonus;
+    delete normalized.ifind_required;
+  }
   return createHash("sha256").update(JSON.stringify(Object.entries(normalized).sort(([a],[b])=>a.localeCompare(b)))).digest("hex");
 }
 export function exposure(db, config, day, now, except="") {

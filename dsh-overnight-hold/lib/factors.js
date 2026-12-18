@@ -1,7 +1,8 @@
+import { ifindFundamentals } from "./factor-ifind.js";
 import { limitUpGene } from "./factor-limit-up.js";
 
 // 新因子在这里注册一次。配置表单只打包元数据，计算函数留在服务端。
-const registry = [limitUpGene];
+const registry = [limitUpGene, ifindFundamentals];
 export const factorDefinitions = registry.map(({ evaluate, historyDays, params, prefix, bonus, ...meta }) => {
   const fields = {
     enabled: { label: "启用", default: true },

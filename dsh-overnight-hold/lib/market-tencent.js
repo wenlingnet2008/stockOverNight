@@ -1,3 +1,4 @@
+import { loadIfind } from "./ifind.js";
 import {clipEvidence} from "./archive.js";
 /** 腾讯行情接入，移植 market.py；仅访问固定公共行情端点，无额外运行依赖。 */
 import { BOARD_CONFIG, INDEX_NAMES, fullCode, indexFor, limitOf, number, normDate, prepareCandidates, screenCandidates, shanghaiDate, strategyParams } from "./strategy.js";
@@ -287,6 +288,7 @@ export async function fetchIndexData(options = {}) {
 /** 全板快照 → 前80候选深度取数 → 八步评分；行情失败与缺口均显式返回。 */
 export async function screenLive(config, options = {}) {
   const p = strategyParams(config), snapshot = await fetchBoardSnapshot(p.board, options), prepared = prepareCandidates(snapshot.stocks, p);
+  const reports = loadIfind(prepared.candidates, p, options);
   const neededIndexes = [...new Set(prepared.candidates.map((s) => indexFor(s.full_code)))];
   const minuteOptions = { ...options, minuteFallbacks: [], regularSessionOnly: true };
   const { indexes, warnings } = neededIndexes.length ? await fetchIndexData({ ...minuteOptions, indexCodes: neededIndexes }) : { indexes: {}, warnings: [] };
@@ -329,6 +331,7 @@ export async function screenLive(config, options = {}) {
     evidence.closes=[...closes].map(([code,values])=>[code,[...values]]);
     return { provider: "tencent", closes, calendars };
   };
+  for (const [code, report] of await reports) deepData[code].ifind = report;
   const evidence=clipEvidence(snapshot.stocks,deepData,indexes,tradeDate);
   const result = screenCandidates(snapshot.stocks, config, { ...options, tradeDate, indexData: indexes, deepData, loadHistory });
   result.market.kline_fallbacks = klineOptions.klineFallbacks;

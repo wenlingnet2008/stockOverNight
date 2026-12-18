@@ -26,7 +26,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
-const VERSION = "0.8.4";
+const VERSION = "0.8.5";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;
@@ -166,7 +166,7 @@ export function apply(ctx, config) {
     name: "overnight_screen",
     description: "尾盘八步法：不传 candidates 时按配置行情源自动扫描并取日K/分时；传快照时可带 kline/minutes 与 indexData 离线筛选。返回基础分、因子加分、排名分、逐步解释、拒绝原因及数据缺口。",
     parameters: {
-      candidates: { type: "json", description: "可选快照数组，使用 market.py 字段：code、price、pct、vol_ratio、turnover、float_mv（元）、amplitude、buy_ratio、volume（手）、open、prev_close、quote_time，可嵌入 kline/minutes" },
+      candidates: { type: "json", description: "可选快照数组，使用 market.py 字段：code、price、pct、vol_ratio、turnover、float_mv（元）、amplitude、buy_ratio、volume（手）、open、prev_close、quote_time，可嵌入 kline/minutes。V2 基本面因子离线读取 ifind 对象，含 period、disclosed（日期）、profit、cashFlow（元）、revenueYoY、profitYoY（百分数）" },
       closeHistory: { type: "json", description: "离线可选的同源收盘记录，含 provider 和 records 数组，每行 code/date/close/limit_up，均为未复权收盘数据" },
       indexData: { type: "json", description: "离线指数，按 sh000001/sz399001/sz399006 索引，含 prev_close/minutes" },
       board: { type: "string", enum: ["cyb", "main", "scb", "all"], description: "本次市场，省略取配置" },
