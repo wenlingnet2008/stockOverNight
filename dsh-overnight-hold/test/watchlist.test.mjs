@@ -11,7 +11,7 @@ import { screenLive } from "../lib/market.js";
 import { stock, indexes, tradeDate, quoteRecord } from "./fixtures/strategy-data.mjs";
 
 const config = { ...DEFAULT_PARAMS, topN:3, capital:100000, maxPositionPct:35, cashBufferPct:20 };
-const scan = (rows,params={})=>screenCandidates(rows,{params},{tradeDate,indexData:indexes});
+const scan = (rows,params={})=>screenCandidates(rows,{params:{board:"cyb",watch_enabled:true,...params}},{tradeDate,indexData:indexes});
 const row = (i,pct,turnover)=>({...stock,code:String(300000+i),full_code:"sz"+(300000+i),pct,turnover});
 const rows=[row(1,5.96,2.96),row(2,6.22,2.97),row(3,6.01,4),row(4,6,3),row(5,7,2.5)];
 const screen=scan(rows),off=scan(rows,{watch_enabled:false});
@@ -40,7 +40,7 @@ for(const change of [{turnover:2.49},{pct:7.01},{pct:2.49},{turnover:10.1,pct:6.
 
 // 只差两项快照条件的观察股不用日 K、分时、iFinD，也不向模拟账本提供可交易的记录。
 let quotes=0, financials=0;
-const live=await screenLive({...config,params:strategyParams({ifind_enabled:true})},{
+const live=await screenLive({...config,params:strategyParams({board:"cyb",watch_enabled:true,ifind_enabled:true})},{
   codes:[stock.full_code],retries:0,
   fetch:async url=>{
     quotes++;

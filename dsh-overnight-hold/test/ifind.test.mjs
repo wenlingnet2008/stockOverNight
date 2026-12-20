@@ -11,7 +11,7 @@ import { screenLive } from "../lib/market.js";
 import { loadIfind, parseIfindReports } from "../lib/ifind.js";
 import { stock, indexes, tradeDate, marketFetch } from "./fixtures/strategy-data.mjs";
 
-const config = { ...DEFAULT_PARAMS, capital:100000, topN:3, maxPositionPct:35, cashBufferPct:20 };
+const config = { ...DEFAULT_PARAMS, risk:{...DEFAULT_PARAMS.risk,highFilter:false}, capital:100000, topN:3, maxPositionPct:35, cashBufferPct:20 };
 const enabled = strategyParams({ ifind_enabled:true });
 const required = { ...enabled, ifind_required:true };
 const off = { ...required, ifind_enabled:false };

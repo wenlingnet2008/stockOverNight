@@ -16,7 +16,7 @@ import {stock,indexes,tradeDate} from "./fixtures/strategy-data.mjs";
 
 freezeClock();
 const folder=()=>mkdtempSync(join(tmpdir(),"overnight-v21-"));
-const config={...structuredClone(DEFAULT_PARAMS),capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
+const config={...structuredClone(DEFAULT_PARAMS),params:{...DEFAULT_PARAMS.params,board:"cyb",regime_control:true},risk:{...DEFAULT_PARAMS.risk,singlePct:0.3,portfolioPct:0.8,highFilter:false},capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20};
 const quote={code:"300001",price:20,volume:10000,prev_close:19.2,name:"Sample",tradeDate:day,quoteTime:stamp};
 const input={side:"buy",code:quote.code,shares:100};
 const q=(time)=>({...quote,quoteTime:"20261211"+time});
@@ -79,7 +79,7 @@ assert.equal(plan(config,[{...high,steps:{}}]).allocation.length,0);
   for (const text of ["日内位置 70.3% < 75%", "高点回落 1.69% > 1.5%", "MA20 乖离 13% > 12%", "基础分 70 分低于弱市建仓最低门槛 85 分"]) {
     assert.ok(reason.includes(text),reason);
   }
-  assert.deepEqual(assessRisk(missed).reasons,[]);
+  assert.deepEqual(assessRisk(missed,config.risk).reasons,[]);
   assert.equal(assessRisk(missed,filters.risk).gap,assessRisk(missed).gap);
   assert.deepEqual(assessRisk(edge,{...filters.risk, maxBias5:5, maxBias20:0}).reasons,["MA5 乖离 99% > 5%"]);
   assert.deepEqual(assessRisk({...edge, bias5:-8, bias20:-19},{...filters.risk, maxBias5:5}).reasons,[]);

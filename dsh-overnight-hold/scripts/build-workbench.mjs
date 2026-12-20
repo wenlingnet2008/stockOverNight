@@ -1,6 +1,7 @@
 /** Bundle shared UI into the host loader; design tokens have one source: root tailwind.config.js. */
 import {readFileSync,writeFileSync} from 'node:fs';
 import { riskFields } from '../lib/risk.js';
+import { DEFAULT_PARAMS } from '../lib/engine.js';
 import { factorDefinitions } from '../lib/factors.js';
 import config from '../../tailwind.config.js';
 const root=new URL('../',import.meta.url),theme=config.theme.extend;
@@ -20,7 +21,7 @@ const sizing=readFileSync(new URL('lib/sizing.js',root),'utf8').replace(/^export
 const settings=readFileSync(new URL('components/strategy-settings.js',root),'utf8');
 const shared='    const Sizing = (() => {\n'+sizing+'\nreturn { budgetLimits, sizeLots, pressureCents, gapForTier }; })();\n';
 const blocks={
- FACTORS:'    const RISK_FIELDS = '+JSON.stringify(riskFields)+';\n    const FACTORS = '+JSON.stringify(factorDefinitions,null,2)+';\n',
+ FACTORS:'    const DEFAULT_CONFIG = '+JSON.stringify({...DEFAULT_PARAMS,capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20})+';\n    const RISK_FIELDS = '+JSON.stringify(riskFields)+';\n    const FACTORS = '+JSON.stringify(factorDefinitions,null,2)+';\n',
  STYLES:'    const CSS = '+JSON.stringify(stylesheet)+';\n',
  COMPONENTS:shared+settings+'\n'+component+'\n    const WorkbenchUI = createWorkbench(React, {useSnapshot,pickForm,configService,ConfigEditor,StyleTag,entrySummary,Sizing});\n    const StrategyPage = WorkbenchUI.StrategyPage;\n',
 };

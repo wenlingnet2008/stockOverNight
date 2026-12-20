@@ -46,5 +46,5 @@ export function evaluateFactors(active, context) {
     factors[spec.id] = { ...spec, ...result, awarded: bonus };
     factor_bonus += bonus;
   }
-  return { factors, factor_bonus, rank_score: context.score + factor_bonus };
+  return { factors, factor_bonus, rank_score: Math.round(context.score * 100 + factor_bonus * 100) / 100 };
 }

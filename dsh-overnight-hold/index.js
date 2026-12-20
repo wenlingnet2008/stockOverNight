@@ -27,7 +27,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
-const VERSION = "0.8.7";
+const VERSION = "0.8.8";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;
@@ -114,7 +114,7 @@ export function apply(ctx, config) {
           { stage: "execute", tool: "overnight_journal", output: "成交回报" },
           { stage: "review", tool: "overnight_journal", output: "胜率、均收益、盈亏比" },
         ],
-        scoring: { version: params.params.scoring_version, maxScore: 100, steps: STEP_NAMES, rubric: params.params.scoring_version === "v1" ? "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" : `v2: s1=5 s2=10 s3=10(连续健康带) s4=0 s5/s6/s7/s8=15 each(天量/乖离/回落风控) x1=5 x2=10，排名分为基础分加已命中的扩展因子分，建仓门槛和仓位使用基础分`, factors: activeFactors(params.params) },
+        scoring: { version: params.params.scoring_version, maxScore: params.params.scoring_version === "v1" ? 100 : 93, steps: STEP_NAMES, rubric: params.params.scoring_version === "v1" ? "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" : `v2: s1=5 s2=10 s3=10(连续健康带) s4=0 s5/s6/s7=15 each s8=8(天量/乖离/回落风控) x1=5 x2=10，排名分为基础分加已命中的扩展因子分，建仓门槛和仓位使用基础分`, factors: activeFactors(params.params) },
         boards: BOARD_CONFIG,
         boardPresets: BOARD_PRESETS,
         extensions: ["V2.1 · 风险预算、分阶段归因、分钟回放、独立研究账本"],
@@ -137,7 +137,7 @@ export function apply(ctx, config) {
 
   register({
     name: "overnight_fetch",
-    description: "通过配置的KLineAPI或腾讯财经获取板块快照、日K、当日分时或指数。默认创业板快照；筛选请用 overnight_screen。只取行情，不下单。",
+    description: "通过配置的KLineAPI或腾讯财经获取板块快照、日K、当日分时或指数。默认按配置板块（初装为沪深主板＋创业板）取快照；筛选请用 overnight_screen。只取行情，不下单。",
     parameters: {
       action: { type: "string", enum: ["snapshot", "kline", "minutes", "indexes"], description: "默认 snapshot" },
       board: { type: "string", enum: ["cyb", "main", "scb", "all"], description: "覆盖本次取数市场" },

@@ -35,7 +35,7 @@ export const Config = Schema.object({
     s8_required: Schema.boolean().default(false).description("⑧ 尾盘创新高且站稳均价线必须满足"),
     s7_ratio: num(p.s7_ratio, "第⑦步时间占比阈值（%）", 0, 100), top_n: num(p.top_n, "候选榜数量", 1, 80),
     scoring_version: Schema.string().default(p.scoring_version).description("评分引擎版本：v2（增强风控） / v1（原Python基准）"),
-    min_score: num(p.min_score, "常规最低基础分（0-100）", 0, 100),
+    min_score: num(p.min_score, "常规最低基础分（V2 满分 93，超过满分将不建仓）", 0, 100),
     min_amount_wan: num(p.min_amount_wan, "最小日成交额（万元）", 0),
     min_list_bars: num(p.min_list_bars, "次新股门槛（最少有效日K根数）", 0, 120),
     max_bias_ma5: num(p.max_bias_ma5, "评分用 · MA5 最大乖离（%）", 0),

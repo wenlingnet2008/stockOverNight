@@ -36,9 +36,12 @@ export function createWorkbench(React, services) {
   };
   const pct = (v) => v == null || !Number.isFinite(Number(v)) ? '—' : (Number(v) > 0 ? '+' : '') + number(v) + '%';
   const score = (p) => p.score ?? p.quant_score;
+  const scoreText = v => number(v, Number.isInteger(v) ? 0 : 2);
+  // 既有批次未保存 score_max，沿用原来的百分制。
+  const baseScoreText = p => scoreText(score(p)) + ' / ' + (p.score_max ?? 100);
   const rankCell = p => h('div', { className: 'wb-mono' },
-    h('strong', { style: { color: 'var(--t-primary)' } }, number(p.rank_score ?? score(p), 0)),
-    p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', number(score(p), 0), ' + ', p.factor_bonus) : null);
+    h('strong', { style: { color: 'var(--t-primary)' } }, scoreText(p.rank_score ?? score(p))),
+    p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', scoreText(score(p)), ' + ', p.factor_bonus) : null);
   const ifindBadge = f => f ? h('div', {className:'wb-small',title:f.desc},
     h(Badge, {tone:f.pass ? 'primary' : 'warning'}, '基本面 · ', f.value)) : null;
   const factorCell = p => Object.values(p.factors ?? {}).map(f =>
@@ -159,7 +162,7 @@ export function createWorkbench(React, services) {
       h('div', { className: 'wb-between' }, h('h3', null, s.name),
         h('div', { className: 'wb-row' },
           h(Badge, { tone: s.pass === true ? 'primary' : s.pass === false ? 'danger' : 'warning' }, s.pass === true ? '通过' : s.pass === false ? '未通过' : '未评估'),
-          mono(`${number(s.score, 0)} / ${number(s.max, 0)}`))),
+          mono(`${scoreText(s.score)} / ${number(s.max, 0)}`))),
       h('div', { className: 'wb-score-track' + (s.pass === false ? ' fail' : '') }, h('span', { style: { width: Math.min(100, Math.max(0, s.max > 0 ? s.score / s.max * 100 : 0)) + '%' } })),
       h('p', { className: 'wb-small wb-muted' }, '实际值：', mono(s.value ?? '—'), ' · ', s.desc));
     return h('div', { className: 'wb-stack' }, entries.length ? h('div', { className: 'wb-stack' },
@@ -367,7 +370,7 @@ export function createWorkbench(React, services) {
     return h(Modal, { id: 'wb-stock-detail', title: pick.name + ' · ' + pick.code, headAction: navControls, footer, drawer: true, backdropClose: true, onClose },
       h('div', { className: 'wb-between' },
         h('div', { className: 'wb-row' }, mono(money(pick.price), { className: 'wb-mono wb-pick-score', style: { color: 'var(--t-on-surface)' } }), pnl(change(pick), true)),
-        h('div', { className: 'wb-row' }, h(StepDots, { steps: pick.steps }), h(Badge, { tone: 'primary' }, mono(number(score(pick), 0) + ' / 100')))),
+        h('div', { className: 'wb-row' }, h(StepDots, { steps: pick.steps }), h(Badge, { tone: 'primary' }, mono(baseScoreText(pick))))),
       skipped ? h(Notice, null, h('strong', null, '本批次未入计划'), h('p', null, skipped.reason)) : null,
       entryRules ? h('p', { className: 'wb-small wb-muted' }, entryRules) : null,
       research?h(Scenario,{key:pick.code,busy,data,pick}):null,
@@ -421,7 +424,7 @@ export function createWorkbench(React, services) {
   function Compare({ picks, onClose }) {
     const fields = [
       ['排名分', rankCell],
-      ['基础分', (p) => mono(number(score(p), 0) + ' / 100')],
+      ['基础分', (p) => mono(baseScoreText(p))],
       ['价格', (p) => mono(money(p.price))],
       ['涨幅', (p) => pnl(change(p), true)],
       ['量比', (p) => mono(number(p.vol_ratio ?? p.volumeRatio))],
@@ -612,7 +615,7 @@ export function createWorkbench(React, services) {
           h('div', null,
             h('div', { className: 'wb-row', style: { gap: '6px', marginTop: 0 } }, h('span', { className: 'wb-rank-tag' }, '#' + (p.rank ?? i + 1)), h('h3', null, p.name)),
             h('span', { className: 'wb-mono wb-small wb-muted' }, p.code)),
-          h('div', { className: 'wb-mono wb-pick-score' }, number(p.rank_score ?? score(p), 0), h('small', null, '分'))),
+          h('div', { className: 'wb-mono wb-pick-score' }, scoreText(p.rank_score ?? score(p)), h('small', null, '分'))),
         p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', score(p), ' · 排名加分 +', p.factor_bonus) : null,
         ifindBadge(p.factors?.ifind_fundamentals),
         h('div', { className: 'wb-row' }, mono(money(p.price), { className: 'wb-mono wb-price' }), pnl(change(p), true)),
@@ -1473,7 +1476,7 @@ export function createWorkbench(React, services) {
             columns: [
               { key: 'dates', label: '推荐日 → T+1', render: (r) => mono(`${r.tradeDate} → ${r.nextTradeDate.slice(5)}`) },
               { key: 'name', label: '股票', render: stockCell },
-              { key: 'score', label: '当时评分', numeric: true, render: (r) => r.score != null ? mono(number(r.score, 0)) : '—' },
+              { key: 'score', label: '当时评分', numeric: true, render: (r) => r.score != null ? mono(scoreText(r.score)) : '—' },
               { key: 'regime', label: '情绪', render: (r) => r.regimeLevel ? h(Badge, { tone: REGIME_TONES[r.regimeLevel] ?? 'neutral' }, REGIME_LABELS[r.regimeLevel] ?? r.regimeLevel) : '—' },
               { key: 'entry', label: '快照价', numeric: true, render: (r) => money(r.entryPrice) },
               {key:'stage',label:'进度',render:r=>({open:'开盘',partial:'盘中',morning:'早盘',final:'已收盘',early:'待核实'}[r.stage]??'—')},

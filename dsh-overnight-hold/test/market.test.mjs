@@ -176,7 +176,7 @@ for (const [response, reason] of [
 }
 const params = { ...DEFAULT_PARAMS, market: { provider: "tencent" }, topN: 3, capital: 100000, cashBufferPct: 20, maxPositionPct: 35 };
 const live = await screenLive(params, { fetch, codes: [code], tradeDate, retries: 0 });
-assert.equal(live.top[0].score, 100); assert.equal(live.market.indexes[0].code, "sz399006"); assert.equal(live.quoteSnapshot.length, 1);
+assert.equal(live.top[0].score, 93); assert.equal(live.market.indexes[0].code, "sz399006"); assert.equal(live.quoteSnapshot.length, 1);
 assert.equal(live.market.kline_fallbacks.length, 0);
 assert.deepEqual(live.market.minute_fallbacks, []);
 const minuteLive = await screenLive(params, { codes: [code], tradeDate, retries: 0, fetch: async url => {

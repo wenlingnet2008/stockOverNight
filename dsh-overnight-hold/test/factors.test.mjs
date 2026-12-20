@@ -27,8 +27,8 @@ const hit = at([0,19]), miss = at([]), unknown = screen([row(days[0],11.99)]).to
 assert.equal(hit.factors.limit_up_gene.count,2);
 assert.equal(hit.factors.limit_up_gene.lastDate,days[0]);
 assert.equal(hit.factor_bonus,5);
-assert.equal(hit.score,100);
-assert.equal(hit.rank_score,105);
+assert.equal(hit.score,93);
+assert.equal(hit.rank_score,98);
 assert.equal(hit.passed_count,8);
 assert.equal(miss.factors.limit_up_gene.pass,false);
 assert.equal(unknown.factors.limit_up_gene.pass,null);
@@ -36,7 +36,7 @@ assert.deepEqual(unknown.missingFactors,miss.missingFactors);
 assert.equal(screen([...records,row(days[20]),row(tradeDate),row('2026-12-11')]).top[0].factor_bonus,0);
 assert.equal(at([19]).factor_bonus,5);
 assert.equal(at([19],{limit_up_days:19}).factor_bonus,0);
-assert.equal(at([0],{limit_up_bonus:9}).rank_score,109);
+assert.equal(at([0],{limit_up_bonus:9}).rank_score,102);
 assert.deepEqual(at([0],{limit_up_enabled:false,limit_up_required:true}).factors,{});
 assert.equal(screen(records,{limit_up_required:true}).accepted,0);
 assert.equal(screen([row(days[0],11)],{limit_up_required:true}).accepted,0);
@@ -48,7 +48,7 @@ const ranked = (p) => screen([row(days[0])],p,[second,{...stock,buy_ratio:1.3}])
 assert.equal(ranked({})[0].code,stock.code);
 assert.equal(ranked({limit_up_bonus:2})[0].code,second.code);
 assert.equal(ranked({limit_up_enabled:false})[0].code,second.code);
-const params = {...DEFAULT_PARAMS,topN:2,capital:100000,maxPositionPct:35,cashBufferPct:20};
+const params = {...DEFAULT_PARAMS,risk:{...DEFAULT_PARAMS.risk,singlePct:0.3,portfolioPct:0.8,highFilter:false},params:{...DEFAULT_PARAMS.params,regime_control:true},topN:2,capital:100000,maxPositionPct:35,cashBufferPct:20};
 const plan = picks => buildPlan({picks,params,capital:params.capital,tradeDate});
 assert.equal(plan([{...hit,score:69,rank_score:74}]).allocation.length,0);
 assert.deepEqual(plan([miss]).allocation,plan([hit]).allocation);
@@ -75,7 +75,7 @@ for(const change of [{},{limit_up_enabled:false},{limit_up_days:1},{scoring_vers
   assert.equal(pair.tail.limitUpCoverage,5);
   assert.deepEqual(pair.risk.notes,["近5日有连板"]);
   assert.equal(pair.risk.gap,5);
-  const estimate=buildPlan({picks:[pair],params:{...params,params:strategyParams(change)},capital:100000,tradeDate,marketRegime:{level:"weak",budgetScale:0.35}});
+  const estimate=buildPlan({picks:[pair],params:{...params,params:strategyParams({regime_control:true,...change})},capital:100000,tradeDate,marketRegime:{level:"weak",budgetScale:0.35}});
   assert.equal(estimate.allocation[0].shares,200);
   assert.equal(estimate.allocation[0].stressGap,5);
 }
@@ -106,7 +106,7 @@ const fetch = async url => {
 };
 const run = p => screenLive({...params,params:{...params.params,...p}}, {codes:[code],fetch,retries:0});
 const live = await run({});
-assert.equal(live.top[0].rank_score,105);
+assert.equal(live.top[0].rank_score,98);
 assert.equal(live.top[0].factors.limit_up_gene.checkedDays,20);
 assert.equal(live.top[0].factors.limit_up_gene.evidence[0].origin,"tencent-day");
 dayRows.at(-1).push({cqr:days[0]});
