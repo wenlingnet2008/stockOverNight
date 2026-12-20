@@ -1,7 +1,7 @@
 /** Stitch component structures and live workbench. Bundled into the host's single-file client. */
 export function createWorkbench(React, services) {
   const h = React.createElement;
-  const { useSnapshot, pickForm, configService, ConfigEditor, StyleTag, entrySummary, Sizing } = services;
+  const { useSnapshot, pickForm, configService, ConfigEditor, StyleTag, PanelIcon, entrySummary, Sizing } = services;
   const STEP_KEYS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
   const date = (value = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(value));
   const shiftDate = (days) => date(Date.now() + days * 86400000);
@@ -1664,8 +1664,7 @@ export function createWorkbench(React, services) {
           h('div', { className: 'wb-row' },
             layout?.toggleSidebar ? h(Button, {quiet:true, icon:true, sm:true, className:'wb-sidebar-toggle',
               'aria-label':'切换侧边栏', title:'展开或收起 Harness 侧边栏', onClick:()=>layout.toggleSidebar()},
-              h('svg', {width:18, height:18, viewBox:'0 0 24 24', fill:'none', stroke:'currentColor', strokeWidth:1.7, 'aria-hidden':true},
-                h('rect', {x:3, y:4, width:18, height:16, rx:2}), h('path', {d:'M9 4v16'}))) : null,
+              h(PanelIcon)) : null,
             h('label', { htmlFor: 'oh-workspace', className: 'wb-small wb-muted' }, '工作区'),
             h('select', { id: 'oh-workspace', className: 'wb-workspace', 'aria-label': '工作区', value: current?.key ?? '', title: current?.cwd, disabled: state.busy || Boolean(orderDraft), onChange: switchWorkspace },
               h('option', { value: '' }, '请选择工作区'), workspaces.map((r) => h('option', { key: r.key, value: r.key }, r.cwd))),

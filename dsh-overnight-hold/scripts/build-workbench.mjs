@@ -23,7 +23,7 @@ const shared='    const Sizing = (() => {\n'+sizing+'\nreturn { budgetLimits, si
 const blocks={
  FACTORS:'    const DEFAULT_CONFIG = '+JSON.stringify({...DEFAULT_PARAMS,capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20})+';\n    const RISK_FIELDS = '+JSON.stringify(riskFields)+';\n    const FACTORS = '+JSON.stringify(factorDefinitions,null,2)+';\n',
  STYLES:'    const CSS = '+JSON.stringify(stylesheet)+';\n',
- COMPONENTS:shared+settings+'\n'+component+'\n    const WorkbenchUI = createWorkbench(React, {useSnapshot,pickForm,configService,ConfigEditor,StyleTag,entrySummary,Sizing});\n    const StrategyPage = WorkbenchUI.StrategyPage;\n',
+ COMPONENTS:shared+settings+'\n'+component+'\n    const WorkbenchUI = createWorkbench(React, {useSnapshot,pickForm,configService,ConfigEditor,StyleTag,PanelIcon,entrySummary,Sizing});\n    const StrategyPage = WorkbenchUI.StrategyPage;\n',
 };
 const file=new URL('client.js',root);let client=readFileSync(file,'utf8');
 for(const [name,body]of Object.entries(blocks)){
