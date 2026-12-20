@@ -11,3 +11,4 @@ data/cache/
 node_modules/
 *.tgz
 dist/
+outputs/
