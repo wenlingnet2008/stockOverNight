@@ -1,4 +1,48 @@
 // Bundled alongside ConfigEditor. Trial inputs are local and never become settings or orders.
+function SettingsLayout({groups, activeId, onSelect, changedIds, invalidIds, footer}) {
+  const {Card, Button} = WorkbenchUI;
+  const active = groups.find(group => group.id === activeId) ?? groups[0];
+  const select = (id, focus = false) => {
+    onSelect(id);
+    if (focus && typeof document !== "undefined") document.getElementById(id + "-tab")?.focus();
+  };
+  const navigate = (event, index) => {
+    const offsets = {ArrowDown:1, ArrowRight:1, ArrowUp:-1, ArrowLeft:-1};
+    let next;
+    if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = groups.length - 1;
+    else if (offsets[event.key]) next = (index + offsets[event.key] + groups.length) % groups.length;
+    else return;
+    event.preventDefault();
+    select(groups[next].id, true);
+  };
+  return h("div", {className:"wb-settings"},
+    h("div", {className:"oh-settings-layout"},
+      h("nav", {className:"oh-settings-nav", "aria-label":"策略设置分类"},
+        h("p", {className:"oh-settings-nav-title wb-small wb-muted"}, "设置分类"),
+        h("div", {className:"oh-settings-tabs", role:"tablist", "aria-label":"策略设置分类"},
+          groups.map((group, index) => {
+            const changes = group.fields.filter(id => changedIds.includes(id)).length;
+            const invalid = group.fields.some(id => invalidIds.includes(id));
+            return h(Button, {key:group.id, quiet:true, className:"oh-settings-tab" + (invalid ? " invalid" : ""),
+              id:group.id + "-tab", role:"tab", "aria-selected":active.id === group.id, "aria-controls":group.id,
+              tabIndex:active.id === group.id ? 0 : -1, onClick:()=>select(group.id), onKeyDown:event=>navigate(event,index)},
+              h("span", {className:"oh-settings-tab-number wb-mono", "aria-hidden":true}, String(index + 1).padStart(2,"0")),
+              h("span", {className:"oh-settings-tab-label"}, group.short),
+              invalid ? h("span", {className:"oh-settings-tab-state", "aria-label":"参数无效", title:"参数无效"}, "!")
+                : changes ? h("span", {className:"oh-settings-tab-state", "aria-label":changes + " 项未保存", title:changes + " 项未保存"}, changes) : null);
+          })),
+        h("p", {className:"oh-settings-nav-help wb-small wb-muted"}, "切换分类保留草稿，保存后统一生效。")),
+      h("div", {className:"oh-settings-content"},
+        groups.map(group => h("div", {key:group.id, id:group.id, role:"tabpanel", "aria-labelledby":group.id + "-tab",
+          hidden:active.id !== group.id, tabIndex:0, className:"oh-settings-panel"},
+          h(Card, {title:group.title, subtitle:group.subtitle, action:group.action},
+            h("div", {className:"wb-stack"}, group.extra ?? null,
+              group.content ?? h("div", {className:"wb-fields"}, group.items),
+              group.hint ? h("p", {className:"wb-small wb-muted"}, group.hint) : null, group.tools ?? null)))),
+        footer)));
+}
+
 function settingInput(props, id, label, inactive = false) {
   const {draft, disabled, update, t, isInvalid} = props;
   return h(Field, {key:id, id, label, meta:FIELD_META[id], value:draft[id], disabled:disabled || inactive,

@@ -159,7 +159,10 @@
 .wb-between{display:flex;align-items:center;justify-content:space-between;gap:var(--gutter-md);flex-wrap:wrap}
 
 /* Sticky compact global bar + primary nav */
+/* The Host owns the macOS title strip and its collapsed-sidebar opener. */
+.wb-workbench{height:calc(100% - var(--dsh-frame-top-clearance,0px));margin-top:var(--dsh-frame-top-clearance,0px)}
 .wb-header-sticky{position:sticky;top:0;z-index:40;background:var(--t-header-bg);box-shadow:var(--wb-header-shadow)}
+.wb-sidebar-toggle{-webkit-app-region:no-drag;flex:none}
 .wb-global{background:var(--t-header-bg);border-bottom:1px solid var(--wb-border);padding:8px var(--page-margin)}
 .wb-global-inner{max-width:1220px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:var(--gutter-md);flex-wrap:wrap}
 .wb-workspace{max-width:300px;min-width:140px}
@@ -528,9 +531,34 @@
 
 .wb-pagination{padding:12px var(--gutter-md);display:flex;justify-content:flex-end;align-items:center;gap:var(--gutter-md);border-top:1px solid var(--wb-border)}
 
-/* Settings form, Quick Anchors, Collapsible Fee Card & Budget Bar */
+/* Settings categories, form and shared save bar. */
 .wb-settings{display:flex;flex-direction:column;gap:var(--gutter-md);padding-bottom:var(--gutter-xl)}
-.oh-anchor-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;background:var(--t-card);border:1px solid var(--wb-border);border-radius:var(--radius-md);box-shadow:var(--wb-card-shadow)}
+.oh-settings-layout{display:grid;grid-template-columns:220px minmax(0,1fr);align-items:start;gap:var(--gutter-lg);min-width:0}
+.oh-settings-nav{position:sticky;top:112px;min-width:0;padding:8px;background:var(--t-card);border:1px solid var(--wb-border);border-radius:var(--radius-md);box-shadow:var(--wb-card-shadow)}
+.oh-settings-nav-title{padding:8px 12px 10px;font-weight:600}
+.oh-settings-tabs{display:flex;flex-direction:column;gap:3px;min-width:0}
+.oh-settings-tabs .oh-settings-tab{width:100%;justify-content:flex-start;gap:10px;padding:10px 12px;min-height:40px;color:var(--t-on-surface-variant);text-align:left}
+.oh-settings-tabs .oh-settings-tab[aria-selected=true]{background:var(--wb-mint-soft);color:var(--t-primary);font-weight:600}
+.oh-settings-tab-number{font-size:var(--mono-sm-size);opacity:.65}
+.oh-settings-tab-label{flex:1;min-width:0}
+.oh-settings-tab-state{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:var(--radius-full);background:var(--t-warning-container);color:var(--t-on-warning-container);font-size:var(--label-sm-size);font-variant-numeric:tabular-nums}
+.oh-settings-tab.invalid .oh-settings-tab-state{background:var(--t-error-container);color:var(--t-on-error-container)}
+.oh-settings-nav-help{margin:10px 12px 4px;padding-top:12px;border-top:1px solid var(--wb-border);line-height:var(--body-sm-line)}
+.oh-settings-content{display:flex;flex-direction:column;gap:var(--gutter-md);min-width:0;container-type:inline-size}
+.oh-settings-panel{min-width:0;scroll-margin-top:112px}
+.oh-settings-content .wb-savebar{padding:12px 16px}
+@container(max-width:960px){
+  .oh-settings-layout{grid-template-columns:minmax(0,1fr);gap:var(--gutter-md)}
+  .oh-settings-nav{position:static;overflow:hidden}
+  .oh-settings-nav-title,.oh-settings-nav-help{display:none}
+  .oh-settings-tabs{flex-direction:row;overflow-x:auto;scrollbar-width:thin;padding:2px;scroll-padding-inline:2px}
+  .oh-settings-tabs .oh-settings-tab{width:auto;flex:none}
+}
+@container(max-width:620px){
+  .oh-settings-content .wb-savebar{align-items:stretch;gap:10px}
+  .oh-settings-content .wb-savebar>.wb-row{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .oh-settings-content .wb-savebar .wb-button{padding:7px 4px;font-size:var(--label-sm-size)!important}
+}
 .wb-collapsible summary{list-style:none;cursor:pointer;user-select:none}
 .wb-collapsible summary::-webkit-details-marker{display:none}
 .wb-collapsible-caret{display:inline-block;transition:transform var(--duration-state-change) ease-out;color:var(--t-on-surface-variant);font-family:var(--font-mono)}

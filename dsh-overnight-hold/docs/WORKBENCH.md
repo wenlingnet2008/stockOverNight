@@ -6,6 +6,8 @@
 
 `components/workbench.js` 封装 Button、Card、Table、Tabs、Modal 及六页界面；`components/workbench.css` 只引用由 Token 生成的颜色、字号与圆角变量。`npm run build:ui` 将组件和样式编译进 `client.js` 标记区，兼容宿主现有单文件 ModuleLoader，无新增生产依赖。编辑标记区外的设置/RPC适配代码不会被构建覆盖。字体沿用设计稿的 Google Fonts 链接，字体不可用时使用对应 sans-serif/monospace 后备。
 
+工作台声明 `layout` 服务依赖，顶部侧边栏按钮调用 `ctx.layout.toggleSidebar()`。滚动区域按宿主的 `--dsh-frame-top-clearance` 保留顶部间距，固定导航位于该区域内，避免在 macOS 收起侧边栏后遮挡 `shell.leading` 的展开按钮；普通 Web 预览没有该变量时保持原间距。
+
 构建脚本把 `components/strategy-settings.js` 和 `lib/sizing.js` 嵌入宿主单文件客户端。修改源文件后运行 `npm run preview:build` 更新客户端和预览页。试算、建仓计划和订单复核共用以分为单位的资金及风险计算，试算不调用下单接口。
 
 ## RPC
@@ -22,7 +24,7 @@
 
 prepareOrder、reviewOrder、confirmOrder、cancelOrder、generateRecommendations 沿用现有业务接口。准备/复核响应补充实际报价来源。逐笔确认后展示成交回执，关窗保留待确认订单；过期、跨日、资金及T+1校验仍由账本负责。历史查看不提供买入操作。
 
-设置通过 configForms 按编辑草稿的原始 revision 保存；外部修订不会被静默覆盖。页面切换保留草稿，放弃修改读取最新配置。没有配置服务时工作台读取服务端只读策略摘要。
+设置参照「下影线战法」使用左侧分类导航和右侧当前分类表单，960px 以下分类改为横向滚动。隐藏分类保持挂载，切换分类或主页面均保留草稿和试算输入；底部统一保存全部分类。分类显示未保存项数，校验失败自动切换分类并聚焦无效字段。通过 configForms 按编辑草稿的原始 revision 保存；外部修订不会被静默覆盖。放弃修改读取最新配置。没有配置服务时工作台读取服务端只读策略摘要。
 
 ## 验收
 

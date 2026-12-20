@@ -11,7 +11,23 @@ page.on('pageerror',(e)=>errors.push(e.message));
 const tab=(label)=>page.getByRole('tab',{name:label,exact:true});
 const nav=async(label)=>{await page.getByRole('tab',{name:new RegExp('^'+label)}).first().click();await page.getByRole('heading',{name:label,exact:true}).first().waitFor();};
 const body=()=>page.locator('body').innerText();
+const section=async id=>{
+ await page.locator('[id="'+id+'-tab"]').click();
+ await page.locator('[id="'+id+'"]').waitFor({state:'visible'});
+};
 try{
+ // Explicit scenario settings keep acceptance fixtures independent of installation defaults.
+ const api=async(method,request)=>{
+   const result=await (await page.request.post('http://127.0.0.1:8767/preview-api',{data:{method,request}})).json();
+   assert.equal(result.ok,true);return result.value;
+ };
+ const initial=await api('configuration',{});
+ assert.equal((await api('configure',{revision:initial.revision,ops:[
+   {op:'set',path:['params','watch_enabled'],value:true},
+   {op:'set',path:['risk','highFilter'],value:false},
+   {op:'set',path:['risk','singlePct'],value:0.3},
+ ]})).accepted,true);
+ await api('generateRecommendations',{});
  await page.goto('http://127.0.0.1:8767');await page.locator('.wb-pick').first().waitFor();
  assert.equal(await page.locator('.wb-pick').count(),3);
  assert.equal(await tab('次日执行').getAttribute('aria-selected'),'true');
@@ -21,6 +37,32 @@ try{
   assert.equal(layout.columns,width===768?2:4);assert.equal(layout.overflow,false);
   await page.screenshot({path:join(output,`today-${width}.png`),fullPage:true});
  }
+ // The macOS shell opener sits above the plugin; it must remain clickable after scrolling.
+ await page.setViewportSize({width:1440,height:1100});
+ await page.evaluate(()=>{
+   // Match the Host's flex main panel, which prevents child margins from collapsing.
+   const container=document.getElementById('preview-root');
+   Object.assign(container.style,{display:'flex',flexDirection:'column'});
+   document.documentElement.style.setProperty('--dsh-frame-top-clearance','48px');
+   const opener=document.createElement('button'),root=container.getBoundingClientRect();
+   opener.id='test-harness-sidebar-opener';opener.textContent='恢复宿主侧边栏';opener.dataset.clicks='0';
+   Object.assign(opener.style,{position:'fixed',top:(root.top+11)+'px',left:'88px',height:'28px',zIndex:'15'});
+   opener.addEventListener('click',()=>{opener.dataset.clicks=String(Number(opener.dataset.clicks)+1);});
+   document.body.append(opener);
+ });
+ for(const scrollTop of [0,600]){
+   await page.locator('.oh-page').evaluate((el,value)=>{el.scrollTop=value;},scrollTop);
+   assert.ok(await page.locator('#test-harness-sidebar-opener').evaluate(el=>{
+     const box=el.getBoundingClientRect();return document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)===el;
+   }),'插件顶部栏不应遮挡宿主展开按钮');
+   await page.getByRole('button',{name:'恢复宿主侧边栏',exact:true}).click();
+ }
+ assert.equal(await page.locator('#test-harness-sidebar-opener').getAttribute('data-clicks'),'2');
+ await page.evaluate(()=>{
+   document.getElementById('test-harness-sidebar-opener').remove();document.documentElement.style.removeProperty('--dsh-frame-top-clearance');
+   const root=document.getElementById('preview-root');root.style.removeProperty('display');root.style.removeProperty('flex-direction');
+   document.querySelector('.oh-page').scrollTop=0;
+ });
  await page.setViewportSize({width:1440,height:1100});await nav('尾盘选股');
  await page.getByText('排名分',{exact:true}).first().waitFor();
  assert.match(await page.locator('.wb-table').first().innerText(),/涨停基因/);
@@ -128,6 +170,34 @@ try{
  await page.getByText(/暂无可比较的分钟样本/).waitFor();
  await page.screenshot({path:join(output,'replay.png'),fullPage:true});
  await nav('策略设置');
+ const categories=page.getByRole('tablist',{name:'策略设置分类',exact:true});
+ assert.equal(await page.locator('.oh-settings-panel:visible').count(),1);
+ assert.equal(await categories.getByRole('tab',{selected:true}).getAttribute('aria-controls'),'oh-sec-1');
+ await page.locator('[id="oh-params.pct_min"]').fill('3.05');
+ assert.match(await page.locator('#oh-sec-1-tab').innerText(),/1$/);
+ await section('oh-sec-5');
+ await page.locator('[id="oh-fees.minCommission"]').fill('');
+ await page.getByRole('button',{name:'保存设置',exact:true}).click();
+ assert.equal(await page.locator('.oh-settings-panel:visible').getAttribute('id'),'oh-sec-5');
+ assert.equal(await page.locator('[id="oh-fees.minCommission"]').evaluate(el=>el===document.activeElement),true);
+ assert.equal(await page.locator('[id="oh-fees.minCommission"]').getAttribute('aria-invalid'),'true');
+ await section('oh-sec-1');
+ assert.equal(await page.locator('[id="oh-params.pct_min"]').inputValue(),'3.05');
+ await page.getByRole('button',{name:'放弃修改',exact:true}).click();
+ await categories.getByRole('tab',{selected:true}).press('End');
+ assert.equal(await categories.getByRole('tab',{selected:true}).getAttribute('aria-controls'),'oh-data');
+ await categories.getByRole('tab',{selected:true}).press('Home');
+ assert.equal(await categories.getByRole('tab',{selected:true}).getAttribute('aria-controls'),'oh-sec-1');
+ for(const [width,scheme] of [[1440,'light'],[1024,'dark'],[768,'dark'],[390,'light']]){
+   await page.setViewportSize({width,height:1000});await page.emulateMedia({colorScheme:scheme});
+   const layout=page.locator('.oh-settings-layout');
+   assert.equal(await layout.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width>960?2:1);
+   assert.ok(await layout.evaluate(el=>el.scrollWidth<=el.clientWidth),'设置页面溢出 '+width);
+   assert.ok(await page.locator('.wb-savebar').evaluate(el=>el.scrollWidth<=el.clientWidth),'保存栏溢出 '+width);
+   await page.screenshot({path:join(output,'settings-layout-'+width+'.png')});
+ }
+ await page.setViewportSize({width:1440,height:1100});await page.emulateMedia({colorScheme:'light'});
+ await section('oh-experiments');
  const entry=page.locator('#oh-experiments');
  const filter=k=>entry.locator('[id="oh-risk.'+k+'"]');
  assert.equal(await entry.getByRole('switch').count(),3);
@@ -143,7 +213,7 @@ try{
    await page.setViewportSize({width,height});
    await entry.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
    const grid=entry.locator('.oh-entry-grid');
-   assert.equal(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width===1440?3:1);
+   assert.equal(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
    assert.ok(await entry.evaluate(el=>[el,...el.querySelectorAll('section,.oh-entry-fields,.oh-field')].every(n=>n.scrollWidth<=n.clientWidth)));
    await page.screenshot({path:join(output,'entry-filters-'+width+'.png'),clip:await entry.boundingBox()});
  }
@@ -170,6 +240,7 @@ try{
  const fundamentals=page.locator('#oh-factor-ifind_fundamentals');
  const ifind=key=>fundamentals.locator('[id="oh-params.ifind_'+key+'"]');
  const setup=fundamentals.getByRole('region',{name:'同花顺 iFinD 配置检查'});
+ await section('oh-factor-ifind_fundamentals');
  assert.match(await setup.innerText(),/技能已安装.*1\.6\.0/);
  assert.match(await setup.innerText(),/API 密钥已配置/);
  assert.equal(await setup.getByRole('button').count(),1);
@@ -179,6 +250,7 @@ try{
  assert.ok(await ifind('required').isDisabled() && await ifind('bonus').isDisabled());
  const risk=page.locator('#oh-risk'), trial=page.locator('#oh-trial'), dataCard=page.locator('#oh-data');
  const mode=page.locator('#oh-gene-mode'),days=factor.locator('[id="oh-params.limit_up_days"]');
+ await section('oh-factor-limit_up_gene');
  assert.equal(await mode.inputValue(),'bonus');
  assert.equal(await factor.getByText('采集收盘行情').count(),0);
  assert.match(await factor.innerText(),/完整覆盖\s*8 \/ 10 只/);
@@ -190,12 +262,15 @@ try{
  assert.match(await factor.innerText(),/未命中或未评估均剔除/);
  await days.fill('');
  const scoring=page.locator('[id="oh-params.scoring_version"]');
+ await section('oh-sec-2b');
  await scoring.selectOption('v1');
  assert.ok(await mode.isDisabled() && await days.isDisabled());
  assert.ok(await ifind('enabled').isDisabled());
  await scoring.selectOption('v2');
  assert.equal(await days.inputValue(),'20');
+ await section('oh-factor-limit_up_gene');
  await mode.selectOption('bonus');
+ await section('oh-risk');
  assert.equal(await risk.locator('[id="oh-risk.slippageBps"]').inputValue(),'0.05');
  assert.match(await risk.innerText(),/研究账户净资产/);
  await risk.locator('[id="oh-risk.research"]').click();
@@ -217,6 +292,7 @@ try{
    await page.setViewportSize({width,height});
    await page.emulateMedia({colorScheme:scheme});
    for(const [card,name] of [[risk,'risk-settings'],[factor,'factor-settings'],[fundamentals,'ifind-settings'],[page.locator('#oh-watch'),'watch-settings']]){
+     await section(await card.getAttribute('id'));
      await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
      assert.ok(await card.evaluate(el=>[el,...el.querySelectorAll('section,.oh-risk-inputs,.oh-field')].every(n=>n.scrollWidth<=n.clientWidth)),name+' '+width);
      await page.screenshot({path:join(output,name+'-'+width+'.png'),clip:await card.boundingBox()});
@@ -227,17 +303,21 @@ try{
  assert.equal(await page.locator('[id="oh-risk.singlePct"]').inputValue(),'0.3');
  assert.equal(await factor.locator('[id="oh-params.limit_up_days"]').inputValue(),'20');
  assert.equal(await mode.inputValue(),'bonus');
+ await section('oh-data');
  await dataCard.getByRole('button',{name:'采集收盘行情'}).click();
  await dataCard.getByText(/新增 0 条 · 重复 8 条/).waitFor();
  await dataCard.locator('input[type=file]').setInputFiles({name:'evidence.json',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify({provider:'tencent',records:[{date:'2025-12-11',code:'300099',close:11,limit_up:11}]}))});
  await dataCard.getByText(/新增 1 条/).waitFor();
+ await section('oh-factor-limit_up_gene');
  await factor.locator('[id="oh-params.limit_up_bonus"]').fill('3');
  await page.getByRole('button',{name:'保存设置',exact:true}).click();
  await page.getByText('已保存',{exact:true}).waitFor();
  assert.equal(await factor.locator('[id="oh-params.limit_up_bonus"]').inputValue(),'3');
- await page.locator('#oh-plan\\.forceExitTime').fill('99:00');await page.getByRole('button',{name:'保存设置',exact:true}).click();assert.ok((await body()).includes('参数无效'));await page.getByRole('button',{name:'放弃修改',exact:true}).click();
- await page.locator('#oh-params\\.pct_min').fill('3.1');await nav('今日工作台');await nav('策略设置');assert.equal(await page.locator('#oh-params\\.pct_min').inputValue(),'3.1');await page.getByRole('button',{name:'保存设置',exact:true}).click();await page.getByText('已保存',{exact:true}).waitFor();await page.screenshot({path:join(output,'strategy-settings.png'),fullPage:true});
+ await section('oh-sec-4');
+ await page.locator('#oh-plan\\.forceExitTime').fill('99:00');await section('oh-sec-1');await page.getByRole('button',{name:'保存设置',exact:true}).click();assert.ok((await body()).includes('参数无效'));assert.equal(await page.locator('.oh-settings-panel:visible').getAttribute('id'),'oh-sec-4');await page.getByRole('button',{name:'放弃修改',exact:true}).click();
+ await section('oh-sec-1');
+ await page.locator('#oh-params\\.pct_min').fill('3.1');await section('oh-sec-3');await nav('今日工作台');await nav('策略设置');assert.equal(await page.locator('.oh-settings-panel:visible').getAttribute('id'),'oh-sec-3');assert.equal(await page.locator('#oh-params\\.pct_min').inputValue(),'3.1');await page.getByRole('button',{name:'保存设置',exact:true}).click();await page.getByText('已保存',{exact:true}).waitFor();await page.screenshot({path:join(output,'strategy-settings.png'),fullPage:true});
  // Error states use intercepted preview RPCs, with the real workbench and SQLite backend retained.
  await nav('尾盘选股');
  let releaseScan;const scanGate=new Promise(resolve=>{releaseScan=resolve});
@@ -246,7 +326,7 @@ try{
  await nav('持仓与订单');await tab('当前持仓').click();
  const partial=async(route)=>{const payload=route.request().postDataJSON();if(payload.method!=='refreshPnl')return route.continue();await route.fulfill({json:{ok:true,value:{warnings:['部分股票估值失败'],failedCodes:['300002'],positionQuotes:[]}}});};
  await page.route('**/preview-api',partial);await page.getByRole('button',{name:'更新估值',exact:true}).click();await page.getByText('旧快照',{exact:true}).waitFor();await page.unroute('**/preview-api',partial);
- await nav('策略设置');await page.locator('#oh-params\\.pct_min').fill('3.3');
+ await nav('策略设置');await section('oh-sec-1');await page.locator('#oh-params\\.pct_min').fill('3.3');
  const conflict=async(route)=>{const payload=route.request().postDataJSON();if(payload.method!=='configure')return route.continue();await route.fulfill({json:{ok:true,value:{accepted:false}}});};
  await page.route('**/preview-api',conflict);await page.getByRole('button',{name:'保存设置',exact:true}).click();await page.getByText('保存冲突或配置只读：请放弃修改后重新编辑。',{exact:true}).waitFor();await page.unroute('**/preview-api',conflict);await page.getByRole('button',{name:'放弃修改',exact:true}).click();
  await nav('建仓计划');const candidateRow=page.locator('tbody tr').filter({hasText:'300003'});await candidateRow.getByRole('button',{name:'准备模拟买入',exact:true}).click();await page.locator('#oh-order-shares').fill('100');
@@ -256,6 +336,7 @@ try{
  await page.route('**/preview-api',expired);await page.getByRole('button',{name:'获取报价并复核',exact:true}).click();await page.getByText('报价已过期或跨日，请重新报价并复核。',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'确认模拟买入',exact:true}).isDisabled(),true);await page.getByRole('button',{name:'取消该订单',exact:true}).click();await page.unroute('**/preview-api',expired);
  // Persist a changed threshold, reload the isolated preview and compare old and new batches.
  await nav('策略设置');
+ await section('oh-experiments');
  await entry.getByRole('button',{name:'套用三组过滤预设'}).click();
  await filter('minPosition').fill('99');
  await page.getByRole('button',{name:'保存设置',exact:true}).click();
@@ -295,12 +376,15 @@ try{
    await page.getByText('已生成最新尾盘推荐',{exact:true}).waitFor();
  };
  await nav('策略设置');
+ await section('oh-sec-1');
  await page.locator('[id="oh-params.pct_min"]').fill('2.5');
+ await section('oh-factor-ifind_fundamentals');
  await ifind('enabled').click();
  await ifind('bonus').fill('7');
  await saveSettings();
  await page.reload();await page.locator('.wb-pick').first().waitFor();
  await nav('策略设置');
+ await section('oh-factor-ifind_fundamentals');
  assert.ok(await ifind('enabled').isChecked());
  assert.equal(await ifind('bonus').inputValue(),'7');
  // 浏览器内模拟真实工作台三种状态。假密钥不会发到预览服务器或同花顺。
@@ -354,6 +438,7 @@ try{
  assert.match(await page.getByRole('dialog').innerText(),/实际披露.*[\s\S]*经营现金流净额/);
  await page.getByRole('button',{name:'关闭',exact:true}).click();
  await nav('策略设置');
+ await section('oh-factor-ifind_fundamentals');
  assert.match(await fundamentals.innerText(),/支持买入\s*6 只/);
  await ifind('required').click();
  await saveSettings();
@@ -366,6 +451,7 @@ try{
  assert.match(await body(),/归母净利润同比 -12.50%/);
  await page.screenshot({path:join(output,'ifind-required.png')});
  await nav('策略设置');
+ await section('oh-factor-ifind_fundamentals');
  await ifind('enabled').click();
  await saveSettings();
  await refreshCandidates();
@@ -373,6 +459,7 @@ try{
  assert.equal(await candidates.count(),10);
  assert.equal(await candidates.filter({hasText:'iFinD'}).count(),0);
  await nav('策略设置');
+ await section('oh-watch');
  const watchSetting=key=>page.locator('[id="oh-params.watch_'+key+'"]');
  assert.ok(await watchSetting('enabled').isChecked());
  await watchSetting('turnover_min').fill('2.98');
@@ -383,6 +470,7 @@ try{
  assert.equal(await watch.locator('li').count(),1);
  assert.match(await watch.innerText(),/300012/);
  await nav('策略设置');
+ await section('oh-watch');
  await watchSetting('enabled').click();
  assert.ok(await watchSetting('turnover_min').isDisabled());
  await saveSettings();
@@ -390,5 +478,5 @@ try{
  await watchTab.waitFor({state:'detached'});
  assert.equal(await candidates.count(),10);
  await nav('今日工作台');await page.locator('#oh-workspace').selectOption('');await page.getByRole('heading',{name:'未选择工作区',exact:true}).waitFor();assert.equal(await page.locator('.wb-pick').count(),0);
- assert.deepEqual(errors,[]);console.log('workbench-browser.test.mjs: 1440/1024/768/390px、初筛分组与归因筛选、建仓过滤保存与新旧批次隔离、三只对比、分时/K线、整手校验、确认回执、T+1、历史归档、设置草稿与空工作区通过');console.log('Screenshots: '+output);
+ assert.deepEqual(errors,[]);console.log('workbench-browser.test.mjs: 宿主侧边栏按钮滚动后可点击、1440/1024/768/390px、初筛分组与归因筛选、建仓过滤保存与新旧批次隔离、三只对比、分时/K线、整手校验、确认回执、T+1、历史归档、设置草稿与空工作区通过');console.log('Screenshots: '+output);
 }catch(error){console.error((await body()).slice(-5000));console.error('page errors:',errors);await page.screenshot({path:join(output,'failure.png'),fullPage:true});throw error;}finally{await browser.close();}

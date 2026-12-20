@@ -1588,6 +1588,7 @@ export function createWorkbench(React, services) {
   }
 
   function StrategyPage({ ctx, t, data }) {
+    const layout = ctx.layout ?? ctx.get('layout');
     const fallback = React.useMemo(() => ({ getSnapshot: () => ({ ids: [], byId: {} }), subscribe: () => () => {} }), []);
     const catalog = useSnapshot(ctx.sessions?.list ?? ctx.get('sessions')?.list ?? fallback), active = useSnapshot(ctx.uiSession?.adapter?.current ?? ctx.get('uiSession')?.adapter?.current ?? fallback);
     const form = pickForm(configService(ctx)).form;
@@ -1635,6 +1636,7 @@ export function createWorkbench(React, services) {
     const historical = Boolean(screen) && (selectedId !== state.latestId || screen.tradeDate !== date());
     const canTrade = Boolean(screen) && !historical && !state.block && state.status === 'ready';
     const stage = stageChoice ?? ((state.account?.positions ?? []).some((p) => p.availableShares >= 100) ? 'execute' : 'prepare');
+    const [settingsSection, setSettingsSection] = React.useState(null);
     const navigate = (id, subtab) => { setPage(id); if (id === 'positions' && subtab) setPositionTab(subtab); if (id === 'history' && subtab) setHistoryTab(subtab); if (id === 'settings') setVisitedSettings(true); };
     const generate = async () => { try { await data.generate(); showToast('已生成最新尾盘推荐'); } catch { /* adapter publishes error */ } };
     const openOrder = (draft) => setOrderDraft({ ...draft, sessionId: current?.id, recommendationId: draft.side === 'buy' ? selectedId : undefined });
@@ -1656,10 +1658,14 @@ export function createWorkbench(React, services) {
     };
     const marketTime = screen?.top?.reduce((latest, p) => p.quote_time > latest ? p.quote_time : latest, '') || screen?.tradeDate;
     const warnings = [...new Set([...(state.warnings ?? []), ...(screen?.warnings ?? [])])];
-    return h('div', { className: 'oh-page', 'data-theme': theme }, h(StyleTag),
+    return h('div', { className: 'oh-page wb-workbench', 'data-theme': theme }, h(StyleTag),
       h('div', { className: 'wb-header-sticky' },
         h('header', { className: 'wb-global' }, h('div', { className: 'wb-global-inner' },
           h('div', { className: 'wb-row' },
+            layout?.toggleSidebar ? h(Button, {quiet:true, icon:true, sm:true, className:'wb-sidebar-toggle',
+              'aria-label':'切换侧边栏', title:'展开或收起 Harness 侧边栏', onClick:()=>layout.toggleSidebar()},
+              h('svg', {width:18, height:18, viewBox:'0 0 24 24', fill:'none', stroke:'currentColor', strokeWidth:1.7, 'aria-hidden':true},
+                h('rect', {x:3, y:4, width:18, height:16, rx:2}), h('path', {d:'M9 4v16'}))) : null,
             h('label', { htmlFor: 'oh-workspace', className: 'wb-small wb-muted' }, '工作区'),
             h('select', { id: 'oh-workspace', className: 'wb-workspace', 'aria-label': '工作区', value: current?.key ?? '', title: current?.cwd, disabled: state.busy || Boolean(orderDraft), onChange: switchWorkspace },
               h('option', { value: '' }, '请选择工作区'), workspaces.map((r) => h('option', { key: r.key, value: r.key }, r.cwd))),
@@ -1686,7 +1692,7 @@ export function createWorkbench(React, services) {
             h('span', null, '实时选股前需要完成 iFinD 配置。', ifindHelp(state.ifindSetup)),
             h(Button, {sm:true, onClick:()=>{
               navigate('settings');
-              requestAnimationFrame(()=>document.getElementById('oh-factor-ifind_fundamentals')?.scrollIntoView({block:'start'}));
+              setSettingsSection({id:'oh-factor-ifind_fundamentals'});
             }}, '前往配置 iFinD'))) : null,
         state.block && !historical && ['screen','plan','today'].includes(page)?h(Notice,null,'暂停新建仓 · '+state.block):null,
         historical ? h(Notice, null, h('div', { className: 'wb-between' },
@@ -1702,6 +1708,7 @@ export function createWorkbench(React, services) {
         current && state.account && page === 'positions' ? h(Positions, { key: current.id, state, config, data, tab: positionTab, setTab: setPositionTab, onOrder: openOrder, onReceipt: setReceipt, onToast: showToast }) : null,
         current && state.account && page === 'history' ? h(History, { key: current.id, state, data, tab: historyTab, setTab: setHistoryTab, onDetail: openDetail, onReceipt: setReceipt, onToast: showToast }) : null,
         visitedSettings || page === 'settings' ? h('div', { hidden: page !== 'settings' }, form ? h(ConfigEditor, { form, t, compact: true, served: pickForm(configService(ctx)).served, embedded: true, state: current ? state : null,
+          requestedSection:settingsSection,
           ifindTools: current && page === 'settings' ? h(IfindTools, { key: current.id, state, data }) : null,
           closingTools: current ? h(ClosingTools, { key: current.id, state, data, provider: config.market?.provider ?? 'tencent' }) : null }) : h(Notice, { tone: 'error' }, '配置服务不可用，暂时无法读取或保存策略参数。')) : null,
         h('footer', { className: 'wb-footer' }, '行情按实际日期标注 · 上海时区 CST · 模拟成交按参考报价计算 · 所有买卖逐笔确认')),

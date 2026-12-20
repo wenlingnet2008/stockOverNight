@@ -21,7 +21,7 @@ const React = {
 let plugin;
 globalThis.window = { __ModuleLoader__: { load(def) { plugin = def.factory((id) => { assert.equal(id, "react"); return React; }); } } };
 await import(new URL("../client.js", import.meta.url).href + "?test=" + Date.now());
-assert.deepEqual(plugin.inject, ["slots", "locale", "configForms", "sessions", "uiSession", "connection"]);
+assert.deepEqual(plugin.inject, ["slots", "locale", "layout", "configForms", "sessions", "uiSession", "connection"]);
 const config = { ...DEFAULT_PARAMS, risk:{...DEFAULT_PARAMS.risk,highFilter:false}, params:{...DEFAULT_PARAMS.params,watch_enabled:true}, stateDir: ".overnight-hold", capital: 100000, topN: 3, maxPositionPct: 35, cashBufferPct: 20 };
 const dir = mkdtempSync(join(tmpdir(), "overnight-client-"));
 const otherDir = mkdtempSync(join(tmpdir(), "overnight-client-other-"));
@@ -33,6 +33,7 @@ const calls = [], writes = [], services = new Map(), registrations = []; let dic
 const formSnapshot = { status: "ready", value: config, revision: 7, writable: true };
 const form = { getSnapshot: () => formSnapshot, subscribe: () => () => {}, mutate: async (ops, revision) => { writes.push({ ops, revision }); return true; } };
 const ctx = {
+  layout: { toggleSidebar() { calls.push({action:"toggleSidebar"}); } },
   effect(fn) { return fn() ?? (() => {}); }, reflect: { provide(name, service) { services.set(name, service); return () => services.delete(name); } },
   locale: { register(_ns, dict) { dictionaries = dict; }, bind: () => (key) => dictionaries.zh[key] ?? key },
   configForms: { get: () => form, describe: () => ({ getSnapshot: () => ({ view: { namespaces: [{ ns: "overnight-hold" }] } }) }) },
@@ -98,6 +99,8 @@ const draw = () => expand(main({}));
 let home=draw();
 const button=(tree,label)=>nodes(tree,(n)=>n.type==="button"&&text(n)===label)[0];
 const nav=(id)=>{const b=nodes(home,(n)=>n.props.role==="tab"&&text(n).startsWith(id))[0];assert.ok(b,id);b.props.onClick();home=draw();};
+nodes(home,n=>n.type==="button"&&n.props["aria-label"]==="切换侧边栏")[0].props.onClick();
+assert.deepEqual(calls.pop(),{action:"toggleSidebar"},"工作台按钮必须调用宿主的侧边栏切换接口");
 for(const label of ["今日工作台","尾盘选股","建仓计划","持仓与订单","复盘与历史","策略设置","Today pick","总权益","模拟账户 · 逐笔确认"])assert.ok(text(home).includes(label),label);
 assert.equal(nodes(home,(n)=>n.props.id==="oh-params.board").length,0);
 const workspaceControl=()=>nodes(home,(n)=>n.props.id==="oh-workspace")[0];
