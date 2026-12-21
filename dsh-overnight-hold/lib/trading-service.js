@@ -98,12 +98,20 @@ export class OvernightTradingService extends TypertRemoteService {
       const raw=evidenceFor(stateDir,screen)?.deepData?.[pick.full_code];
       return {pick,historical:true,kline:raw?.kline??pick.kline??[],minutes:raw?.minutes??pick.minutes??null,source:screen.source,warnings:[]};
     }
-    const options=marketOptions(params),source=options.provider==="tencent"?"腾讯财经":"KLineAPI";
+    const options={...marketOptions(params),klineFallbacks:[],minuteFallbacks:[]};
     const results=await Promise.allSettled([fetchKline(request.code,options),fetchMinutes(request.code,options)]);
     const warnings=results.filter((r)=>r.status==="rejected").map((r)=>r.reason.message);
+    const fallbackCount=Number(options.klineFallbacks.length>0)+Number(options.minuteFallbacks.length>0);
+    const source=options.provider==="klineapi"?"KLineAPI":fallbackCount===2?"同花顺":fallbackCount?"腾讯财经 + 同花顺":"腾讯财经";
     const minutes=results[1].status==="fulfilled"?results[1].value:null;
     if(minutes&&minutes.date?.replaceAll("-","")!==screen.tradeDate.replaceAll("-",""))warnings.push("分时日期与推荐日期不一致，已隐藏分时图");
-    return {pick,historical:false,kline:results[0].status==="fulfilled"?results[0].value:[],
+    const kline=results[0].status==="fulfilled"?results[0].value:[];
+    const last=kline.at(-1), close=minutes?.points.find(p=>p.time==="1500");
+    if(last?.source==="ths" && close && last.date.replaceAll("-","")===minutes.date && last.close!==close.price){
+      kline.pop();
+      warnings.push("同花顺当日日 K 与 15:00 分时收盘价不一致，已隐藏该日 K 线");
+    }
+    return {pick,historical:false,kline,
       minutes:minutes?.date?.replaceAll("-","")===screen.tradeDate.replaceAll("-","")?minutes:null,
       source,adjustment:options.provider==="tencent"?"前复权":"接口默认复权口径（未声明前复权）",warnings};
   }

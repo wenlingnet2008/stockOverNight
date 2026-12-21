@@ -4,6 +4,7 @@ import {clipEvidence} from "./archive.js";
 import { BOARD_CONFIG, INDEX_NAMES, fullCode, indexFor, limitOf, number, normDate, prepareCandidates, screenCandidates, shanghaiDate, strategyParams } from "./strategy.js";
 import { isoDay, previousTradingDays } from "./trading-calendar.js";
 import { requiredHistoryDays } from "./factors.js";
+import { thsRequest, parseThsKline, parseThsMinutes } from "./market-ths.js";
 import { buildSignedRequest, TENCENT_SIGNED_ENDPOINT } from "./tencent-signed.js";
 export class MarketDataError extends Error {
   constructor(message, retryable = true, status) {
@@ -15,10 +16,9 @@ export class MarketDataError extends Error {
 }
 const HEADERS = { "User-Agent": "Mozilla/5.0", Referer: "https://gu.qq.com/" };
 export const ENDPOINTS = {
-  quotes: "https://qt.gtimg.cn/q=", kline: "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
-  klineBackup: "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get",
-  minutes: "https://web.ifzq.gtimg.cn/appstock/app/minute/query",
-  minutesBackup: TENCENT_SIGNED_ENDPOINT,
+  quotes: "https://qt.gtimg.cn/q=",
+  kline: "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get",
+  minutes: TENCENT_SIGNED_ENDPOINT,
 };
 export async function mapLimit(items, workers, action) {
   let index = 0;
@@ -54,7 +54,7 @@ export function parseQuoteText(text, expectedCodes) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const REQUEST_INTERVAL_MS = 150, COOLDOWN_MS = 2000;
 let startQueue = Promise.resolve(), nextStart = 0;
-// 所有腾讯请求（含重试）按顺序发出，无需等待上一条响应。
+// 所有行情请求（含重试）按顺序发出，无需等待上一条响应。
 function waitForRequestSlot() {
   startQueue = startQueue.then(async () => {
     // 等待期间其他请求可能收到 429，醒来后重新检查冷却时间。
@@ -76,6 +76,7 @@ async function request(target, options, format = "json") {
       const retryable = status === 408 || status === 429 || (status >= 500 && status !== 501);
       throw new MarketDataError(`行情接口 HTTP ${status}`, retryable, status);
     }
+    if (format === "jsonp") return await response.text();
     if (format === "gbk") return new TextDecoder("gbk").decode(await response.arrayBuffer());
     if (format === "kline_day" || format === "kline_dayqfq") {
       // newfqkline 返回固定变量赋值或 JSON。只去掉预期前缀，不执行响应中的脚本。
@@ -164,28 +165,48 @@ export async function fetchKline(code, options = {}) {
   const raw = options.adjustment === "raw";
   const param = `${code},day,,,${count},${raw ? "" : "qfq"}`;
   const name = raw ? "kline_day" : "kline_dayqfq";
-  const url = `${ENDPOINTS.klineBackup}?_var=${name}&param=${param}`;
+  const url = `${ENDPOINTS.kline}?_var=${name}&param=${param}`;
+  const date = isoDay(options.tradeDate);
+  // 当日由快照补齐。历史至少要到前一交易日，不能跨过缺失的交易日拼接。
+  const previous = date && previousTradingDays(date, 1)[0];
+  const check = bars => {
+    if (previous && bars.at(-1).date < previous) throw new MarketDataError(`${code} 日K仅到 ${bars.at(-1).date}`);
+    return bars;
+  };
+  return withFallback(code, options, raw ? "raw" : "qfq",
+    async () => check(parseKline(await request(url, options, name), code, raw)),
+    async (attempt) => {
+      const target = thsRequest(code, raw ? "00" : "01", attempt ? "last320" : "last600");
+      const bars = parseThsKline(await request(() => target, options, "jsonp"), target, code);
+      return check(bars).slice(-count);
+    });
+}
+
+async function withFallback(code, options, adjustment, primary, secondary) {
   try {
-    return parseKline(await request(url, options, name), code, raw);
-  } catch (backup) {
-    if (!(backup instanceof MarketDataError)) throw backup;
-    // 优先原备用接口，首次失败回退原接口；默认两端合计最多三次。
-    const retries = Math.max(0, (options.retries ?? 2) - 1);
-    let primary;
+    return await primary();
+  } catch (error) {
+    if (!(error instanceof MarketDataError)) throw error;
+    const log = adjustment ? options.klineFallbacks : options.minuteFallbacks;
+    const kind = adjustment ? (adjustment === "raw" ? "不复权日K" : "前复权日K") : "分时";
+    let attempt = 0;
     try {
-      primary = await retry(async () => parseKline(await request(`${ENDPOINTS.kline}?param=${param}`, options), code, raw), { ...options, retries });
-    } catch (error) {
-      throw new MarketDataError(`${code} ${raw ? "不复权" : "前复权"}日K备用接口失败（${backup.message}），原接口失败（${error.message}）`, false);
+      const result = await retry(() => secondary(attempt++), {
+        ...options, retries: Math.max(0, (options.retries ?? 2) - 1),
+      });
+      log?.push({ code, ...(adjustment ? { adjustment } : {}), from: "tencent", to: "ths", reason: error.message, retries: result.retried });
+      return result.value;
+    } catch (fallback) {
+      throw new MarketDataError(`${code} ${kind}腾讯接口失败（${error.message}），同花顺接口失败（${fallback.message}）`, false);
     }
-    options.klineFallbacks?.push({ code, adjustment: raw ? "raw" : "qfq", from: "backup", to: "primary", reason: backup.message, retries: primary.retried });
-    return primary.value;
   }
 }
 // 腾讯 day 为未复权元价。保留至少五个先前成交日，避开新股上市初期。
 // 同日收盘快照有直接涨停价时优先使用。不能用 qfqday 或近似涨幅替代。
 export function tencentDailyCloses(stock, bars, date, calendars) {
   const rows = new Map(), limitPct = limitOf(stock.full_code);
-  if (stock.isST || /^(N|C)/.test(stock.name)) return rows;
+  // 同花顺没有逐日除权事件，不能当作腾讯同源涨停证据。
+  if (bars.some(b => b.source === "ths") || stock.isST || /^(N|C)/.test(stock.name)) return rows;
   const toCents = v => v > 0 && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6 ? Math.round(v * 100) : null;
   const end = isoDay(date);
   const history = [...new Map(bars.filter(b => isoDay(b.date) && isoDay(b.date) < end && b.volume > 0)
@@ -240,7 +261,7 @@ function parseSignedMinutes(payload, code, regularSessionOnly) {
   if ((fs?.fsType && fs.fsType !== "d1") || !isoDay(day?.date) || !Array.isArray(day?.pointList)) {
     throw new MarketDataError(`${code} 分时响应格式异常`, false);
   }
-  // vol 是累计手数，amt 是累计元。盘后固定价格成交只用于行情展示。
+  // vol 是累计成交量，科创板按股、其他板块按手，amt 是累计元。盘后固定价格成交只用于行情展示。
   const rows = [];
   for (const point of day.pointList) {
     const time = String(point?.tm ?? "");
@@ -253,20 +274,19 @@ function parseSignedMinutes(payload, code, regularSessionOnly) {
 }
 export async function fetchMinutes(code, options = {}) {
   code = fullCode(code);
-  try {
-    const signed = () => buildSignedRequest({ app: "wzq", code, "fs.type": "d1", needDataType: "fs,qt" });
-    return parseSignedMinutes(await request(signed, options), code, options.regularSessionOnly);
-  } catch (backup) {
-    if (!(backup instanceof MarketDataError)) throw backup;
-    const retries = Math.max(0, (options.retries ?? 2) - 1);
-    try {
-      const primary = await retry(async () => parseMinutes(await request(`${ENDPOINTS.minutes}?code=${code}`, options), code), { ...options, retries });
-      options.minuteFallbacks?.push({ code, from: "backup", to: "primary", reason: backup.message, retries: primary.retried });
-      return primary.value;
-    } catch (error) {
-      throw new MarketDataError(`${code} 分时备用接口失败（${backup.message}），原接口失败（${error.message}）`, false);
+  const signed = () => buildSignedRequest({ app: "wzq", code, "fs.type": "d1", needDataType: "fs,qt" });
+  const check = minutes => {
+    if (options.tradeDate && minutes.date !== normDate(options.tradeDate)) {
+      throw new MarketDataError(`${code} 分时日期 ${minutes.date} 与快照不一致`, false);
     }
-  }
+    return minutes;
+  };
+  return withFallback(code, options, null,
+    async () => check(parseSignedMinutes(await request(signed, options), code, options.regularSessionOnly)),
+    async () => {
+      const target = thsRequest(code);
+      return check(parseThsMinutes(await request(() => target, options, "jsonp"), target, code, options.regularSessionOnly));
+    });
 }
 export async function fetchIndexData(options = {}) {
   const codes = options.indexCodes ?? Object.keys(INDEX_NAMES), warnings = [], indexes = {};
@@ -275,7 +295,7 @@ export async function fetchIndexData(options = {}) {
   catch (error) { warnings.push(`指数快照：${error.message}`); }
   await mapLimit(codes, 3, async (code) => {
     let minutes = { date: "", points: [] };
-    try { minutes = await fetchMinutes(code, options); } catch (error) { warnings.push(error.message); }
+    try { minutes = await fetchMinutes(code, { ...options, tradeDate: quotes[code]?.[30]?.slice(0, 8) ?? options.tradeDate }); } catch (error) { warnings.push(error.message); }
     const f = quotes[code];
     indexes[code] = { code, name: INDEX_NAMES[code], price: f ? number(f[3]) : null, pct: f ? number(f[32]) : null,
       prev_close: f ? number(f[4]) : null, minutes, quote_time: f?.[30] ?? "" };
@@ -290,11 +310,12 @@ export async function preloadStudyHistory(config,day,options={}) {
   const count=Math.max(20,requiredHistoryDays(p));
   await mapLimit(candidates,4,async s=>{
     if(isoDay(s.quote_time.slice(0,8))!==day || options.stopped?.())return;
+    const klineFallbacks=[];
     const [adjusted,raw]=await Promise.allSettled([
-      fetchKline(s.full_code,options),fetchKline(s.full_code,{...options,count,adjustment:"raw"})
+      fetchKline(s.full_code,{...options,tradeDate:day,klineFallbacks}),fetchKline(s.full_code,{...options,tradeDate:day,klineFallbacks,count,adjustment:"raw"})
     ]);
     const past=r=>r.status==="fulfilled"?r.value.filter(b=>isoDay(b.date)<day):null;
-    byCode.set(s.full_code,{adjusted:past(adjusted),raw:past(raw)});
+    byCode.set(s.full_code,{adjusted:past(adjusted),raw:past(raw),klineFallbacks});
   });
   return {day,byCode};
 }
@@ -314,9 +335,11 @@ export async function screenLive(config, options = {}) {
   await mapLimit(prepared.candidates, options.deepWorkers ?? 8, async (s) => {
     const cache=options.studyHistory;
     const cached=cache && cache.day===isoDay(s.quote_time.slice(0,8))?cache.byCode.get(s.full_code):null;
-    const jobs = [cached?.adjusted?.length?cached.adjusted:fetchKline(s.full_code,klineOptions),
-      fetchMinutes(s.full_code, minuteOptions)];
-    jobs.push(cached?.raw?.length?cached.raw:fetchKline(s.full_code,{...klineOptions,count,adjustment:"raw"}));
+    const tradeDate = s.quote_time.slice(0, 8);
+    if (cached?.klineFallbacks) klineOptions.klineFallbacks.push(...cached.klineFallbacks);
+    const jobs = [cached?.adjusted?.length?cached.adjusted:fetchKline(s.full_code,{...klineOptions,tradeDate}),
+      fetchMinutes(s.full_code, {...minuteOptions,tradeDate})];
+    jobs.push(cached?.raw?.length?cached.raw:fetchKline(s.full_code,{...klineOptions,tradeDate,count,adjustment:"raw"}));
     const results = await Promise.allSettled(jobs);
     if (results[2]?.status === "fulfilled") rawDays.set(s.full_code, results[2].value);
     deepData[s.full_code] = { kline: results[0].status === "fulfilled" ? results[0].value : [], minutes: results[1].status === "fulfilled" ? results[1].value : { date: "", points: [] } };
@@ -355,13 +378,14 @@ export async function screenLive(config, options = {}) {
   const result = screenCandidates(snapshot.stocks, config, { ...options, tradeDate, indexData: indexes, deepData, loadHistory, evidence });
   result.market.kline_fallbacks = klineOptions.klineFallbacks;
   result.market.minute_fallbacks = minuteOptions.minuteFallbacks;
-  if (minuteOptions.minuteFallbacks.length) warnings.push(`腾讯分时备用接口异常，已回退原接口补齐 ${minuteOptions.minuteFallbacks.length} 个请求`);
-  if (klineOptions.klineFallbacks.length) warnings.push(`腾讯日 K 备用接口异常，已回退原接口补齐 ${klineOptions.klineFallbacks.length} 个请求`);
+  if (minuteOptions.minuteFallbacks.length) warnings.push(`腾讯分时异常，已切换同花顺补齐 ${minuteOptions.minuteFallbacks.length} 个请求`);
+  if (klineOptions.klineFallbacks.length) warnings.push(`腾讯日 K 异常，已切换同花顺补齐 ${klineOptions.klineFallbacks.length} 个请求`);
+  if (result.market.kline_fallbacks.some(r => r.adjustment === "raw")) warnings.push("同花顺不复权日 K 缺少除权事件标记，涨停与连板判断仅使用已有的同源收盘记录");
   if (snapshot.quote_fetch.partial) warnings.push(`行情不完整：${snapshot.quote_fetch.failed_batches}/${snapshot.quote_fetch.total_batches} 个批次失败，排名仅基于成功数据`);
   if (tradeDate !== shanghaiDate()) warnings.push(`当前行情属于 ${tradeDate}，不是今天的实时信号`);
   result.warnings.push(...warnings, ...deepErrors); result.market.quote_fetch = snapshot.quote_fetch;
   result.market.snapshot_received_at = snapshot.receivedAt;
   result.market.indexes = Object.values(indexes).map(({ minutes: _m, ...i }) => i);
   result.market.data_warnings = [...warnings, ...deepErrors]; result.market.flat = result.total - result.market.up - result.market.down;
-  return { ...result, source: "腾讯财经", quoteSnapshot: snapshot.stocks, evidence };
+  return { ...result, source: result.market.kline_fallbacks.length || result.market.minute_fallbacks.length ? "腾讯财经 + 同花顺" : "腾讯财经", quoteSnapshot: snapshot.stocks, evidence };
 }

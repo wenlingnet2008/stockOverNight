@@ -152,10 +152,15 @@ export function apply(ctx, config) {
       const action = args.action ?? "snapshot";
       if (action === "kline" || action === "minutes") {
         if (!args.code) throw new Error(`${action} 需要 code`);
-        if (action === "kline") return { code: args.code, source: MARKET_PROVIDERS[params.market.provider], kline: await fetchKline(args.code, { ...marketOptions(params), count: args.count }) };
+        if (action === "kline") {
+          const klineFallbacks = [];
+          const kline = await fetchKline(args.code, { ...marketOptions(params), count: args.count, klineFallbacks });
+          return { code: args.code, source: klineFallbacks.length ? "同花顺" : MARKET_PROVIDERS[params.market.provider],
+            kline, ...(klineFallbacks.length ? { kline_fallbacks: klineFallbacks } : {}) };
+        }
         const minuteFallbacks = [];
         const minutes = await fetchMinutes(args.code, { ...marketOptions(params), minuteFallbacks });
-        return { code: args.code, source: MARKET_PROVIDERS[params.market.provider], minutes, ...(minuteFallbacks.length ? { minute_fallbacks: minuteFallbacks } : {}) };
+        return { code: args.code, source: minuteFallbacks.length ? "同花顺" : MARKET_PROVIDERS[params.market.provider], minutes, ...(minuteFallbacks.length ? { minute_fallbacks: minuteFallbacks } : {}) };
       }
       if (action === "indexes") return fetchIndexData(marketOptions(params));
       if (action !== "snapshot") throw new Error("未知取数 action");

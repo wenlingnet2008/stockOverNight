@@ -20,6 +20,8 @@ export function quoteRecord(code, overrides = {}) {
   Object.assign(f, { 1: "Sample", 2: code.slice(2), 3: "20", 4: "19.2", 5: "19.5", 7: "1600", 8: "1000", 30: "20261210143300", 32: "4", 33: "20.1", 34: "19.3", 36: "10000", 37: "20000", 38: "6", 44: "100", 47: "23.04", 49: "2" }, overrides);
   return `v_${code}="${f.join("~")}";`;
 }
+// 在线请求样本覆盖到快照前一日，离线样本的日期保持原样。
+const history = kline.map((bar, i) => ({...bar, date:new Date(Date.UTC(2026, 10, 10+i)).toISOString().slice(0,10)}));
 export function marketFetch(overrides = {}) {
   return async (url) => {
     const text = String(url), parsed = new URL(text);
@@ -30,10 +32,21 @@ export function marketFetch(overrides = {}) {
       const body = codes.map((c) => quoteRecord(c, c === "sz399006" ? { 3: "100.5", 4: "100", 32: "0.5" } : {})).join("\n");
       return { ok: true, arrayBuffer: async () => new TextEncoder().encode(body).buffer };
     }
+    if (parsed.hostname === "d.10jqka.com.cn") {
+      const [, , kind, symbol] = parsed.pathname.split("/");
+      const callback = "quotebridge" + parsed.pathname.replaceAll("/", "_").slice(0, -3);
+      const index = symbol === "hs_399006";
+      const pts = index ? indexes.sz399006.minutes.points : points;
+      const data = pts.map((p,i) => [p.time,p.price,0,p.avg,(p.cum_vol-(pts[i-1]?.cum_vol??0))*100].join(",")).join(";");
+      const result = kind === "line"
+        ? { data:history.map(b=>[b.date.replaceAll("-",""),b.open,b.high,b.low,b.close,b.volume*100,0,0].join(",")).join(";") }
+        : { [symbol]:{ name:index?"创业板指":"Sample",date:"20261210",data } };
+      return new Response(callback+"("+JSON.stringify(result)+")");
+    }
     if (text.includes("fqkline")) {
       const param = parsed.searchParams.get("param"), code = param.split(",")[0];
       const key = param.endsWith(",qfq") ? "qfqday" : "day";
-      value = { data: { [code]: { [key]: kline.map((b) => [b.date, b.open, b.close, b.high, b.low, b.volume]) } } };
+      value = { data: { [code]: { [key]: history.map((b) => [b.date, b.open, b.close, b.high, b.low, b.volume]) } } };
     } else {
       const code = parsed.searchParams.get("code"), pts = code === "sz399006" ? indexes.sz399006.minutes.points : points;
       value = parsed.pathname.includes("stockinfoquery")

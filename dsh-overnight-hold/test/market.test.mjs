@@ -41,7 +41,7 @@ const partial = await fetchQuotes([code, "sz300002"], { batchSize: 1, retries: 0
 assert.equal(partial.diagnostics.failed_batches, 1); assert.equal(partial.diagnostics.partial, true);
 await assert.rejects(() => fetchQuotes([code], { retries: 0, fetch: async () => ({ ok: false, status: 403 }) }), /全部 1 个批次失败/);
 assert.deepEqual(parseKline({ data: { [code]: { qfqday: [["2026-12-01", "19", "20", "21", "18", "1000"]] } } }, code)[0], { date: "2026-12-01", open: 19, close: 20, high: 21, low: 18, volume: 1000 });
-// 原备用接口优先；两端返回结构归一后保持证券、条数和复权口径。
+// 腾讯新接口优先；两端返回结构归一后保持证券、条数和复权口径。
 const firstSix = ["2026-12-11", "36.860", "44.150", "44.150", "36.860", "46015.000"];
 const extended = ["2026-12-11", "36.86", "44.15", "44.15", "36.86", "46015.00", {}, "27.27", "19483.32", ""];
 const payload = (key, rows) => ({ code: 0, data: { [code]: { [key]: rows } } });
@@ -51,30 +51,34 @@ const endpoints = [], switches = [];
 const direct = await fetchKline(code, { count: 320, klineFallbacks:switches, fetch: async url => {
   endpoints.push(url); return proxy("qfqday", [extended], "kline_dayqfq");
 } });
-assert.deepEqual(endpoints, [ENDPOINTS.klineBackup + "?_var=kline_dayqfq&param=sz300001,day,,,320,qfq"]);
+assert.deepEqual(endpoints, [ENDPOINTS.kline + "?_var=kline_dayqfq&param=sz300001,day,,,320,qfq"]);
 assert.deepEqual(direct,parseKline(payload("qfqday",[firstSix]),code));
 assert.deepEqual(switches,[],"优选接口成功不应报告切换或主接口异常");
+const thsBar = (adj="01") => new Response("quotebridge_v6_line_hs_300001_"+adj+"_last600("+JSON.stringify({
+  data:"20261211,36.86,44.15,36.86,44.15,4601500,194833200,27.27,,0,0"
+})+");");
+const thsDirect = [{...direct[0],source:"ths"}];
 const fallbackCalls=[];
 const recoveredBars = await fetchKline(code, { count: 320, klineFallbacks:switches, fetch: async url => {
   fallbackCalls.push(url);
-  return url.startsWith(ENDPOINTS.klineBackup) ? { ok: false, status: 503 } : success(payload("qfqday",[firstSix]));
+  return url.startsWith(ENDPOINTS.kline) ? { ok: false, status: 503 } : thsBar();
 } });
-assert.deepEqual(recoveredBars,direct);
-assert.deepEqual(fallbackCalls,[endpoints[0],ENDPOINTS.kline+"?param=sz300001,day,,,320,qfq"]);
-assert.deepEqual(switches,[{code,adjustment:"qfq",from:"backup",to:"primary",reason:"行情接口 HTTP 503",retries:0}]);
+assert.deepEqual(recoveredBars,thsDirect);
+assert.deepEqual(fallbackCalls,[endpoints[0],"https://d.10jqka.com.cn/v6/line/hs_300001/01/last600.js"]);
+assert.deepEqual(switches,[{code,adjustment:"qfq",from:"tencent",to:"ths",reason:"行情接口 HTTP 503",retries:0}]);
 const rawCalls=[];
 const raw = await fetchKline(code, { adjustment: "raw", count: 26, retries: 0, fetch: async url => {
   rawCalls.push(url);
   return proxy("day", [extended, ["2026-06-30",33.3,32.29,33.3,31.86,5433,{ cqr: "2026-06-30" }]], "kline_day");
 } });
-assert.deepEqual(rawCalls,[ENDPOINTS.klineBackup+"?_var=kline_day&param=sz300001,day,,,26,"]);
+assert.deepEqual(rawCalls,[ENDPOINTS.kline+"?_var=kline_day&param=sz300001,day,,,26,"]);
 assert.equal(raw[0].corporateAction,true);
 assert.deepEqual(raw[1],direct[0]);
 const attempts=[];
 await assert.rejects(fetchKline(code,{retryDelayMs:0,fetch:async url=>{
   attempts.push(new URL(url).host);return {ok:false,status:503};
-}}),/备用接口失败.*503.*原接口失败.*503/);
-assert.deepEqual(attempts,["proxy.finance.qq.com","web.ifzq.gtimg.cn","web.ifzq.gtimg.cn"]);
+}}),/腾讯接口失败.*503.*同花顺接口失败.*503/);
+assert.deepEqual(attempts,["proxy.finance.qq.com","d.10jqka.com.cn","d.10jqka.com.cn"]);
 for(const problem of [
   async()=>{throw new DOMException("timeout","TimeoutError");},
   async()=>({ok:true,text:async()=>"<html>"}),
@@ -84,26 +88,26 @@ for(const problem of [
   const sequence=[];
   const bars=await fetchKline(code,{fetch:async url=>{
     sequence.push(new URL(url).host);
-    return url.startsWith(ENDPOINTS.klineBackup)?problem():success(payload("day",[firstSix]));
+    return url.startsWith(ENDPOINTS.kline)?problem():thsBar();
   }});
-  assert.deepEqual(sequence,["proxy.finance.qq.com","web.ifzq.gtimg.cn"]);
-  assert.deepEqual(bars,direct);
+  assert.deepEqual(sequence,["proxy.finance.qq.com","d.10jqka.com.cn"]);
+  assert.deepEqual(bars,thsDirect);
 }
-await assert.rejects(fetchKline(code,{retries:0,adjustment:"raw",fetch:async()=>success(payload("qfqday",[extended]))}),/备用接口失败.*缺少不复权.*原接口失败.*缺少不复权/);
-await assert.rejects(fetchKline(code,{retries:0,fetch:async url=>url.startsWith(ENDPOINTS.klineBackup)
+await assert.rejects(fetchKline(code,{retries:0,adjustment:"raw",fetch:async()=>success(payload("qfqday",[extended]))}),/腾讯接口失败.*缺少不复权.*同花顺接口失败.*回调不匹配/);
+await assert.rejects(fetchKline(code,{retries:0,fetch:async url=>url.startsWith(ENDPOINTS.kline)
   ?{ok:true,text:async()=>"other_variable="+JSON.stringify(payload("qfqday",[extended]))}:{ok:false,status:503}
-}),/备用接口失败.*非 JSON.*原接口失败.*503/);
+}),/腾讯接口失败.*非 JSON.*同花顺接口失败.*503/);
 const rawFallbacks=[];
 const recoveredRaw=await fetchKline(code,{adjustment:"raw",count:26,retries:0,klineFallbacks:rawFallbacks,fetch:async url=>
-  url.startsWith(ENDPOINTS.klineBackup)?{ok:false,status:501}:success(payload("day",[firstSix]))});
-assert.deepEqual(recoveredRaw,direct);
+  url.startsWith(ENDPOINTS.kline)?{ok:false,status:501}:thsBar("00")});
+assert.deepEqual(recoveredRaw,thsDirect);
 assert.equal(rawFallbacks[0].adjustment,"raw");
 const mins = parseMinutes({ data: { [code]: { data: { date: "20261210", data: ["0930 20 100 200000", "0931 21 200 410000"] } } } }, code);
 assert.equal(mins.points[0].avg, 20); assert.equal(mins.points[1].avg, 20.5); assert.equal(mins.avg_estimated, false);
 const fallback = parseMinutes({ data: { [code]: { data: { date: "20261210", data: ["0930 20 100", "0931 21 200"] } } } }, code);
 assert.equal(fallback.points[1].avg, 20.5); assert.equal(fallback.avg_estimated, true);
 assert.throws(() => parseMinutes({}, code), /分时响应格式异常/);
-// 个股和指数分时都优先原备用接口，原接口只在失败时调用。
+// 个股和指数分时都优先腾讯新接口，首次失败切换到同花顺。
 const minuteRequests = [];
 const minuteNode = { date: "20261210", data: ["0930 20 100 200000", "0931 21 200 410000"] };
 const primary501 = { ok: false, status: 501 };
@@ -121,7 +125,7 @@ const minuteResult = await fetchMinutes("688256", { retries: 0, fetch: async (ur
 assert.deepEqual(minuteResult, mins);
 assert.equal(minuteRequests.length, 1);
 const signedUrl = new URL(minuteRequests[0].url);
-assert.equal(signedUrl.origin + signedUrl.pathname, ENDPOINTS.minutesBackup);
+assert.equal(signedUrl.origin + signedUrl.pathname, ENDPOINTS.minutes);
 const signedTime = signedUrl.searchParams.get("t");
 assert.match(signedTime, /^\d{13}$/);
 const expectedRequest = buildSignedRequest({ app: "wzq", code: "sh688256", "fs.type": "d1", needDataType: "fs,qt", t: signedTime });
@@ -147,23 +151,39 @@ assert.equal((await fetchMinutes("sh600519",{regularSessionOnly:true,fetch:async
 const primaryOnly = [],minuteSwitches=[];
 assert.deepEqual(await fetchMinutes(code, { retryDelayMs: 0,minuteFallbacks:minuteSwitches,fetch: async url => {
   primaryOnly.push(new URL(url).origin+new URL(url).pathname);
-  return primaryOnly.length<3?{ok:false,status:503}:success(payload("data",minuteNode));
-} }), mins);
-assert.deepEqual(primaryOnly,[ENDPOINTS.minutesBackup,ENDPOINTS.minutes,ENDPOINTS.minutes]);
-assert.deepEqual(minuteSwitches,[{code,from:"backup",to:"primary",reason:"行情接口 HTTP 503",retries:1}]);
+  return primaryOnly.length<3?{ok:false,status:503}:new Response('quotebridge_v6_time_hs_300001_last({"hs_300001":{"date":"20261210","data":"0930,20,200000,20,10000;0931,21,210000,20.5,10000"}})');
+
+} }), {...mins,source:"ths"});
+const thsTime = "https://d.10jqka.com.cn/v6/time/hs_300001/last.js";
+assert.deepEqual(primaryOnly,[ENDPOINTS.minutes,thsTime,thsTime]);
+assert.deepEqual(minuteSwitches,[{code,from:"tencent",to:"ths",reason:"行情接口 HTTP 503",retries:1}]);
+const recordedTime = (code, data) => new Response("quotebridge_v6_time_hs_"+code+"_last("+JSON.stringify({
+  ["hs_"+code]:{date:"20261221",data}
+})+")");
+const sample = "1130,67.42,1114770,63.553,16500;1300,67.39,3468930,63.567,51500;1301,67.39,3468930,63.567,51500;1500,66.55,12251860,64.052,184100;1505,66.55,66550,64.052,1000;1530,66.55,898425,64.052,13500";
+const outage = async url => url.startsWith(ENDPOINTS.minutes) ? primary501 : recordedTime("301218",sample);
+const replay = await fetchMinutes("301218",{fetch:outage});
+assert.deepEqual(replay.points.map(p=>p.cum_vol),[165,165,680,2521,2531,2656]);
+assert.equal(replay.points[1].price,67.42);
+assert.equal((await fetchMinutes("301218",{fetch:outage,regularSessionOnly:true})).points.at(-1).time,"1500");
+await assert.rejects(fetchMinutes("301218",{fetch:outage,tradeDate:"20261222"}),/日期.*不一致/);
+await assert.rejects(fetchMinutes("301219",{fetch:outage,retries:0}),/回调不匹配/);
+const star = await fetchMinutes("688256",{fetch:async url=>url.startsWith(ENDPOINTS.minutes)?primary501:
+  recordedTime("688256","0930,940.00,18372300,940.000,19545")});
+assert.equal(star.points[0].cum_vol,19545);
 const legacyRequests = [];
 assert.deepEqual(await fetchMinutes(code, { backup: true, fetch: async url => {
   legacyRequests.push(new URL(url).origin+new URL(url).pathname);
   return success(signedMinutes(code,minuteNode.date,signedPoints));
 } }), mins);
-assert.deepEqual(legacyRequests,[ENDPOINTS.minutesBackup]);
+assert.deepEqual(legacyRequests,[ENDPOINTS.minutes]);
 for(const [response,reason] of [
-  [primary501,/备用接口失败.*501.*原接口失败.*501/],
-  [success({code:17}),/备用接口失败.*code=17.*原接口失败.*501/],
-  [success(maotai),/备用接口失败.*证券代码不匹配.*原接口失败/],
-  [success({data:{fs:{fsList:[]}}}),/备用接口失败.*分时响应格式异常.*原接口失败/],
-  [success(signedMinutes(code,minuteNode.date,[{}])),/备用接口失败.*无有效记录.*原接口失败/],
-  [{ok:true,json:async()=>{throw new SyntaxError();}},/备用接口失败.*非 JSON.*原接口失败/],
+  [primary501,/腾讯接口失败.*501.*同花顺接口失败.*501/],
+  [success({code:17}),/腾讯接口失败.*code=17.*同花顺接口失败.*501/],
+  [success(maotai),/腾讯接口失败.*证券代码不匹配.*同花顺接口失败/],
+  [success({data:{fs:{fsList:[]}}}),/腾讯接口失败.*分时响应格式异常.*同花顺接口失败/],
+  [success(signedMinutes(code,minuteNode.date,[{}])),/腾讯接口失败.*无有效记录.*同花顺接口失败/],
+  [{ok:true,json:async()=>{throw new SyntaxError();}},/腾讯接口失败.*非 JSON.*同花顺接口失败/],
 ]){
   let count=0;
   await assert.rejects(fetchMinutes(code,{retries:0,fetch:async()=>++count===1?response:primary501}),reason);
@@ -193,11 +213,11 @@ assert.ok(studyHistory.byCode.get(code).raw.length>0);
 const refresh=[];
 const cached=await screenLive(params,{studyHistory,codes:[code],tradeDate,retries:0,fetch:url=>{refresh.push(url);return fetch(url);}});
 assert.deepEqual(cached.top,live.top);
-assert.ok(refresh.some(u=>u.endsWith("q="+code))&&refresh.some(u=>u.startsWith(ENDPOINTS.minutesBackup))&&!refresh.some(u=>u.includes("fqkline")));
+assert.ok(refresh.some(u=>u.endsWith("q="+code))&&refresh.some(u=>u.startsWith(ENDPOINTS.minutes))&&!refresh.some(u=>u.includes("fqkline")));
 assert.equal(cached.evidence.study.pool[0].score,cached.top[0].score);
 assert.deepEqual(live.market.minute_fallbacks, []);
 const minuteLive=await screenLive(params,{codes:[code],tradeDate,retries:0,fetch:async url=>{
-  if(!url.startsWith(ENDPOINTS.minutesBackup))return fetch(url);
+  if(!url.startsWith(ENDPOINTS.minutes))return fetch(url);
   const value=await (await fetch(url)).json();
   value.data.fs.fsList[0].pointList.push({tm:"1530",pix:"20.05",vol:"10000",amt:"19500000"});
   return success(value);
@@ -207,19 +227,24 @@ assert.deepEqual(minuteLive.market.minute_fallbacks,[]);
 assert.deepEqual(minuteLive.market.kline_fallbacks,[]);
 assert.ok(!minuteLive.warnings.some(w=>w.includes("备用接口")||w.includes("主接口")));
 const primaryLive=await screenLive(params,{codes:[code],tradeDate,retries:0,fetch:async url=>
-  url.startsWith(ENDPOINTS.klineBackup)||url.startsWith(ENDPOINTS.minutesBackup)?{ok:false,status:503}:fetch(url)});
-assert.deepEqual(primaryLive.top,live.top);
+  url.startsWith(ENDPOINTS.kline)||url.startsWith(ENDPOINTS.minutes)?{ok:false,status:503}:fetch(url)});
+assert.equal(primaryLive.top[0].score,live.top[0].score);
+assert.deepEqual(primaryLive.top[0].kline_tail,live.top[0].kline_tail);
+assert.deepEqual(primaryLive.top[0].minute_summary,live.top[0].minute_summary);
+assert.equal(primaryLive.top[0].factors.limit_up_gene.checkedDays,0);
+assert.ok(primaryLive.warnings.some(w=>w.includes("除权事件")));
+assert.equal(primaryLive.source,"腾讯财经 + 同花顺");
 assert.equal(primaryLive.market.kline_fallbacks.length,2);
 assert.deepEqual(primaryLive.market.minute_fallbacks.map(item=>item.code),["sz399006",code]);
-assert.ok(primaryLive.market.kline_fallbacks.every(item=>item.from==="backup"&&item.to==="primary"));
-assert.ok(primaryLive.warnings.some(w=>w.includes("回退原接口补齐 2 个请求")));
+assert.ok(primaryLive.market.kline_fallbacks.every(item=>item.from==="tencent"&&item.to==="ths"));
+assert.ok(primaryLive.warnings.some(w=>w.includes("切换同花顺补齐 2 个请求")));
 const preferredCalls=[];
 await screenLive(params,{codes:[code],tradeDate,retries:0,fetch:url=>{preferredCalls.push(url);return fetch(url);}});
-assert.ok(preferredCalls.some(u=>u.startsWith(ENDPOINTS.klineBackup)));
-assert.ok(preferredCalls.some(u=>u.startsWith(ENDPOINTS.minutesBackup)));
-assert.ok(preferredCalls.every(u=>!u.startsWith(ENDPOINTS.kline)&&!u.startsWith(ENDPOINTS.minutes)),"优选成功的整轮扫描不探测原接口");
+assert.ok(preferredCalls.some(u=>u.startsWith(ENDPOINTS.kline)));
+assert.ok(preferredCalls.some(u=>u.startsWith(ENDPOINTS.minutes)));
+assert.ok(preferredCalls.every(u=>new URL(u).hostname!=="d.10jqka.com.cn"),"腾讯成功时不请求同花顺");
 const noKline = await screenLive({ ...params, params: { ...params.params, s6_required: true } }, { codes: [code], tradeDate, retries: 0,
-  fetch: async (url) => String(url).includes("fqkline") ? { ok: false, status: 503 } : fetch(url) });
+  fetch: async (url) => (String(url).includes("fqkline") || String(url).includes("/v6/line/")) ? { ok: false, status: 503 } : fetch(url) });
 assert.equal(noKline.top.length, 0); assert.ok(noKline.warnings.some((w) => w.includes("HTTP 503"))); assert.ok(noKline.rejected[0].reasons.some((r) => r.includes("⑥")));
 const livePartial = await screenLive(params, { codes: [code, "sz300002"], tradeDate, retries: 0, batchSize: 1,
   fetch: async (url) => String(url).endsWith("q=sz300002") ? { ok: false, status: 503 } : fetch(url) });

@@ -229,11 +229,13 @@ overnight_journal { action: "stats" }
 
 ## 行情数据与离线契约
 
-默认行情源为 **腾讯财经**，无需配置 API Key。在「参数设置 → 行情接口」切换 腾讯财经 / KLineAPI，保存由 `configForms` 完成，对应 `market.provider`；首页不再提供行情源选择。运行中的工具、推荐生成、模拟订单复核和估值更新都读取最新配置；首次升级仍需重启插件。历史推荐保留实际来源，切换不会改写旧记录；进行中的扫描固定一个源，失败时明确报告，不自动拼接两家数据。
+默认行情源为 **腾讯财经**，无需配置 API Key。在「参数设置 → 行情接口」切换 腾讯财经 / KLineAPI，保存由 `configForms` 完成，对应 `market.provider`；首页不再提供行情源选择。运行中的工具、推荐生成、模拟订单复核和估值更新都读取最新配置；首次升级仍需重启插件。历史推荐保留实际来源，切换不会改写旧记录；扫描期间固定行情配置，腾讯模式下允许日 K 和分时按请求切换到同花顺。
 
-腾讯日 K 优先请求原备用接口 `proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get`。首次发生 HTTP 错误、超时、解析失败或无有效日 K 时，回退 `web.ifzq.gtimg.cn/appstock/app/fqkline/get`，保持证券、条数和复权参数一致。优选接口成功时不探测原接口。默认首次请求加回退最多三次（原接口最多两次），配置零重试时仍允许回退一次。请求继续遵守 150 ms 全局间隔及 429 冷却 2 秒。`market.kline_fallbacks` 记录实际回退的证券、复权类型、原因、重试次数和 `from: backup / to: primary`，正常使用优选接口不产生异常提示。快照接口保持原路径。
+腾讯日 K 使用 `proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get`，个股和指数分时使用 `proxy.finance.qq.com/cgi/cgi-bin/stockinfoquery/fs/app/get`。遇到 HTTP 错误、超时、无效响应或分时日期与快照不符时，立即改用同花顺公开接口。默认每项先请求一次腾讯，再最多请求两次同花顺。零重试仍可切换一次。请求间隔 150 ms，遇到 429 冷却 2 秒。全板、指数快照和下单报价仍取自腾讯。
 
-腾讯个股和指数分时优先使用原备用接口 `proxy.finance.qq.com/cgi/cgi-bin/stockinfoquery/fs/app/get`，复用 `lib/tencent-signed.js` 的既有请求实现。首次请求失败或返回无效数据时，回退 `web.ifzq.gtimg.cn/appstock/app/minute/query`；请求次数上限与日 K 相同。两端都失败时报告各自原因。直接查询保留盘后固定价格成交，选股裁切到快照时点且不超过 15:00。`market.minute_fallbacks` 和分时查询结果中的 `minute_fallbacks` 只记录实际回退原接口的情况，并明确标注方向。
+同花顺日 K 使用 `v6/line/hs_{代码}/{01 或 00}/last600.js`，前复权和不复权分开获取。推荐时用快照重建当日 K 线。由于同花顺缺少逐日除权事件标记，涨停与连板判断只采用已有的同源收盘记录。分时使用 `v6/time/hs_{代码}/last.js`，若 13:00 与 13:01 全部行情字段重复，13:00 沿用午休前状态。盘后按累计量处理，推荐截到快照时点且最晚 15:00。成交量与腾讯快照对齐，科创板用股，主板和创业板用手。
+
+`market.kline_fallbacks` 和 `market.minute_fallbacks` 记录成功切换的证券、原因、重试次数和方向（`tencent` → `ths`）。两端都失败时报告各自原因。
 
 KLineAPI 密钥仅由宿主读取，不写入插件配置、推荐记录或浏览器。优先 `KLINEAPI_KEY`，其次 `KLINEAPI_KEY_FILE` 指向含 `KLINEAPI_KEY=...` 的文件；未指定文件时依次读取 `~/.config/klineapi/.env`、`~/.codex/skills/klineapi/.env`、`~/.agents/skills/klineapi/.env`。已有技能密钥可复用。401为密钥无效、403为套餐权限不足、429为额度/频率限制；不会把权限拒绝当成无行情。未配置时可直接切回腾讯财经。
 

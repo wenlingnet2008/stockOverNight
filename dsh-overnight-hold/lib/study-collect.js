@@ -89,10 +89,10 @@ export async function collectStudy(dir,config,options={},now=new Date().toISOStr
         const bar=bars.find(b=>isoDay(b.date)===date&&b.volume>0);
         const final=date<today||clock>="1505";
         if(bar){
-          const raw=provider==="tencent";
+          const raw=provider==="tencent" && bar.source!=="ths";
           storePrice(db,provider,job.code,date,{
             open:cents(bar.open),close:final?cents(bar.close):null,corporateAction:bar.corporateAction,
-            final,raw,unverified:!raw,barSource:raw?"raw-day":"default-day"
+            final,raw,unverified:!raw,barSource:bar.source==="ths"?"ths-day":raw?"raw-day":"default-day"
           },now);
         }
         if(q){
