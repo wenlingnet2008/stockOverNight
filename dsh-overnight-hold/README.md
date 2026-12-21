@@ -231,9 +231,9 @@ overnight_journal { action: "stats" }
 
 默认行情源为 **腾讯财经**，无需配置 API Key。在「参数设置 → 行情接口」切换 腾讯财经 / KLineAPI，保存由 `configForms` 完成，对应 `market.provider`；首页不再提供行情源选择。运行中的工具、推荐生成、模拟订单复核和估值更新都读取最新配置；首次升级仍需重启插件。历史推荐保留实际来源，切换不会改写旧记录；进行中的扫描固定一个源，失败时明确报告，不自动拼接两家数据。
 
-腾讯日 K 优先请求 `web.ifzq.gtimg.cn/appstock/app/fqkline/get`。主接口首次返回 HTTP 错误、超时、响应无法解析或无有效日 K 时，自动改用 `proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get`，沿用原证券、条数和复权参数。正常时只请求主接口。每次默认合计最多请求三次，所有请求沿用 150 ms 全局间隔，遇到 429 仍冷却 2 秒。推荐记录中的 `market.kline_fallbacks` 保存成功切换的证券、复权类型、主接口错误和备用重试次数。两边都失败时报告两处错误。快照接口保持原路径。
+腾讯日 K 优先请求原备用接口 `proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get`。首次发生 HTTP 错误、超时、解析失败或无有效日 K 时，回退 `web.ifzq.gtimg.cn/appstock/app/fqkline/get`，保持证券、条数和复权参数一致。优选接口成功时不探测原接口。默认首次请求加回退最多三次（原接口最多两次），配置零重试时仍允许回退一次。请求继续遵守 150 ms 全局间隔及 429 冷却 2 秒。`market.kline_fallbacks` 记录实际回退的证券、复权类型、原因、重试次数和 `from: backup / to: primary`，正常使用优选接口不产生异常提示。快照接口保持原路径。
 
-腾讯个股和指数分时优先请求 `web.ifzq.gtimg.cn/appstock/app/minute/query`。仅当主接口返回 HTTP 501 时，才调用 `lib/tencent-signed.js` 为同一证券生成 `proxy.finance.qq.com/cgi/cgi-bin/stockinfoquery/fs/app/get` 的当日分时请求。备用请求沿用全局限速、超时和 429 冷却设置，每次重试重新签名。直接查询保留盘后固定价格成交，选股只使用截至 15:00 的备用分时数据。推荐记录的 `market.minute_fallbacks` 和分时查询结果中的 `minute_fallbacks` 保存切换成功的证券、原因和备用重试次数。
+腾讯个股和指数分时优先使用原备用接口 `proxy.finance.qq.com/cgi/cgi-bin/stockinfoquery/fs/app/get`，复用 `lib/tencent-signed.js` 的既有请求实现。首次请求失败或返回无效数据时，回退 `web.ifzq.gtimg.cn/appstock/app/minute/query`；请求次数上限与日 K 相同。两端都失败时报告各自原因。直接查询保留盘后固定价格成交，选股裁切到快照时点且不超过 15:00。`market.minute_fallbacks` 和分时查询结果中的 `minute_fallbacks` 只记录实际回退原接口的情况，并明确标注方向。
 
 KLineAPI 密钥仅由宿主读取，不写入插件配置、推荐记录或浏览器。优先 `KLINEAPI_KEY`，其次 `KLINEAPI_KEY_FILE` 指向含 `KLINEAPI_KEY=...` 的文件；未指定文件时依次读取 `~/.config/klineapi/.env`、`~/.codex/skills/klineapi/.env`、`~/.agents/skills/klineapi/.env`。已有技能密钥可复用。401为密钥无效、403为套餐权限不足、429为额度/频率限制；不会把权限拒绝当成无行情。未配置时可直接切回腾讯财经。
 

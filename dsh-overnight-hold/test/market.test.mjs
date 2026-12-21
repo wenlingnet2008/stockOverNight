@@ -41,65 +41,69 @@ const partial = await fetchQuotes([code, "sz300002"], { batchSize: 1, retries: 0
 assert.equal(partial.diagnostics.failed_batches, 1); assert.equal(partial.diagnostics.partial, true);
 await assert.rejects(() => fetchQuotes([code], { retries: 0, fetch: async () => ({ ok: false, status: 403 }) }), /全部 1 个批次失败/);
 assert.deepEqual(parseKline({ data: { [code]: { qfqday: [["2026-12-01", "19", "20", "21", "18", "1000"]] } } }, code)[0], { date: "2026-12-01", open: 19, close: 20, high: 21, low: 18, volume: 1000 });
-// 使用腾讯两种线上结构。备用多出空对象、换手率和金额，归一后应与原来六列一致。
+// 原备用接口优先；两端返回结构归一后保持证券、条数和复权口径。
 const firstSix = ["2026-12-11", "36.860", "44.150", "44.150", "36.860", "46015.000"];
 const extended = ["2026-12-11", "36.86", "44.15", "44.15", "36.86", "46015.00", {}, "27.27", "19483.32", ""];
 const payload = (key, rows) => ({ code: 0, data: { [code]: { [key]: rows } } });
 const success = data => ({ ok: true, json: async () => data, text: async () => JSON.stringify(data) });
 const proxy = (key, rows, name) => ({ ok: true, text: async () => name + "=" + JSON.stringify(payload(key, rows)) + ";" });
-const endpoints = [];
-const direct = await fetchKline(code, { count: 320, fetch: async url => {
-  endpoints.push(url); return success(payload("qfqday", [firstSix]));
+const endpoints = [], switches = [];
+const direct = await fetchKline(code, { count: 320, klineFallbacks:switches, fetch: async url => {
+  endpoints.push(url); return proxy("qfqday", [extended], "kline_dayqfq");
 } });
-assert.deepEqual(endpoints, [ENDPOINTS.kline + "?param=sz300001,day,,,320,qfq"]);
-const recoveredBars = await fetchKline(code, { count: 320, fetch: async url => {
-  endpoints.push(url);
-  return url.startsWith(ENDPOINTS.klineBackup) ? proxy("qfqday", [extended], "kline_dayqfq") : { ok: false, status: 501 };
+assert.deepEqual(endpoints, [ENDPOINTS.klineBackup + "?_var=kline_dayqfq&param=sz300001,day,,,320,qfq"]);
+assert.deepEqual(direct,parseKline(payload("qfqday",[firstSix]),code));
+assert.deepEqual(switches,[],"优选接口成功不应报告切换或主接口异常");
+const fallbackCalls=[];
+const recoveredBars = await fetchKline(code, { count: 320, klineFallbacks:switches, fetch: async url => {
+  fallbackCalls.push(url);
+  return url.startsWith(ENDPOINTS.klineBackup) ? { ok: false, status: 503 } : success(payload("qfqday",[firstSix]));
 } });
-assert.deepEqual(recoveredBars, direct);
-assert.deepEqual(endpoints.slice(1), [endpoints[0], ENDPOINTS.klineBackup + "?_var=kline_dayqfq&param=sz300001,day,,,320,qfq"]);
-const switches = [];
-const raw = await fetchKline(code, { adjustment: "raw", count: 26, retries: 0, klineFallbacks: switches, fetch: async url => {
-  if (url.startsWith(ENDPOINTS.kline)) return success(payload("day", []));
-  assert.equal(url, ENDPOINTS.klineBackup + "?_var=kline_day&param=sz300001,day,,,26,");
+assert.deepEqual(recoveredBars,direct);
+assert.deepEqual(fallbackCalls,[endpoints[0],ENDPOINTS.kline+"?param=sz300001,day,,,320,qfq"]);
+assert.deepEqual(switches,[{code,adjustment:"qfq",from:"backup",to:"primary",reason:"行情接口 HTTP 503",retries:0}]);
+const rawCalls=[];
+const raw = await fetchKline(code, { adjustment: "raw", count: 26, retries: 0, fetch: async url => {
+  rawCalls.push(url);
   return proxy("day", [extended, ["2026-06-30",33.3,32.29,33.3,31.86,5433,{ cqr: "2026-06-30" }]], "kline_day");
 } });
-assert.equal(raw[0].corporateAction, true);
-assert.deepEqual(raw[1], direct[0]);
-assert.equal(switches.length, 1);
-assert.equal(switches[0].adjustment, "raw");
-const attempts = [];
-await assert.rejects(fetchKline(code, { retryDelayMs: 0, fetch: async url => {
-  attempts.push(new URL(url).host);
-  return { ok: false, status: 503 };
-} }), /主接口失败.*503.*备用接口失败.*503/);
-assert.deepEqual(attempts, ["web.ifzq.gtimg.cn", "proxy.finance.qq.com", "proxy.finance.qq.com"]);
-for (const problem of [
-  async () => { throw new DOMException("timeout", "TimeoutError"); },
-  async () => ({ ok: true, json: async () => JSON.parse("<html>") }),
-  async () => success({ code: 1, data: {} }),
-  async () => success(payload("qfqday", [["invalid",0,0,0,0,0]])),
-]) {
-  const sequence = [];
-  const bars = await fetchKline(code, { fetch: async url => {
+assert.deepEqual(rawCalls,[ENDPOINTS.klineBackup+"?_var=kline_day&param=sz300001,day,,,26,"]);
+assert.equal(raw[0].corporateAction,true);
+assert.deepEqual(raw[1],direct[0]);
+const attempts=[];
+await assert.rejects(fetchKline(code,{retryDelayMs:0,fetch:async url=>{
+  attempts.push(new URL(url).host);return {ok:false,status:503};
+}}),/备用接口失败.*503.*原接口失败.*503/);
+assert.deepEqual(attempts,["proxy.finance.qq.com","web.ifzq.gtimg.cn","web.ifzq.gtimg.cn"]);
+for(const problem of [
+  async()=>{throw new DOMException("timeout","TimeoutError");},
+  async()=>({ok:true,text:async()=>"<html>"}),
+  async()=>success({code:1,data:{}}),
+  async()=>success(payload("qfqday",[["invalid",0,0,0,0,0]])),
+]){
+  const sequence=[];
+  const bars=await fetchKline(code,{fetch:async url=>{
     sequence.push(new URL(url).host);
-    return url.startsWith(ENDPOINTS.kline) ? problem() : success(payload("day", [extended]));
-  } });
-  assert.deepEqual(sequence, ["web.ifzq.gtimg.cn", "proxy.finance.qq.com"]);
-  assert.deepEqual(bars, direct);
+    return url.startsWith(ENDPOINTS.klineBackup)?problem():success(payload("day",[firstSix]));
+  }});
+  assert.deepEqual(sequence,["proxy.finance.qq.com","web.ifzq.gtimg.cn"]);
+  assert.deepEqual(bars,direct);
 }
-await assert.rejects(fetchKline(code, { retries: 0, adjustment: "raw", fetch: async url =>
-  url.startsWith(ENDPOINTS.kline) ? { ok: false, status: 501 } : proxy("qfqday", [extended], "kline_day")
-}), /主接口失败.*501.*备用接口失败.*缺少不复权/);
-await assert.rejects(fetchKline(code, { retries: 0, fetch: async url =>
-  url.startsWith(ENDPOINTS.kline) ? { ok: false, status: 503 } : {ok:true, text:async()=> "other_variable=" + JSON.stringify(payload("qfqday", [extended]))}
-}), /主接口失败.*503.*备用接口失败.*非 JSON/);
+await assert.rejects(fetchKline(code,{retries:0,adjustment:"raw",fetch:async()=>success(payload("qfqday",[extended]))}),/备用接口失败.*缺少不复权.*原接口失败.*缺少不复权/);
+await assert.rejects(fetchKline(code,{retries:0,fetch:async url=>url.startsWith(ENDPOINTS.klineBackup)
+  ?{ok:true,text:async()=>"other_variable="+JSON.stringify(payload("qfqday",[extended]))}:{ok:false,status:503}
+}),/备用接口失败.*非 JSON.*原接口失败.*503/);
+const rawFallbacks=[];
+const recoveredRaw=await fetchKline(code,{adjustment:"raw",count:26,retries:0,klineFallbacks:rawFallbacks,fetch:async url=>
+  url.startsWith(ENDPOINTS.klineBackup)?{ok:false,status:501}:success(payload("day",[firstSix]))});
+assert.deepEqual(recoveredRaw,direct);
+assert.equal(rawFallbacks[0].adjustment,"raw");
 const mins = parseMinutes({ data: { [code]: { data: { date: "20261210", data: ["0930 20 100 200000", "0931 21 200 410000"] } } } }, code);
 assert.equal(mins.points[0].avg, 20); assert.equal(mins.points[1].avg, 20.5); assert.equal(mins.avg_estimated, false);
 const fallback = parseMinutes({ data: { [code]: { data: { date: "20261210", data: ["0930 20 100", "0931 21 200"] } } } }, code);
 assert.equal(fallback.points[1].avg, 20.5); assert.equal(fallback.avg_estimated, true);
 assert.throws(() => parseMinutes({}, code), /分时响应格式异常/);
-// 分时只对 HTTP 501 切换，保持请求代码、返回结构和时间戳签名一致。
+// 个股和指数分时都优先原备用接口，原接口只在失败时调用。
 const minuteRequests = [];
 const minuteNode = { date: "20261210", data: ["0930 20 100 200000", "0931 21 200 410000"] };
 const primary501 = { ok: false, status: 501 };
@@ -112,18 +116,17 @@ const signedPoints = [
 ];
 const minuteResult = await fetchMinutes("688256", { retries: 0, fetch: async (url, init) => {
   minuteRequests.push({ url, headers: init.headers });
-  return minuteRequests.length === 1 ? primary501 : success(signedMinutes("sh688256", minuteNode.date, signedPoints));
+  return success(signedMinutes("sh688256", minuteNode.date, signedPoints));
 } });
 assert.deepEqual(minuteResult, mins);
-assert.equal(minuteRequests.length, 2);
-assert.equal(minuteRequests[0].url, ENDPOINTS.minutes + "?code=sh688256");
-const signedUrl = new URL(minuteRequests[1].url);
+assert.equal(minuteRequests.length, 1);
+const signedUrl = new URL(minuteRequests[0].url);
 assert.equal(signedUrl.origin + signedUrl.pathname, ENDPOINTS.minutesBackup);
 const signedTime = signedUrl.searchParams.get("t");
 assert.match(signedTime, /^\d{13}$/);
 const expectedRequest = buildSignedRequest({ app: "wzq", code: "sh688256", "fs.type": "d1", needDataType: "fs,qt", t: signedTime });
-assert.deepEqual(minuteRequests[1], { url: expectedRequest.url, headers: expectedRequest.headers });
-// 线上样本摘录。午休后累计量延续，15:00 后的固定价格成交只在直接查询保留。
+assert.deepEqual(minuteRequests[0], { url: expectedRequest.url, headers: expectedRequest.headers });
+// 线上样本摘录。直接查询保留盘后点，选股仅取普通交易时段。
 const maotai = signedMinutes("sh600519", "20261214", [
   { tm: "0930", pix: "1535.00", vol: "379", amt: "58176500.00" },
   { tm: "0931", pix: "1547.50", vol: "1672", amt: "257076516.63" },
@@ -132,8 +135,7 @@ const maotai = signedMinutes("sh600519", "20261214", [
   { tm: "1500", pix: "1539.80", vol: "27609", amt: "4262716553.57" },
   { tm: "1530", pix: "1539.80", vol: "27623", amt: "4264872273.49" },
 ]);
-const sampleMinutes = await fetchMinutes("sh600519", { fetch: async url =>
-  url.startsWith(ENDPOINTS.minutes) ? primary501 : success(maotai) });
+const sampleMinutes = await fetchMinutes("sh600519", { fetch: async()=>success(maotai) });
 assert.equal(sampleMinutes.date, "20261214");
 assert.equal(sampleMinutes.avg_estimated, false);
 assert.equal(sampleMinutes.points.length, 6);
@@ -141,39 +143,31 @@ assert.deepEqual(sampleMinutes.points[0], { time: "0930", price: 1535, cum_vol: 
 assert.ok(Math.abs(sampleMinutes.points[1].avg - 257076516.63 / 167200) < 1e-9);
 assert.equal(sampleMinutes.points[3].cum_vol, 17143);
 assert.equal(sampleMinutes.points.at(-1).cum_vol, 27623);
-const primaryOnly = [];
-assert.deepEqual(await fetchMinutes(code, { retryDelayMs: 0, fetch: async url => {
-  primaryOnly.push(url);
-  return primaryOnly.length === 1 ? { ok: false, status: 503 } : success(payload("data", minuteNode));
+assert.equal((await fetchMinutes("sh600519",{regularSessionOnly:true,fetch:async()=>success(maotai)})).points.length,5);
+const primaryOnly = [],minuteSwitches=[];
+assert.deepEqual(await fetchMinutes(code, { retryDelayMs: 0,minuteFallbacks:minuteSwitches,fetch: async url => {
+  primaryOnly.push(new URL(url).origin+new URL(url).pathname);
+  return primaryOnly.length<3?{ok:false,status:503}:success(payload("data",minuteNode));
 } }), mins);
-assert.deepEqual(primaryOnly, Array(2).fill(ENDPOINTS.minutes + "?code=" + code));
-// 旧调用方即使仍携带已移除的参数，也必须先请求主接口。
+assert.deepEqual(primaryOnly,[ENDPOINTS.minutesBackup,ENDPOINTS.minutes,ENDPOINTS.minutes]);
+assert.deepEqual(minuteSwitches,[{code,from:"backup",to:"primary",reason:"行情接口 HTTP 503",retries:1}]);
 const legacyRequests = [];
 assert.deepEqual(await fetchMinutes(code, { backup: true, fetch: async url => {
-  legacyRequests.push(url);
-  return success(payload("data", minuteNode));
+  legacyRequests.push(new URL(url).origin+new URL(url).pathname);
+  return success(signedMinutes(code,minuteNode.date,signedPoints));
 } }), mins);
-assert.deepEqual(legacyRequests, [ENDPOINTS.minutes + "?code=" + code]);
-const backupRequests = [];
-assert.deepEqual(await fetchMinutes(code, { retryDelayMs: 0, fetch: async url => {
-  backupRequests.push(new URL(url));
-  if (backupRequests.length === 1) return primary501;
-  if (backupRequests.length === 2) return { ok: false, status: 503 };
-  return success(signedMinutes(code, minuteNode.date, signedPoints));
-} }), mins);
-assert.equal(backupRequests.length, 3);
-assert.ok(backupRequests.slice(1).every(url => url.pathname === new URL(ENDPOINTS.minutesBackup).pathname));
-assert.notEqual(backupRequests[1].searchParams.get("t"), backupRequests[2].searchParams.get("t"));
-for (const [response, reason] of [
-  [primary501, /主接口失败.*501.*备用接口失败.*501/],
-  [success({ code: 17 }), /主接口失败.*501.*备用接口失败.*code=17/],
-  [success(maotai), /证券代码不匹配/],
-  [success({ data: { fs: { fsList: [] } } }), /分时响应格式异常/],
-  [success(signedMinutes(code, minuteNode.date, [{}])), /主接口失败.*501.*备用接口失败.*无有效记录/],
-]) {
-  let count = 0;
-  await assert.rejects(fetchMinutes(code, { fetch: async () => ++count === 1 ? primary501 : response }), reason);
-  assert.equal(count, 2);
+assert.deepEqual(legacyRequests,[ENDPOINTS.minutesBackup]);
+for(const [response,reason] of [
+  [primary501,/备用接口失败.*501.*原接口失败.*501/],
+  [success({code:17}),/备用接口失败.*code=17.*原接口失败.*501/],
+  [success(maotai),/备用接口失败.*证券代码不匹配.*原接口失败/],
+  [success({data:{fs:{fsList:[]}}}),/备用接口失败.*分时响应格式异常.*原接口失败/],
+  [success(signedMinutes(code,minuteNode.date,[{}])),/备用接口失败.*无有效记录.*原接口失败/],
+  [{ok:true,json:async()=>{throw new SyntaxError();}},/备用接口失败.*非 JSON.*原接口失败/],
+]){
+  let count=0;
+  await assert.rejects(fetchMinutes(code,{retries:0,fetch:async()=>++count===1?response:primary501}),reason);
+  assert.equal(count,2);
 }
 const params = { ...DEFAULT_PARAMS, market: { provider: "tencent" }, topN: 3, capital: 100000, cashBufferPct: 20, maxPositionPct: 35 };
 const live = await screenLive(params, { fetch, codes: [code], tradeDate, retries: 0 });
@@ -199,35 +193,31 @@ assert.ok(studyHistory.byCode.get(code).raw.length>0);
 const refresh=[];
 const cached=await screenLive(params,{studyHistory,codes:[code],tradeDate,retries:0,fetch:url=>{refresh.push(url);return fetch(url);}});
 assert.deepEqual(cached.top,live.top);
-assert.ok(refresh.some(u=>u.endsWith("q="+code))&&refresh.some(u=>u.includes("minute"))&&!refresh.some(u=>u.includes("fqkline")));
+assert.ok(refresh.some(u=>u.endsWith("q="+code))&&refresh.some(u=>u.startsWith(ENDPOINTS.minutesBackup))&&!refresh.some(u=>u.includes("fqkline")));
 assert.equal(cached.evidence.study.pool[0].score,cached.top[0].score);
 assert.deepEqual(live.market.minute_fallbacks, []);
-const minuteLive = await screenLive(params, { codes: [code], tradeDate, retries: 0, fetch: async url => {
-  if (url.startsWith(ENDPOINTS.minutes)) return primary501;
-  if (!url.startsWith(ENDPOINTS.minutesBackup)) return fetch(url);
-  const symbol = new URL(url).searchParams.get("code");
-  const original = await (await fetch(ENDPOINTS.minutes + "?code=" + symbol)).json();
-  const node = original.data[symbol].data;
-  const points = node.data.map(row => {
-    const [tm, pix, vol, amt] = row.split(" ");
-    return { tm, pix, vol, amt };
-  });
-  points.push({ tm: "1530", pix: "20.05", vol: "10000", amt: "19500000" });
-  return success(signedMinutes(symbol, node.date, points));
-} });
-assert.deepEqual(minuteLive.top, live.top);
-assert.deepEqual(minuteLive.market.minute_fallbacks.map(item => item.code), ["sz399006", code]);
-const backupLive = await screenLive(params, { codes: [code], tradeDate, retries: 0, fetch: async url => {
-  if (url.startsWith(ENDPOINTS.kline)) return { ok: false, status: 501 };
-  if (url.startsWith(ENDPOINTS.klineBackup)) {
-    const value = await (await fetch(url)).json();
-    return { ok: true, text: async () => new URL(url).searchParams.get("_var") + "=" + JSON.stringify(value) };
-  }
-  return fetch(url);
-} });
-assert.deepEqual(backupLive.top, live.top);
-assert.equal(backupLive.market.kline_fallbacks.length, 2);
-assert.ok(backupLive.warnings.some(w => w.includes("备用接口补齐 2 个请求")));
+const minuteLive=await screenLive(params,{codes:[code],tradeDate,retries:0,fetch:async url=>{
+  if(!url.startsWith(ENDPOINTS.minutesBackup))return fetch(url);
+  const value=await (await fetch(url)).json();
+  value.data.fs.fsList[0].pointList.push({tm:"1530",pix:"20.05",vol:"10000",amt:"19500000"});
+  return success(value);
+}});
+assert.deepEqual(minuteLive.top,live.top);
+assert.deepEqual(minuteLive.market.minute_fallbacks,[]);
+assert.deepEqual(minuteLive.market.kline_fallbacks,[]);
+assert.ok(!minuteLive.warnings.some(w=>w.includes("备用接口")||w.includes("主接口")));
+const primaryLive=await screenLive(params,{codes:[code],tradeDate,retries:0,fetch:async url=>
+  url.startsWith(ENDPOINTS.klineBackup)||url.startsWith(ENDPOINTS.minutesBackup)?{ok:false,status:503}:fetch(url)});
+assert.deepEqual(primaryLive.top,live.top);
+assert.equal(primaryLive.market.kline_fallbacks.length,2);
+assert.deepEqual(primaryLive.market.minute_fallbacks.map(item=>item.code),["sz399006",code]);
+assert.ok(primaryLive.market.kline_fallbacks.every(item=>item.from==="backup"&&item.to==="primary"));
+assert.ok(primaryLive.warnings.some(w=>w.includes("回退原接口补齐 2 个请求")));
+const preferredCalls=[];
+await screenLive(params,{codes:[code],tradeDate,retries:0,fetch:url=>{preferredCalls.push(url);return fetch(url);}});
+assert.ok(preferredCalls.some(u=>u.startsWith(ENDPOINTS.klineBackup)));
+assert.ok(preferredCalls.some(u=>u.startsWith(ENDPOINTS.minutesBackup)));
+assert.ok(preferredCalls.every(u=>!u.startsWith(ENDPOINTS.kline)&&!u.startsWith(ENDPOINTS.minutes)),"优选成功的整轮扫描不探测原接口");
 const noKline = await screenLive({ ...params, params: { ...params.params, s6_required: true } }, { codes: [code], tradeDate, retries: 0,
   fetch: async (url) => String(url).includes("fqkline") ? { ok: false, status: 503 } : fetch(url) });
 assert.equal(noKline.top.length, 0); assert.ok(noKline.warnings.some((w) => w.includes("HTTP 503"))); assert.ok(noKline.rejected[0].reasons.some((r) => r.includes("⑥")));

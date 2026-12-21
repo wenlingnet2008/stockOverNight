@@ -163,22 +163,22 @@ export async function fetchKline(code, options = {}) {
   if (!Number.isInteger(count) || count < 20 || count > 320) throw new Error("日K数量必须是 20–320 的整数");
   const raw = options.adjustment === "raw";
   const param = `${code},day,,,${count},${raw ? "" : "qfq"}`;
+  const name = raw ? "kline_day" : "kline_dayqfq";
+  const url = `${ENDPOINTS.klineBackup}?_var=${name}&param=${param}`;
   try {
-    return parseKline(await request(`${ENDPOINTS.kline}?param=${param}`, options), code, raw);
-  } catch (primary) {
-    if (!(primary instanceof MarketDataError)) throw primary;
-    const name = raw ? "kline_day" : "kline_dayqfq";
-    const url = `${ENDPOINTS.klineBackup}?_var=${name}&param=${param}`;
-    // 主接口首次失败即切换。备用至少请求一次，默认主备合计最多三次。
+    return parseKline(await request(url, options, name), code, raw);
+  } catch (backup) {
+    if (!(backup instanceof MarketDataError)) throw backup;
+    // 优先原备用接口，首次失败回退原接口；默认两端合计最多三次。
     const retries = Math.max(0, (options.retries ?? 2) - 1);
-    let backup;
+    let primary;
     try {
-      backup = await retry(async () => parseKline(await request(url, options, name), code, raw), { ...options, retries });
+      primary = await retry(async () => parseKline(await request(`${ENDPOINTS.kline}?param=${param}`, options), code, raw), { ...options, retries });
     } catch (error) {
-      throw new MarketDataError(`${code} ${raw ? "不复权" : "前复权"}日K主接口失败（${primary.message}），备用接口失败（${error.message}）`, false);
+      throw new MarketDataError(`${code} ${raw ? "不复权" : "前复权"}日K备用接口失败（${backup.message}），原接口失败（${error.message}）`, false);
     }
-    options.klineFallbacks?.push({ code, adjustment: raw ? "raw" : "qfq", reason: primary.message, retries: backup.retried });
-    return backup.value;
+    options.klineFallbacks?.push({ code, adjustment: raw ? "raw" : "qfq", from: "backup", to: "primary", reason: backup.message, retries: primary.retried });
+    return primary.value;
   }
 }
 // 腾讯 day 为未复权元价。保留至少五个先前成交日，避开新股上市初期。
@@ -254,21 +254,17 @@ function parseSignedMinutes(payload, code, regularSessionOnly) {
 export async function fetchMinutes(code, options = {}) {
   code = fullCode(code);
   try {
-    return (await retry(async () => parseMinutes(await request(`${ENDPOINTS.minutes}?code=${code}`, options), code), options)).value;
-  } catch (primary) {
-    if (!(primary instanceof MarketDataError) || primary.status !== 501) throw primary;
-    // 501 直接切换，即便主接口已用尽重试次数也给备用接口一次机会。
-    const retries = Math.max(0, (options.retries ?? 2) - primary.attempts);
+    const signed = () => buildSignedRequest({ app: "wzq", code, "fs.type": "d1", needDataType: "fs,qt" });
+    return parseSignedMinutes(await request(signed, options), code, options.regularSessionOnly);
+  } catch (backup) {
+    if (!(backup instanceof MarketDataError)) throw backup;
+    const retries = Math.max(0, (options.retries ?? 2) - 1);
     try {
-      const signed = () => buildSignedRequest({ app: "wzq", code, "fs.type": "d1", needDataType: "fs,qt" });
-      const backup = await retry(async () => {
-        const payload = await request(signed, options);
-        return parseSignedMinutes(payload, code, options.regularSessionOnly);
-      }, { ...options, retries });
-      options.minuteFallbacks?.push({ code, reason: primary.message, retries: backup.retried });
-      return backup.value;
+      const primary = await retry(async () => parseMinutes(await request(`${ENDPOINTS.minutes}?code=${code}`, options), code), { ...options, retries });
+      options.minuteFallbacks?.push({ code, from: "backup", to: "primary", reason: backup.message, retries: primary.retried });
+      return primary.value;
     } catch (error) {
-      throw new MarketDataError(`${code} 分时主接口失败（${primary.message}），备用接口失败（${error.message}）`, false);
+      throw new MarketDataError(`${code} 分时备用接口失败（${backup.message}），原接口失败（${error.message}）`, false);
     }
   }
 }
@@ -359,8 +355,8 @@ export async function screenLive(config, options = {}) {
   const result = screenCandidates(snapshot.stocks, config, { ...options, tradeDate, indexData: indexes, deepData, loadHistory, evidence });
   result.market.kline_fallbacks = klineOptions.klineFallbacks;
   result.market.minute_fallbacks = minuteOptions.minuteFallbacks;
-  if (minuteOptions.minuteFallbacks.length) warnings.push(`腾讯分时主接口返回 HTTP 501，已通过备用接口补齐 ${minuteOptions.minuteFallbacks.length} 个请求`);
-  if (klineOptions.klineFallbacks.length) warnings.push(`腾讯日 K 主接口异常，已通过备用接口补齐 ${klineOptions.klineFallbacks.length} 个请求`);
+  if (minuteOptions.minuteFallbacks.length) warnings.push(`腾讯分时备用接口异常，已回退原接口补齐 ${minuteOptions.minuteFallbacks.length} 个请求`);
+  if (klineOptions.klineFallbacks.length) warnings.push(`腾讯日 K 备用接口异常，已回退原接口补齐 ${klineOptions.klineFallbacks.length} 个请求`);
   if (snapshot.quote_fetch.partial) warnings.push(`行情不完整：${snapshot.quote_fetch.failed_batches}/${snapshot.quote_fetch.total_batches} 个批次失败，排名仅基于成功数据`);
   if (tradeDate !== shanghaiDate()) warnings.push(`当前行情属于 ${tradeDate}，不是今天的实时信号`);
   result.warnings.push(...warnings, ...deepErrors); result.market.quote_fetch = snapshot.quote_fetch;

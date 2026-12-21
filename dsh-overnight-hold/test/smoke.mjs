@@ -171,10 +171,10 @@ try {
       { tm: "1530", pix: "7.47", vol: "354247", amt: "262501093.75" } ] }] } } }) };
   };
   const backupMinutes = await call("overnight_fetch", { action: "minutes", code: "603889" });
-  assert.deepEqual(minuteUrls, [ENDPOINTS.minutes, ENDPOINTS.minutesBackup]);
+  assert.deepEqual(minuteUrls, [ENDPOINTS.minutesBackup]);
   assert.equal(backupMinutes.code, "603889");
   assert.equal(backupMinutes.minutes.points.length, 3);
-  assert.deepEqual(backupMinutes.minute_fallbacks, [{ code: "sh603889", reason: "行情接口 HTTP 501", retries: 0 }]);
+  assert.equal(backupMinutes.minute_fallbacks, undefined, "优选接口成功不报告回退");
   globalThis.fetch = marketFetch();
   const automatic = await call("overnight_screen", { codes: ["300001"], tradeDate });
   assert.equal(automatic.top[0].score, 93); assert.ok(automatic.quoteSnapshotFile); assert.ok(automatic.snapshot);

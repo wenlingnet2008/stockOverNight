@@ -22,7 +22,7 @@ export function quoteRecord(code, overrides = {}) {
 }
 export function marketFetch(overrides = {}) {
   return async (url) => {
-    const text = String(url);
+    const text = String(url), parsed = new URL(text);
     if (overrides.request) return overrides.request(text);
     let value;
     if (text.includes("qt.gtimg.cn")) {
@@ -31,13 +31,15 @@ export function marketFetch(overrides = {}) {
       return { ok: true, arrayBuffer: async () => new TextEncoder().encode(body).buffer };
     }
     if (text.includes("fqkline")) {
-      const code = text.split("param=")[1].split(",")[0];
-      const key = text.endsWith(",qfq") ? "qfqday" : "day";
+      const param = parsed.searchParams.get("param"), code = param.split(",")[0];
+      const key = param.endsWith(",qfq") ? "qfqday" : "day";
       value = { data: { [code]: { [key]: kline.map((b) => [b.date, b.open, b.close, b.high, b.low, b.volume]) } } };
     } else {
-      const code = text.split("code=")[1], pts = code === "sz399006" ? indexes.sz399006.minutes.points : points;
-      value = { data: { [code]: { data: { date: "20261210", data: pts.map((p) => `${p.time} ${p.price} ${p.cum_vol} ${p.avg * p.cum_vol * 100}`) } } } };
+      const code = parsed.searchParams.get("code"), pts = code === "sz399006" ? indexes.sz399006.minutes.points : points;
+      value = parsed.pathname.includes("stockinfoquery")
+        ? { code: 0, data: { stockCode: code, fs: { fsType: "d1", fsList: [{ date: "20261210", pointList: pts.map(p => ({tm:p.time,pix:p.price,vol:p.cum_vol,amt:p.avg*p.cum_vol*100})) }] } } }
+        : { data: { [code]: { data: { date: "20261210", data: pts.map((p) => `${p.time} ${p.price} ${p.cum_vol} ${p.avg * p.cum_vol * 100}`) } } } };
     }
-    return { ok: true, json: async () => value };
+    return { ok: true, json: async () => value, text: async () => JSON.stringify(value) };
   };
 }

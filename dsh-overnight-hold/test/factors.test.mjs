@@ -100,7 +100,7 @@ const regular = marketFetch();
 const fetch = async url => {
   if (url.includes("fqkline") && url.endsWith(",")) {
     calls.push(url);
-    return {ok:true,json:async()=>rawDays};
+    return {ok:true,json:async()=>rawDays,text:async()=>JSON.stringify(rawDays)};
   }
   return regular(url);
 };
