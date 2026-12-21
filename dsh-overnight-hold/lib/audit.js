@@ -195,7 +195,7 @@ export function summarizeOutcomes(outcomes = [],filters = {},batches = []) {
   };
 }
 
-function nextSession(day,calendars) {
+export function nextSession(day,calendars) {
   for(let i=1;i<=30;i++){
     const d=new Date(Date.parse(day)+86400000*i).toISOString().slice(0,10);
     const valid=isTradingDay(d,calendars);

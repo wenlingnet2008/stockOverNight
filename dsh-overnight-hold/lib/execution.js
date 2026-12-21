@@ -4,6 +4,9 @@ import { buildPlan, pairCorrelation } from "./engine.js";
 import { riskConfig, pressureCents, assessRisk, checkClock, checkTradable, inWindow, localTime, incomplete, quoteMillis, snapshotIssue } from "./risk.js";
 
 const cents=x=>Math.round(x*100);
+const MAX_SCAN_PROCESSING_MS=120000;
+// 报价在收到全板快照时校验；日K、分时及评分耗时单独设限。旧批次沿用原生成时间校验。
+const snapshotTime=screen=>screen.market?.snapshot_received_at ?? screen.generatedAt;
 export function settingsKey(config) {
   // 旧批次可能没有独立的连板检查结果，升级后重新扫描才能用于实时建仓。
   const normalized = {riskEvidenceVersion:2,...config.params,...config.plan,...config.fees,...riskConfig(config.risk),
@@ -54,8 +57,11 @@ export function screenBlock(screen,config) {
   if(!m?.quote_fetch || m.quote_fetch.partial || m.quote_fetch.failed_batches>0 || !(m.total>=20) ||
      !Number.isFinite(m.regime?.upRatio) || !Number.isFinite(m.regime?.indexPct) || !Number.isFinite(m.regime?.budgetScale)) return "全板行情或市场环境不完整";
   if(!screen.generatedAt || !Number.isFinite(Date.parse(screen.generatedAt))) return "缺少推荐生成时间";
+  const generated=Date.parse(screen.generatedAt), received=Date.parse(snapshotTime(screen));
+  if(!Number.isFinite(received) || received>generated) return "全板行情接收时间无效，请重新选股";
+  if(generated-received>MAX_SCAN_PROCESSING_MS) return "选股处理超过120秒，请重新选股";
   const local=localTime(screen.generatedAt);
-  const stamp=quoteMillis(m.quote_time), age=Date.parse(screen.generatedAt)-stamp;
+  const stamp=quoteMillis(m.quote_time), age=received-stamp;
   if(!Number.isFinite(age)||age<0||age>riskConfig(config.risk).quoteSeconds*1000 ||
      localTime(stamp).slice(0,10)!==screen.tradeDate || !inWindow(localTime(stamp).slice(11,16),config.plan.entryWindow)) return "全板行情时间无效或过期";
   if(local.slice(0,10)!==screen.tradeDate || !inWindow(local.slice(11,16),config.plan.entryWindow)) return "推荐生成时间不在买入窗口";
@@ -65,7 +71,7 @@ export function planFor(db,screen,config,now=new Date().toISOString(),previewOnl
   const block=previewOnly ? "自定义计划仅供研究" : screenBlock(screen,config);
   const strict=!block && !db.research;
   const account=strict?exposure(db,config,screen.tradeDate,now):null;
-  const picks=strict?screen.top.map(p=>({...p,snapshotIssue:snapshotIssue(p,screen.tradeDate,screen.generatedAt,config)})):screen.top;
+  const picks=strict?screen.top.map(p=>({...p,snapshotIssue:snapshotIssue(p,screen.tradeDate,snapshotTime(screen),config)})):screen.top;
   const plan=buildPlan({picks,params:config,capital:config.capital,tradeDate:screen.tradeDate,
     account,strict,marketRegime:screen.market?.regime});
   return {...plan,generatedAt:now,recommendationId:screen.recommendationId,screenGeneratedAt:screen.generatedAt,
@@ -118,7 +124,7 @@ export function guard(db,row,config,now,quote) {
   const pick=run.top.find(s=>s.code===row.code),sp=config.params;
   const issue=pick && incomplete(pick,sp);
   if(!pick || issue || pick.score<plan.minScore) throw Error(issue||"基础分不足");
-  const stale=snapshotIssue(pick,row.trade_date,run.generatedAt,config);
+  const stale=snapshotIssue(pick,row.trade_date,snapshotTime(run),config);
   if(stale)throw Error(stale);
   const account=exposure(db,config,row.trade_date,now,row.id);
   if(account.exposures.length>=config.topN) throw Error("已达持仓及待确认订单数量上限");

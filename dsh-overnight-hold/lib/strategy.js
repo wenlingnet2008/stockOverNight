@@ -447,6 +447,11 @@ export function prepareCandidates(rows, p, tradeDate) {
   }
   return { candidates: accepted.slice(0, MAX_DEEP_CHECK), stage1: accepted.length, rejected, watchlist };
 }
+// 正式榜与研究榜共享同分规则，排名加分永远不改变基础分。
+export function compareV2(a,b) {
+  return b.rank_score - a.rank_score || b.score - a.score || b.passed_count - a.passed_count || (b.close_pos ?? -1) - (a.close_pos ?? -1) || Math.abs(a.bias5 ?? 99) - Math.abs(b.bias5 ?? 99) || a.code.localeCompare(b.code);
+}
+export const rankedTop = (pool,n) => pool.slice(0,n).map((s,i)=>({...s,rank:i+1}));
 export function screenCandidates(rows, config, options = {}) {
   if (!Array.isArray(rows)) throw new Error("candidates 必须是数组");
   if (!rows.length && !options.allowEmpty) throw new Error("candidates 为空，先获取尾盘行情再筛选");
@@ -503,9 +508,19 @@ export function screenCandidates(rows, config, options = {}) {
   if (p.scoring_version === "v1") {
     kept.sort((a, b) => b.score - a.score || b.passed_count - a.passed_count || b.vol_ratio - a.vol_ratio || a.code.localeCompare(b.code));
   } else {
-    kept.sort((a, b) => b.rank_score - a.rank_score || b.score - a.score || b.passed_count - a.passed_count || (b.close_pos ?? -1) - (a.close_pos ?? -1) || Math.abs(a.bias5 ?? 99) - Math.abs(b.bias5 ?? 99) || a.code.localeCompare(b.code));
+    kept.sort(compareV2);
   }
-  const top = kept.slice(0, topN).map((s, i) => ({ ...s, rank: i + 1 }));
+  if (options.evidence) {
+    const excluded = new Set(options.evidence.missingDates ?? []);
+    const checked = new Set(candidates.map(s=>s.code));
+    options.evidence.study = {
+      version:1, topN, factors:active, pool:kept.filter(s=>!excluded.has(s.code)),
+      checked:[...checked], sessions:previousTradingDays(tradeDate,Math.max(5,p.limit_up_days),history?.calendars),
+      excluded:[...rejected.filter(r=>checked.has(r.code)),...[...excluded].map(code=>({code,reasons:["未确认股票行情日期"]}))],
+      calendars:Object.fromEntries(Object.entries(history?.calendars??{}).map(([year,set])=>[year,[...set]])),
+    };
+  }
+  const top = rankedTop(kept,topN);
   const quoteTime = rows.reduce((t, s) => String(s.quote_time ?? s.quoteTime ?? "") > t ? String(s.quote_time ?? s.quoteTime) : t, "");
   if (quoteTime && normDate(quoteTime) !== normDate(tradeDate)) warnings.push(`行情日期 ${normDate(quoteTime)} 与请求交易日 ${tradeDate} 不一致`);
   const market = {
@@ -517,7 +532,7 @@ export function screenCandidates(rows, config, options = {}) {
   market.regime = assessMarketRegime(market, options.indexData, p.board);
   if (p.regime_control && market.regime.level === "avoid") warnings.push(`市场情绪预警：${market.regime.label}（${market.regime.reason}），建仓计划将建议空仓`);
   else if (p.regime_control && market.regime.level === "weak") warnings.push(`市场情绪偏弱：${market.regime.reason}，建仓预算将按 ${Math.round(market.regime.budgetScale * 100)}% 缩减`);
-  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.8.8-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
+  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.8.11-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
     total: rows.length, accepted: kept.length, evaluated: candidates.length, rejected, top, watchlist, dataGaps, warnings,
     market, stats: { snapshot: rows.length, stage1, deep_checked: candidates.length, kept: kept.length, limitUp: coverage, ...(ifind ? { ifind } : {}) }, paramsSnapshot: { params: p, topN, factors: active },
     nextStep: top.length ? "用 overnight_plan 生成建仓计划" : "无标的通过筛选，当日空仓" };

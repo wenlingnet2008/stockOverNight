@@ -34,6 +34,8 @@ for (const file of packed.files) {
   assert.ok(allowed.test(file.path), `意外的分发文件：${file.path}`);
 }
 for (const required of ['package.json', 'index.js', 'client.js', 'cordis.patch.yml', 'INSTALL.md',
+  'docs/V2.2.md', 'lib/study-report.js', 'lib/study-export.js', 'lib/study-attribution.js',
+  'lib/study-statistics.js', 'lib/study-selection.js', 'lib/study-store.js', 'lib/study-collect.js', 'lib/study-scheduler.js',
   'lib/database.js', 'lib/chat-trading.js', 'lib/trading-service.js', 'scripts/verify-install.mjs']) {
   assert.ok(packed.files.some(file => file.path === required), `安装包缺少 ${required}`);
 }

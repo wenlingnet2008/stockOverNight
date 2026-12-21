@@ -1,3 +1,4 @@
+import {StudyScheduler} from "./study-scheduler.js";
 import {review} from "./review.js";
 import {exitSignal} from "./replay.js";
 import {estimateSellFees} from "./engine.js";
@@ -28,6 +29,8 @@ function attachPlanCounts(db, records) {
 export class OvernightTradingService extends TypertRemoteService {
   constructor(ctx, currentParams) {
     super(ctx,"overnightTrading");this.currentParams=currentParams;
+    this.scheduler=new StudyScheduler(currentParams);
+    ctx.effect?.(()=>()=>this.scheduler.stop());
   }
   async scope(request) {
     if(this.ctx.invocation?.peer?.principal?.kind!=="owner")throw new Error("模拟账户仅允许本机用户通过工作台访问");
@@ -69,6 +72,7 @@ export class OvernightTradingService extends TypertRemoteService {
         }catch(e){block=e.message;}
       }
       return {status:"ready",records,latestId:records[0]?.id??null,selected:screen?{record:row,screen,plan,fromWatchlist:fromWatchlist(screen,runs)}:null,
+        studyTimer:this.scheduler.status(stateDir),
         auditSummary,block,ifindSetup:ifindStatus(),strategy:{capital:params.capital,topN:params.topN,maxPositionPct:params.maxPositionPct,cashBufferPct:params.cashBufferPct,
         params:params.params,plan:params.plan,market:params.market,risk:params.risk},warnings:[],database:"SQLite",simulation:true};
     });
@@ -188,7 +192,12 @@ export class OvernightTradingService extends TypertRemoteService {
   }
   async evaluateOutcomes(request) {
     const {stateDir,params}=await this.scope(request);
-    return review(stateDir,params,request);
+    if(request.action==="studyTimer"){
+      if(request.confirmed!==true)throw Error("请通过工作台明确开启或关闭采集");
+      return this.scheduler.set(stateDir,params,request.enabled);
+    }
+    const report=await review(stateDir,params,request);
+    return request.action==="study" && !request.format ? {...report,timer:this.scheduler.status(stateDir)}:report;
   }
   async ifindSetup(request) {
     await this.scope(request);

@@ -138,9 +138,10 @@ export async function fetchBoardSnapshot(board, options = {}) {
   if (!Object.hasOwn(BOARD_CONFIG, board)) throw new Error("board 必须是 cyb、main、scb 或 all");
   const codes = options.codes ?? BOARD_CONFIG[board].prefixes.flatMap((p) => Array.from({ length: 1000 }, (_, i) => p + String(i).padStart(3, "0")));
   const { quotes, diagnostics } = await fetchQuotes(codes, options);
+  const receivedAt = new Date().toISOString();
   const stocks = Object.entries(quotes).map(([code, fields]) => quoteToStock(code, fields)).filter(Boolean);
   if (!stocks.length) throw new MarketDataError(`${BOARD_CONFIG[board].name}行情数据为空，请检查网络或证券代码`);
-  return { board, board_name: BOARD_CONFIG[board].name, stocks, quote_fetch: diagnostics };
+  return { board, board_name: BOARD_CONFIG[board].name, stocks, quote_fetch: diagnostics, receivedAt };
 }
 export function parseKline(data, code, raw = false) {
   if (data?.code != null && String(data.code) !== "0") throw new MarketDataError(`${code} 日K业务响应异常`, false);
@@ -285,6 +286,22 @@ export async function fetchIndexData(options = {}) {
   });
   return { indexes, warnings };
 }
+// 定时研究提前取历史日 K。预取快照仅用于决定预取范围，不能直接参与决策。
+export async function preloadStudyHistory(config,day,options={}) {
+  const p=strategyParams(config), byCode=new Map();
+  const {stocks}=await fetchBoardSnapshot(p.board,options);
+  const {candidates}=prepareCandidates(stocks,p);
+  const count=Math.max(20,requiredHistoryDays(p));
+  await mapLimit(candidates,4,async s=>{
+    if(isoDay(s.quote_time.slice(0,8))!==day || options.stopped?.())return;
+    const [adjusted,raw]=await Promise.allSettled([
+      fetchKline(s.full_code,options),fetchKline(s.full_code,{...options,count,adjustment:"raw"})
+    ]);
+    const past=r=>r.status==="fulfilled"?r.value.filter(b=>isoDay(b.date)<day):null;
+    byCode.set(s.full_code,{adjusted:past(adjusted),raw:past(raw)});
+  });
+  return {day,byCode};
+}
 /** 全板快照 → 前80候选深度取数 → 八步评分；行情失败与缺口均显式返回。 */
 export async function screenLive(config, options = {}) {
   const p = strategyParams(config);
@@ -292,14 +309,18 @@ export async function screenLive(config, options = {}) {
   const snapshot = await fetchBoardSnapshot(p.board, options), prepared = prepareCandidates(snapshot.stocks, p);
   const reports = loadIfind(prepared.candidates, p, options);
   const neededIndexes = [...new Set(prepared.candidates.map((s) => indexFor(s.full_code)))];
+  if (!neededIndexes.length && !options.codes) neededIndexes.push(p.board==="cyb"?"sz399006":p.board==="scb"?"sh000688":"sh000001");
   const minuteOptions = { ...options, minuteFallbacks: [], regularSessionOnly: true };
   const { indexes, warnings } = neededIndexes.length ? await fetchIndexData({ ...minuteOptions, indexCodes: neededIndexes }) : { indexes: {}, warnings: [] };
   // 即使关闭加分或切到 V1，连板风控也要有 5 个交易日及计算涨停价所需的前序日 K。
   const deepData = {}, deepErrors = [], rawDays = new Map(), count = Math.max(20, requiredHistoryDays(p));
   const klineOptions = { ...options, klineFallbacks: [] };
   await mapLimit(prepared.candidates, options.deepWorkers ?? 8, async (s) => {
-    const jobs = [fetchKline(s.full_code, klineOptions), fetchMinutes(s.full_code, minuteOptions)];
-    jobs.push(fetchKline(s.full_code, { ...klineOptions, count, adjustment: "raw" }));
+    const cache=options.studyHistory;
+    const cached=cache && cache.day===isoDay(s.quote_time.slice(0,8))?cache.byCode.get(s.full_code):null;
+    const jobs = [cached?.adjusted?.length?cached.adjusted:fetchKline(s.full_code,klineOptions),
+      fetchMinutes(s.full_code, minuteOptions)];
+    jobs.push(cached?.raw?.length?cached.raw:fetchKline(s.full_code,{...klineOptions,count,adjustment:"raw"}));
     const results = await Promise.allSettled(jobs);
     if (results[2]?.status === "fulfilled") rawDays.set(s.full_code, results[2].value);
     deepData[s.full_code] = { kline: results[0].status === "fulfilled" ? results[0].value : [], minutes: results[1].status === "fulfilled" ? results[1].value : { date: "", points: [] } };
@@ -335,7 +356,7 @@ export async function screenLive(config, options = {}) {
   };
   for (const [code, report] of await reports) deepData[code].ifind = report;
   const evidence=clipEvidence(snapshot.stocks,deepData,indexes,tradeDate);
-  const result = screenCandidates(snapshot.stocks, config, { ...options, tradeDate, indexData: indexes, deepData, loadHistory });
+  const result = screenCandidates(snapshot.stocks, config, { ...options, tradeDate, indexData: indexes, deepData, loadHistory, evidence });
   result.market.kline_fallbacks = klineOptions.klineFallbacks;
   result.market.minute_fallbacks = minuteOptions.minuteFallbacks;
   if (minuteOptions.minuteFallbacks.length) warnings.push(`腾讯分时主接口返回 HTTP 501，已通过备用接口补齐 ${minuteOptions.minuteFallbacks.length} 个请求`);
@@ -343,6 +364,7 @@ export async function screenLive(config, options = {}) {
   if (snapshot.quote_fetch.partial) warnings.push(`行情不完整：${snapshot.quote_fetch.failed_batches}/${snapshot.quote_fetch.total_batches} 个批次失败，排名仅基于成功数据`);
   if (tradeDate !== shanghaiDate()) warnings.push(`当前行情属于 ${tradeDate}，不是今天的实时信号`);
   result.warnings.push(...warnings, ...deepErrors); result.market.quote_fetch = snapshot.quote_fetch;
+  result.market.snapshot_received_at = snapshot.receivedAt;
   result.market.indexes = Object.values(indexes).map(({ minutes: _m, ...i }) => i);
   result.market.data_warnings = [...warnings, ...deepErrors]; result.market.flat = result.total - result.market.up - result.market.down;
   return { ...result, source: "腾讯财经", quoteSnapshot: snapshot.stocks, evidence };

@@ -3,7 +3,7 @@ import {clipEvidence} from "./archive.js";
 /** 行情适配层：策略只消费统一字段；一个操作始终使用一个数据源。 */
 import * as tencent from "./market-tencent.js";
 import * as klineapi from "./market-klineapi.js";
-import { indexFor, normDate, prepareCandidates, screenCandidates, shanghaiDate, strategyParams } from "./strategy.js";
+import { indexFor, normDate, prepareCandidates, rankedTop, screenCandidates, shanghaiDate, strategyParams } from "./strategy.js";
 // 兼容既有腾讯解析工具和测试；业务取价统一调用 fetchStocks。
 export { MarketDataError, mapLimit, parseQuoteText, quoteToStock, parseKline, parseMinutes, fetchQuotes, ENDPOINTS } from "./market-tencent.js";
 export const MARKET_PROVIDERS = Object.freeze({ tencent: "腾讯财经", klineapi: "KLineAPI" });
@@ -34,6 +34,7 @@ export async function screenLive(config, options = {}) {
   checkIfindPreflight(p,options);
   const snapshot = await fetchBoardSnapshot(p.board, { ...selected, resolveDates: false }), prepared = prepareCandidates(snapshot.stocks, p);
   const needed = [...new Set(prepared.candidates.map((s) => indexFor(s.full_code)))];
+  if (!needed.length && !options.codes) needed.push(p.board==="cyb"?"sz399006":p.board==="scb"?"sh000688":"sh000001");
   const { indexes, warnings } = needed.length ? await fetchIndexData({ ...selected, indexCodes: needed }) : { indexes: {}, warnings: [] };
   const deepData = {}, deepErrors = [];
   await tencent.mapLimit(prepared.candidates, options.deepWorkers ?? 3, async (s) => {
@@ -56,12 +57,13 @@ export async function screenLive(config, options = {}) {
   const reports = await loadIfind(prepared.candidates, p, { ...options, tradeDate });
   for (const [code, report] of reports) deepData[code].ifind = report;
   const evidence=clipEvidence(snapshot.stocks,deepData,indexes,tradeDate);
-  const result = screenCandidates(snapshot.stocks, config, { ...selected, topN: 80, tradeDate, indexData: indexes, deepData,loadHistory:(candidates,day)=>{
+  const missingDates = new Set(prepared.candidates.filter((s)=>!snapshot.stocks.find((raw)=>raw.full_code===s.full_code)?.quote_time).map((s)=>s.code));
+  evidence.missingDates=[...missingDates];
+  const result = screenCandidates(snapshot.stocks, config, { ...selected, evidence, topN: 80, tradeDate, indexData: indexes, deepData,loadHistory:(candidates,day)=>{
     const history=options.loadHistory?.(candidates,day);
     evidence.closes=[...(history?.closes??[])].map(([code,values])=>[code,[...values]]);
     return history;
   } });
-  const missingDates = new Set(prepared.candidates.filter((s)=>!snapshot.stocks.find((raw)=>raw.full_code===s.full_code)?.quote_time).map((s)=>s.code));
   const kept = result.top.filter((s)=>!missingDates.has(s.code));
   for (const code of missingDates) {
     const reason = "未取得该股票的行情日期，不能用其他股票或响应日期代替";
@@ -69,7 +71,8 @@ export async function screenLive(config, options = {}) {
     if (rejected) rejected.reasons.push(reason); else result.rejected.push({code,reasons:[reason]});
     deepErrors.push(`${code}：${reason}`);
   }
-  result.top = kept.slice(0,requestedTop).map((s,i)=>({...s,rank:i+1}));
+  evidence.study.topN=requestedTop;
+  result.top = rankedTop(kept,requestedTop);
   result.accepted = kept.length; result.stats.kept = kept.length; result.paramsSnapshot.topN = requestedTop;
   result.nextStep = result.top.length ? "用 overnight_plan 生成建仓计划" : "无标的通过筛选，当日空仓";
   if (snapshot.quote_fetch.partial) warnings.push(`行情不完整：${snapshot.quote_fetch.failed_batches}/${snapshot.quote_fetch.total_batches} 个批次失败，排名仅基于成功数据`);
@@ -77,6 +80,7 @@ export async function screenLive(config, options = {}) {
   warnings.push("KLineAPI 日K使用接口默认复权口径；接口未声明前复权，不与腾讯前复权序列混用");
   result.warnings.push(...warnings, ...deepErrors);
   result.market.quote_fetch = snapshot.quote_fetch;
+  result.market.snapshot_received_at = snapshot.receivedAt;
   result.market.indexes = Object.values(indexes).map(({ minutes: _m, ...row }) => row);
   result.market.data_warnings = [...warnings, ...deepErrors];
   return { ...result, source: MARKET_PROVIDERS[id], marketProvider: id, quoteSnapshot: snapshot.stocks, evidence };

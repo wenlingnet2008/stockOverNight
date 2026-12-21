@@ -46,6 +46,40 @@ assert.equal(screenBlock(rec,config),"");
 assert.match(screenBlock({...rec,liveScan:false},config),/全板/);
 assert.match(screenBlock({...rec,market:{...rec.market,quote_fetch:{partial:true}}},config),/不完整/);
 assert.match(screenBlock({...rec,market:{...rec.market,quote_time:"20261211143000"}},config),/过期/);
+{
+  // 真实故障：14:40:00 行情，14:40:33.955 才完成深度取数和评分。
+  const generatedAt="2026-12-11T06:40:33.955Z";
+  const delayed={...rec,generatedAt,market:{...rec.market,snapshot_received_at:"2026-12-11T06:40:02.000Z"}};
+  assert.equal(screenBlock(delayed,config),"","取数后的评分耗时不应计入接收报价的时效");
+  const receivedAt=t=>({...delayed,market:{...delayed.market,snapshot_received_at:t}});
+  assert.match(screenBlock(receivedAt("invalid"),config),/接收时间无效/);
+  assert.match(screenBlock(receivedAt("2026-12-11T06:40:34.000Z"),config),/接收时间无效/);
+  assert.match(screenBlock(receivedAt("2026-12-11T06:40:30.001Z"),config),/过期/,"接收时已超过30秒仍拒绝");
+  assert.equal(screenBlock(receivedAt("2026-12-11T06:40:30.000Z"),config),"","30秒边界允许");
+  assert.match(screenBlock(receivedAt("2026-12-11T06:39:59.000Z"),config),/过期/,"未来行情仍拒绝");
+  assert.match(screenBlock({...delayed,generatedAt:"2026-12-11T06:42:02.001Z"},config),/处理超过120秒/);
+  assert.equal(screenBlock({...delayed,generatedAt:"2026-12-11T06:42:02.000Z"},config),"","处理时限边界允许");
+  assert.match(screenBlock({...rec,generatedAt},config),/过期/,"没有接收时间的旧批次不得推算或放宽校验");
+  assert.match(screenBlock({...delayed,market:{...delayed.market,quote_time:"20261210144000"}},config),/过期/);
+  assert.match(screenBlock({...delayed,market:{...delayed.market,quote_time:"20261211142959"}},config),/过期/);
+  const db=new TradingDatabase(folder());
+  try {
+    const run=db.saveRecommendation(delayed), id=run.recommendationId;
+    const plan=planFor(db,run,config,generatedAt);
+    assert.equal(plan.executionBlock,"");
+    assert.equal(plan.allocation.length,1,"单票快照也使用相同接收时间校验");
+    const stalePick={...run,top:run.top.map(p=>({...p,quote_time:"20261211143931"}))};
+    assert.match(planFor(db,stalePick,config,generatedAt).skipped[0].reason,/快照时间无效或过期/);
+    const staleMinutes={...run,top:run.top.map(p=>({...p,minute_summary:{date:day,last_time:"1438"}}))};
+    assert.match(planFor(db,staleMinutes,config,generatedAt).skipped[0].reason,/分时缺失/);
+    db.savePlan(plan,id);
+    const freshQuote={...quote,quoteTime:"20261211144033"};
+    const order=db.prepareOrder({...input,recommendationId:id},config,freshQuote,generatedAt);
+    assert.equal(order.order.status,"pending","新报价有效时允许准备订单");
+    assert.throws(()=>db.confirmOrder(order.order.id,order.confirmationToken,config,"2026-12-11T06:41:04.000Z"),/过期/,"确认仍拒绝超过30秒的报价");
+    assert.throws(()=>db.prepareOrder({...input,recommendationId:id},config,freshQuote,"2026-12-11T06:41:04.000Z"),/过期/,"实际下单仍坚持30秒新报价");
+  } finally { db.close(); }
+}
 assert.throws(()=>checkClock("buy",day,"20261211144001",config,now),/时间无效/);
 assert.throws(()=>checkClock("buy",day,"20261211143929",config,now),/过期/);
 assert.throws(()=>checkClock("buy",day,"20261211145500",config,"2026-12-11T06:55:00Z"),/窗口/);

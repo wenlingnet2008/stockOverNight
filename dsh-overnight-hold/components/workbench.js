@@ -1,7 +1,7 @@
 /** Stitch component structures and live workbench. Bundled into the host's single-file client. */
 export function createWorkbench(React, services) {
   const h = React.createElement;
-  const { useSnapshot, pickForm, configService, ConfigEditor, StyleTag, PanelIcon, entrySummary, Sizing } = services;
+  const { useSnapshot, pickForm, configService, ConfigEditor, StyleTag, PanelIcon, entrySummary, Sizing, formatStudy } = services;
   const STEP_KEYS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
   const date = (value = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(value));
   const shiftDate = (days) => date(Date.now() + days * 86400000);
@@ -669,7 +669,23 @@ export function createWorkbench(React, services) {
           warningList.slice(2).map((w, i) => h('p', { className: 'wb-small wb-muted', key: i }, typeof w === 'string' ? w : JSON.stringify(w)))) : null) :
         h('div', { className: 'wb-risk-item' }, h('h3', null, '行情状态'), h('p', { className: 'wb-small wb-muted' }, screen ? '请按实际行情日期核对本轮推荐。' : '尚未生成本轮推荐。'))));
   }
-  function Today({ state, config, stage, onStage, navigate, generate, onOrder, onDetail, canTrade }) {
+  function StudyBanner({state,data}) {
+    const [report,setReport]=React.useState(null);
+    const timer=state.studyTimer;
+    React.useEffect(()=>{
+      let active=true;
+      setReport(null);
+      if(data.studyReport && timer && !timer.preview){
+        data.studyReport({decision:'14:50'}).then(r=>{if(active)setReport(r);}).catch(()=>{});
+      }
+      return ()=>{active=false;};
+    },[timer?.enabled,timer?.message,state.latestId,state.strategy?.market?.provider,state.strategy?.params?.board]);
+    const today=report?.days.find(d=>d.date===report.meta.today);
+    return h('span',{className:'wb-small'},h('strong',null,'隔夜样本 · '),
+      report?sourceName(report.meta.provider)+' · 近 14 天可补 '+report.summary.pending+' 项 · ':'',
+      timer?.enabled?timer.message:today?.reason??'14:50 前完成扫描，收盘后和次日 10:05 补采分时');
+  }
+  function Today({ state, data, config, stage, onStage, navigate, generate, onOrder, onDetail, canTrade }) {
     const account = state.account, screen = state.selected?.screen, plan = state.selected?.plan;
     const positions = account?.positions ?? [];
     const sells = positions.filter((p) => p.availableShares >= 100), pending = (account?.orders ?? []).filter(actionable);
@@ -682,6 +698,9 @@ export function createWorkbench(React, services) {
     const sequence = stage === 'execute' ? ['sell', 'order', 'scan', 'review'] : stage === 'review' ? ['review', 'order', 'sell', 'scan'] : ['scan', 'order', 'sell', 'review'];
     return h('div', { className: 'wb-stack wb-today' },
       h(Metrics, { account }),
+      h('div',{className:'wb-between wb-study-banner'},
+        h(StudyBanner,{state,data}),
+        h(Button,{quiet:true,sm:true,onClick:()=>navigate('history','study')},'检查样本')),
       state.busy ? h('div', { className: 'wb-loading', role: 'status' }, '操作处理中，完成后将自动同步最新推荐与账户…') : null,
       h('div', { className: 'wb-between' },
         h('div', null, h('h2', null, '交易阶段焦点'), h('p', { className: 'wb-small wb-muted' }, '根据当前任务安排操作，所有交易逐笔确认。')),
@@ -1126,6 +1145,334 @@ export function createWorkbench(React, services) {
             ],
           })));
   }
+  const studyBoards={cyb:'创业板',main:'沪深主板',all:'主板及创业板',scb:'科创板'};
+  function StudyFilters({scope,onChange,custom}) {
+    const update=key=>e=>onChange({...scope,[key]:e.target.value});
+    return h('div',{className:'wb-row'},
+      h('label',{className:'wb-small'},'归档行情源 ',h('select',{className:'wb-input',value:scope.provider,onChange:update('provider')},
+        ['tencent','klineapi'].map(id=>h('option',{key:id,value:id},sourceName(id))))),
+      h('label',{className:'wb-small'},'归档板块 ',h('select',{className:'wb-input',value:scope.board,onChange:update('board')},
+        Object.entries(studyBoards).map(([id,name])=>h('option',{key:id,value:id},name)))),
+      h('label',{className:'wb-small'},'决策时间 ',h('input',{type:'time',min:'14:30',max:'14:54',className:'wb-input',value:scope.decision,onChange:update('decision')})),
+      custom?h(Button,{sm:true,quiet:true,onClick:()=>onChange(null)},'恢复采集范围'):null);
+  }
+  function StudyPanel({state,data,from,to,onToast,scope,custom,onChange}) {
+    const [report,setReport]=React.useState(null), [error,setError]=React.useState('');
+    const [refresh,setRefresh]=React.useState(0), [selected,setSelected]=React.useState('');
+    const {decision,provider,board}=scope, reload=()=>setRefresh(n=>n+1);
+    React.useEffect(()=>{
+      let active=true;
+      setReport(null);setError('');
+      if(from && to && from>to)return;
+      if(!data.studyReport||!state.studyTimer){setError('请更新插件后重新打开工作台');return;}
+      data.studyReport({from,to,decision,provider,board}).then(r=>{if(active)setReport(r);})
+        .catch(e=>{if(active)setError(e.message);});
+      return ()=>{active=false;};
+    },[from,to,decision,provider,board,refresh,state.studyTimer?.message,state.studyTimer?.enabled,state.latestId]);
+    const timer=state.studyTimer??report?.timer??{}, s=report?.summary, meta=report?.meta;
+    const toggle=async()=>{
+      try {
+        const result=await data.research({action:'studyTimer',confirmed:true,enabled:!timer.enabled});
+        onToast?.(result.enabled?'已开启本工作区定时采集':'已关闭定时采集');
+        reload();
+      }catch{ /* adapter reports errors */ }
+    };
+    const collect=async()=>{
+      try{
+        const r=await data.research({action:'studyCollect',decision,from,to});
+        onToast?.('已请求 '+r.requested+' 只，保存分时 '+r.archived+' 只，仍可补采 '+r.summary.pending+' 项');
+        reload();
+      }catch{ /* adapter reports errors */ }
+    };
+    const labels={ready:'齐备',missing:'缺批次',invalid:'批次无效',calendar:'缺日历',gap:'缺行情',waiting:'等待',stale:'过期'};
+    const day=report?.days.find(d=>d.date===selected)??report?.days.find(d=>d.targets.length);
+    const count=(d,k)=>d[k]==null?'—':d[k]+' / '+d.targets.length;
+    const status=t=>t.ready?(t.extension?'可补至 11:30':t.needPrice?'待复核日价':'完整'):t.needMinutes?'今天可补分时':t.needPrice?'可核对日价':t.pastGap?'分时已跨日':t.issues.length?'待核对':'等待';
+    return h('div',{className:'wb-stack'},
+      h(Card,{title:'双榜样本采集',subtitle:meta?sourceName(meta.provider)+' · '+studyBoards[meta.board]+' · '+meta.from+' 至 '+meta.to+' · 上海时间':'默认检查近 14 个自然日',
+        action:h('div',{className:'wb-row'},
+          h(Button,{sm:true,quiet:true,disabled:state.busy,onClick:reload},'刷新检查'),
+          h(Button,{sm:true,primary:true,disabled:custom||state.busy||!s?.pending||timer.preview,onClick:collect},'补采缺口'))},
+        h(StudyFilters,{scope,custom,onChange}),
+        custom?h(Notice,null,'正在只读查看其他归档范围。恢复采集范围后可补采和管理定时任务。'):h('div',{className:'wb-study-controls wb-between'},
+          h('div',null,h('strong',null,'本工作区定时采集 '),
+            h(Badge,{tone:timer.paused?'warning':timer.enabled?'primary':''},timer.preview?'预览已禁用':timer.paused?'暂停':timer.running?'采集中':timer.enabled?'已开启':'已关闭'),
+            h('p',{className:'wb-small wb-muted'},'交易日 14:47 预取腾讯历史日 K，14:49:33 重新扫描，15:05 补尾盘，次日 10:05 补早盘。会使用当前行情源及已启用的 iFinD 额度。'),
+            h('p',{className:'wb-small wb-muted'},'仅在宿主运行且电脑唤醒时执行。重启后需重新开启。研究扫描不替换正式推荐，不下单。'),
+            timer.message?h('p',{className:'wb-small'},timer.last?timer.last.replace('T',' ')+' · ':'',timer.message):null),
+          h(Button,{sm:true,disabled:state.busy||!state.studyTimer||timer.preview,onClick:toggle},timer.enabled?'关闭定时采集':'开启定时采集'))),
+      error?h(Notice,{tone:'error'},error):null,
+      !s && !error && !(from&&to&&from>to)?h(Notice,null,'正在读取本地样本…'):null,
+      s?h('div',{className:'wb-metrics compact'},[
+        ['行情齐备 / 已到次晨',s.ready+' / '+s.mature,'按选股日计，含有效空榜'],
+        ['选中批次 / 应观察日',s.selected+' / '+s.expected,decision+':00 前最后一批，含截止时刻'],
+        ['两榜合计跟踪',s.tracked+' 只次','仅 B 榜新增 '+s.bOnly+' 只次'],
+        ['当前可补采',s.pending+' 项','缺批次或行情等共 '+s.missing+' 天']
+      ].map(([label,value,note])=>h(Card,{key:label,className:'wb-metric',body:false},
+        h('span',{className:'wb-small wb-muted'},label),h('strong',{className:'wb-metric-value'},value),h('span',{className:'wb-small wb-muted'},note)))):null,
+      s?h(Card,{title:'逐日覆盖',body:false,subtitle:'按选股日查看尾盘和次日早盘。跨日分时无法通过当天接口追补。'},
+        h(Table,{dense:true,rows:report.days,rowKey:d=>d.date,selected:day?.date,empty:'区间内没有交易日',columns:[
+          {key:'date',label:'选股日',render:d=>d.targets.length?h(Button,{sm:true,quiet:true,onClick:()=>setSelected(d.date)},d.date):mono(d.date)},
+          {key:'state',label:'状态',render:d=>h(Badge,{tone:d.state==='ready'?'primary':d.state==='waiting'?'':'warning'},labels[d.state])},
+          {key:'batch',label:'生成时间 / 最旧报价',render:d=>d.runId?h('div',{title:d.runId},time(d.generatedAt,false),h('small',null,d.studyOnly?'研究':'正式',d.maxAge!=null?' · '+d.maxAge+' 秒前':'')):'—'},
+          {key:'tail',label:'尾盘',render:d=>count(d,'tailCount')},{key:'morning',label:'次晨',render:d=>count(d,'morningCount')},
+          {key:'reason',label:'原因 / 下一步',render:d=>h('div',{className:'wb-study-text'},d.reason)}
+        ]})):null,
+      day?h(Card,{title:day.date+' · '+day.poolSize+' 只合格候选，跟踪 '+day.targets.length+' 只',body:false,
+        subtitle:'A 保留涨停加分，B 去除该项实际加分。次日 '+(day.nextDay??'待确认')+' · 批次 '+day.runId.slice(0,8)+' · 配置 '+day.setupKey.slice(0,8)},
+        h(Table,{dense:true,rows:day.targets,columns:[
+          {key:'stock',label:'股票',render:stockCell},
+          {key:'rank',label:'A / B 名次',render:t=>mono((t.rankA??'—')+' / '+(t.rankB??'—'))},
+          {key:'gene',label:'封板证据',render:t=>(t.gene===true?'命中':t.gene===false?'未命中':'未评估')+' · '+t.checkedDays+'/20'},
+          {key:'time',label:'快照 / 分时',render:t=>h('div',null,time(t.quoteTime,false),h('small',null,t.lastMinute))},
+          {key:'status',label:'采集状态',render:t=>h('div',null,status(t),t.estimated?h('small',null,'均价估算'):null)},
+          {key:'issues',label:'缺失或冲突',render:t=>h('div',{className:'wb-study-text',title:time(t.attemptedAt)},[...t.issues,t.error,t.pastGap?'过往分时无法在线补采':''].filter(Boolean).join(' · ')||'—')}
+        ]})):null);
+  }
+  const validationViews=[
+    {id:'limit_up_ab',label:'涨停加分对照',note:'A 保留近 20 日涨停加 5 分，B 在截榜前去掉该项实得分。日均差为 A 减 B，正数表示 A 占优。'},
+    {id:'segments',label:'三段收益',note:'按原策略回放成交。尾盘、纯隔夜、次晨三段毛盈亏相加，再减双边费用和滑点。'},
+    {id:'exits',label:'卖点对照',note:'固定原策略买入价和股数，比较原有纪律、09:35 和 10:00 定时卖出。只统计三种退出都能结算的日期。'}
+  ];
+  const yuan=n=>n==null?'—':number(n/100);
+  const bps=n=>n==null?'—':(n>0?'+':'')+number(n,3)+' 基点';
+  const rate=n=>n==null?'—':number(n,1)+'%';
+  const amountColumns=['tailCents','overnightCents','morningCents','feesCents','slippageCents','netCents'].map((key,i)=>({
+    key,label:['尾盘','纯隔夜','次晨','费用','滑点','净盈亏'][i],numeric:true,
+    render:r=>key==='netCents'?pnl(r[key]==null?null:r[key]/100):mono(yuan(r[key]))
+  }));
+  function contributionParts(amounts) {
+    return [['尾盘',amounts.tailCents],['纯隔夜',amounts.overnightCents],['次晨',amounts.morningCents],
+      ['费用影响',-amounts.feesCents],['滑点影响',-amounts.slippageCents]];
+  }
+  function ContributionBars({amounts,delta}) {
+    if(!amounts)return null;
+    const values=contributionParts(amounts);
+    const max=Math.max(1,...values.map(([,v])=>Math.abs(v)));
+    return h('div',{className:'wb-contributions'},
+      h('div',{className:'wb-between'},h('strong',null,delta?'A − B 净额拆分':'净盈亏拆分'),pnl(amounts.netCents/100,false,true)),
+      values.map(([label,v])=>h('div',{className:'wb-contribution wb-small',key:label},
+        label,h('div',{'aria-hidden':true},h('i',{className:v<0?'wb-fall':'wb-rise',
+          style:{left:(50+Math.min(0,v)*50/max)+'%',width:(Math.abs(v)*50/max)+'%'}})),pnl(v/100))));
+  }
+  function StudyTable({columns,...rest}) {
+    return h(Table,{...rest,columns:columns.map(c=>({...c,mobileLabel:c.label}))});
+  }
+  function ValidationGroup({group:g,meta}) {
+    const {delta:d,stability:s}=g,out=g.samples?.outOfSample;
+    const rows=meta.keys.map(id=>({id,...g.books[id],...g.books[id].amounts,risk:g.risk[id]}));
+    const title=(g.firstDate===g.lastDate?g.firstDate:g.firstDate+' 至 '+g.lastDate)+' · '+g.days+' 个可结算日';
+    const desc=g.engine+' · 配置 '+g.setupKey.slice(0,8)+' · 前 '+g.topN+' 名 · 固定本金 '+money(g.capitalCents/100);
+    const label={key:'id',label:'方案',render:r=>meta.arms[r.id]};
+    const slices=[...Object.entries(g.months),...Object.entries(g.regimes).map(([k,v])=>[REGIME_LABELS[k]??k,v]),
+      ['准时退出',g.onTime],...(d?[['封板证据均已知',g.knownFactors]]:[]),
+      ...(out?[['样本内',g.samples.inSample],['样本外',out]]:[])];
+    return h(Card,{title,subtitle:desc,body:false,action:s?h(Badge,{tone:s.verdict==='样本不足'?'warning':'neutral'},s.verdict):null},
+      d?h('div',{className:'wb-card-body wb-study-comparison'},
+        h('div',{className:'wb-stack'},
+          h('div',{className:'wb-between'},
+            h('strong',null,'A − B 日均差 ',mono(bps(d.meanBps))),
+            h('span',{className:'wb-small'},'成熟日配对率 '+rate(g.pairedPct)+' · 已选批次配对率 '+rate(g.pairedSelectedPct))),
+          h('div',{className:'wb-small'},'排名变化 '+d.rankDays+' 天 · 计划变化 '+d.planDays+' 天 · 实际换股 '+d.swapDays+' 天（'+rate(d.swapPct)+'） · 仅股数变化 '+d.sharesOnlyDays+' 天'),
+          h('div',{className:'wb-small'},'换股日均差 '+bps(d.swapMeanBps)+' · 单边空仓 '+d.oneEmptyDays+' 天 · 双空仓 '+d.bothEmptyDays+' 天'),
+          out?h('div',{className:'wb-small'},'样本外自 '+meta.split+' 起 · '+out.days+' 天 · 换股 '+out.delta.swapDays+' 天 · 日均差 '+bps(out.delta.meanBps)+' · 95% 区间 '+
+            (s.interval.lowBps==null?'暂不可估计':bps(s.interval.lowBps)+' 至 '+bps(s.interval.highBps)),
+            h('p',null,'剔除最大贡献日 '+bps(s.withoutLargestBps)+' · 提高滑点后 '+bps(s.stressedBps))):null,
+          s.reasons.length||s.warnings.length?h(Notice,null,[...s.reasons,...s.warnings].join(' · ')):null),
+        h(ContributionBars,{amounts:d.amounts,delta:true})):null,
+      meta.view==='segments'&&g.days?h('div',{className:'wb-card-body'},h(ContributionBars,{amounts:g.books.a.amounts})):null,
+      h(StudyTable,{dense:true,rows,columns:[label,{key:'trades',label:'成交笔数',numeric:true},...amountColumns,
+        {key:'mean',label:'日均贡献',numeric:true,render:r=>bps(r.meanDailyBps)}]}),
+      h(StudyTable,{dense:true,rows,columns:[label,
+        {key:'win',label:'成交胜率',render:r=>rate(r.tradeWinPct)},{key:'use',label:'资金利用',render:r=>rate(r.utilizationPct)},
+        {key:'dd',label:'最大回撤',render:r=>r.maxDrawdownPct==null?'—':number(r.maxDrawdownPct,3)+'%'},
+        {key:'worst',label:'最差日',render:r=>yuan(r.worstDayCents)},
+        {key:'tail',label:'最差 5% 日均',render:r=>yuan(r.worst5MeanCents)+' / '+r.worst5Count+' 天'},
+        {key:'late',label:'延迟 / 未结算',render:r=>r.risk.delayedDays+' / '+r.risk.days+' 天'},
+        {key:'risk',label:'未结算市值 / 浮盈亏',render:r=>r.risk.positions?yuan(r.risk.markedValueCents)+' / '+yuan(r.risk.floatingCents)+(r.risk.unknownMarks?' · '+r.risk.unknownMarks+' 笔未知':''):'—'}
+      ]}),
+      h('details',{className:'wb-study-extra'},
+        h('summary',null,'按月份、市场状态和子样本查看日均贡献'),
+        h(StudyTable,{dense:true,rows:slices,rowKey:r=>r[0],columns:[
+          {key:'slice',label:'统计范围',render:r=>r[0]},
+          {key:'n',label:'可结算日',render:r=>r[1].days},
+          ...meta.keys.map(k=>({key:k,label:meta.arms[k],numeric:true,render:r=>bps(r[1].books[k].meanDailyBps)})),
+          ...(d?[{key:'diff',label:'A − B',numeric:true,render:r=>bps(r[1].delta.meanBps)}]:[])
+        ]})));
+  }
+  const clockLabel=t=>t?t.slice(0,2)+':'+t.slice(2):'—';
+  const tradeState={closed:'已平仓',gap:'缺证据',noFill:'未买入',unresolved:'未退出'};
+  const matchesStock=(item,word)=>!word||(item.code+' '+item.name).toLowerCase().includes(word);
+  function ReplayRanking({day,word}) {
+    const rows=day.ranking.filter(t=>matchesStock(t,word));
+    const changes=new Map(day.differences?.map(t=>[t.code,t]));
+    const armColumn=key=>{
+      const {skipped,outcomes}=day.books[key.toLowerCase()];
+      const orders=new Map(outcomes.map(t=>[t.code,t])),blocked=new Map(skipped.map(t=>[t.code,t.reason]));
+      return {key,label:key+' 组 · 名次 / 排名分 / 持仓',render:r=>{
+        const rank=r['rank'+key],t=orders.get(r.code);
+        if(!rank)return '榜外';
+        return h('div',{className:'wb-study-text'},
+          '第 '+rank+' 名 · '+scoreText(r['rankScore'+key])+' 分',
+          h('small',null,t?(t.status==='gap'&&!t.shares?'成交未知':t.shares+' 股')+' · '+(tradeState[t.status]??t.status):blocked.get(r.code)??'未入计划'));
+      }};
+    };
+    return h(Card,{className:'wb-study-ranks',title:'双榜排名与持仓',subtitle:'按选股日核对两榜入选和未入计划原因。股票净差按 A 减 B 计算。',body:false},
+      h(StudyTable,{dense:true,rows,empty:'所选日期没有匹配的候选',columns:[
+        {key:'stock',label:'股票',render:stockCell},
+        {key:'score',label:'基础分 / 涨停加分',render:r=>scoreText(r.score)+' / '+(r.gene==null?'未评估':'+'+r.award)},
+        armColumn('A'),armColumn('B'),
+        {key:'diff',label:'股票净差',numeric:true,render:r=>changes.has(r.code)?pnl(changes.get(r.code).netCents/100):'—'}
+      ]}));
+  }
+  function ReplayDetail({day,meta,word,arm,status}) {
+    const keys=meta.keys.filter(k=>!arm||k===arm);
+    const rows=keys.flatMap(k=>{
+      const book=day.books[k];
+      if(!book.outcomes.length&&!word&&!status)
+        return [{arm:k,code:'',reason:[...new Set(book.skipped.map(t=>t.reason))].join('，')||'无合格候选'}];
+      return book.outcomes.filter(t=>matchesStock(t,word)&&(!status||t.status===status)).map(t=>({...t,arm:k}));
+    });
+    return h('div',{className:'wb-stack'},
+      h(Card,{className:'wb-study-trades',title:day.date+' · 回放成交明细',
+        subtitle:'次日 '+day.nextDay+' · '+(day.studyOnly?'研究':'正式')+'批次 '+day.runId.slice(0,8)+' · 生成于 '+time(day.generatedAt,false)+' · 配置 '+day.setupKey.slice(0,8)+' · '+(day.complete?'已计入统计':'所需证据不全，整日不计入收益'),body:false},
+        day.delta?h('div',{className:'wb-card-body wb-row wb-small'},
+          h('strong',null,'当日 A − B 净差 ',pnl(day.delta.netCents/100,false,true)),
+          contributionParts(day.delta).map(([label,value])=>h('span',{key:label},label,' ',pnl(value/100)))):null,
+        h(StudyTable,{dense:true,rows,rowKey:t=>t.arm+t.code,empty:'本日没有匹配的成交或计划',columns:[
+          {key:'arm',label:'方案 / 股票',render:t=>h('div',null,meta.arms[t.arm],h('small',null,t.name?t.name+' '+t.code:'空仓'))},
+          {key:'shares',label:'计划 / 买入股数',render:t=>t.code?t.plannedShares+' / '+(t.status==='gap'&&!t.shares?'未知':t.shares):'—'},
+          {key:'time',label:'买入 / 卖出',render:t=>mono(clockLabel(t.buyTime)+' / '+clockLabel(t.sellTime))},
+          {key:'price',label:'买 / 收 / 开 / 卖',render:t=>[t.entryCents,t.closeCents,t.openCents,t.exitCents].map(yuan).join(' / ')},
+          {key:'reason',label:'信号或未成交原因',render:t=>h('div',{className:'wb-study-text'},t.signalTime?clockLabel(t.signalTime)+' ':'',t.reason,t.delayed?' · 延迟':'',t.estimatedAvg?' · 均价估算':'',
+            t.shares>0&&t.status!=='closed'?h('small',null,'标记价 '+yuan(t.markCents)+'（'+clockLabel(t.markTime)+'） · 压力损失 '+yuan(t.stressLossCents)):null)},
+          ...amountColumns,
+          {key:'contribution',label:'本金贡献',render:t=>bps(t.contributionBps)}
+        ]})),
+      day.books.b?h(ReplayRanking,{day,word}):null);
+  }
+
+  function ValidationDetails({report}) {
+    const {meta,daily,groups}=report,ab=meta.view==='limit_up_ab';
+    const [selected,setSelected]=React.useState(''),[filters,setFilters]=React.useState({});
+    const {group,month,regime,arm,status,filter}=filters;
+    const word=filters.search?.trim().toLowerCase()??'';
+    const change=(k,v)=>{setSelected('');setFilters(prev=>({...prev,[k]:v}));};
+    const select=(key,label,items)=>h('select',{className:'wb-input','aria-label':label,value:filters[key]??items[0][0],onChange:e=>change(key,e.target.value)},
+      items.map(([id,value])=>h('option',{key:id,value:id},value)));
+    const matchesDay=d=>{
+      if(group&&d.group!==group||month&&!d.date.startsWith(month)||regime&&d.regime!==regime)return false;
+      if(filter==='complete'&&!d.complete||filter==='excluded'&&d.complete||filter==='oos'&&d.date<meta.split)return false;
+      if(filter==='difference'&&!Object.values(d.changes??{}).some(Boolean))return false;
+      if(filter==='swap'&&!d.changes?.codes)return false;
+      const orders=meta.keys.filter(k=>!arm||arm===k).flatMap(k=>d.books[k].outcomes);
+      if(filter==='unresolved'&&!orders.some(t=>t.shares>0&&t.status!=='closed'))return false;
+      if(status||arm)return orders.some(t=>matchesStock(t,word)&&(!status||t.status===status));
+      return !word||d.ranking.some(t=>matchesStock(t,word));
+    };
+    const days=daily.filter(matchesDay).reverse(),day=days.find(d=>d.date===selected)??days[0];
+    const dates=new Set(days.map(d=>d.date));
+    const issues=report.issues.filter(i=>dates.has(i.date)||
+      (!group&&!regime&&!word&&!arm&&!status&&(!month||i.date.startsWith(month))&&
+       (!filter||filter==='all'||filter==='excluded'||filter==='oos'&&i.date>=meta.split))).reverse();
+    const months=[...new Set(report.coverage.map(d=>d.date.slice(0,7)))];
+    const regimes=[...new Set(daily.map(d=>d.regime))];
+    const options=[['all','全部日期'],['complete','仅可结算'],['excluded','仅缺口日'],['unresolved','仅未结算持仓'],
+      ...(ab?[['difference','仅差异日'],['swap','仅换股日']]:[]),...(meta.split?[['oos','仅样本外']]:[])];
+    return h('div',{className:'wb-stack'},
+      daily.length?h(Card,{title:'逐日回放',subtitle:'查看 '+days.length+' / '+daily.length+' 个回放日。筛选仅影响明细，统计和导出保留完整查询范围。',body:false,
+        action:h(Button,{sm:true,quiet:true,onClick:()=>{setFilters({});setSelected('');}},'重置筛选')},
+        h('div',{className:'wb-card-body wb-study-filters'},
+          select('filter','回放日期筛选',options),
+          groups.length>1?select('group','回放配置',[['','全部配置'],...groups.map(g=>[g.id,g.engine+' · '+g.setupKey.slice(0,8)+' · 前 '+g.topN+' 名'])]):null,
+          select('month','回放月份',[['','全部月份'],...months.map(m=>[m,m])]),
+          select('regime','回放市场状态',[['','全部市场状态'],...regimes.map(k=>[k,REGIME_LABELS[k]??k])]),
+          meta.keys.length>1?select('arm','成交方案',[['','全部方案'],...meta.keys.map(k=>[k,meta.arms[k]])]):null,
+          select('status','成交状态',[['','全部成交状态'],...Object.entries(tradeState)]),
+          h('input',{type:'search',className:'wb-input',placeholder:'股票代码或名称','aria-label':'查找回放股票',value:filters.search??'',onChange:e=>change('search',e.target.value)})),
+        h(StudyTable,{dense:true,rows:days,rowKey:d=>d.date,selected:day?.date,empty:'没有符合筛选条件的回放日',columns:[
+          {key:'date',label:'选股日',render:d=>h(Button,{sm:true,quiet:true,onClick:()=>setSelected(d.date)},d.date)},
+          {key:'setup',label:'配置 / 市场',render:d=>h('div',null,mono(d.setupKey.slice(0,8)),h('small',null,REGIME_LABELS[d.regime]??d.regime))},
+          ...meta.keys.map(key=>({key,label:meta.arms[key]+' 净额',numeric:true,render:d=>d.complete?yuan(d.books[key].amounts.netCents):'—'})),
+          ...(ab?[{key:'diff',label:'A − B',render:d=>bps(d.delta?.bps)}]:[]),
+          {key:'result',label:'状态',render:d=>!d.complete?'未纳入':d.changes?.codes?'实际换股':d.changes?.sharesOnly?'股数变化':d.changes?.plan?'计划变化':d.changes?.rank?'排名变化':'已结算'}
+        ]})):null,
+      day?h(ReplayDetail,{day,meta,word,arm,status}):null,
+      issues.length?h(Card,{title:'未纳入日期',subtitle:'含缺批次、行情缺口和未到结算时间的日期。',body:false},
+        h(StudyTable,{dense:true,rows:issues,rowKey:r=>r.date,columns:[
+          {key:'date',label:'选股日'},{key:'issue',label:'原因',render:r=>h('div',{className:'wb-study-text'},r.reason)}
+        ]})):null);
+  }
+  function ReportDownloads({report}) {
+    const [error,setError]=React.useState('');
+    const download=format=>{
+      setError('');
+      try{
+        const file=formatStudy(report,format);
+        const blob=new Blob([format==='csv'?'\uFEFF':'',file.content],{type:file.mime});
+        const url=URL.createObjectURL(blob),anchor=document.createElement('a');
+        try{
+          anchor.href=url;anchor.download=file.filename;
+          document.body.appendChild(anchor);anchor.click();
+        }finally{
+          anchor.remove();
+          setTimeout(()=>URL.revokeObjectURL(url),30000);
+        }
+      }catch(e){setError('导出未完成，请重新运行验证，或使用对话工具导出。'+e.message);}
+    };
+    return h('div',{className:'wb-stack'},
+      h('div',{className:'wb-row'},[['json','导出 JSON'],['csv','导出 CSV']].map(([format,label])=>h(Button,{key:format,sm:true,disabled:!report,
+        onClick:()=>download(format)},label))),
+      error?h(Notice,{tone:'error'},error):null);
+  }
+  function ValidationPanel({state,data,from,to,onStudy,scope,custom,onChange}) {
+    const [view,setView]=React.useState('limit_up_ab');
+    const [split,setSplit]=React.useState('');
+    const [query,setQuery]=React.useState(null),[response,setResponse]=React.useState(null);
+    const signature=JSON.stringify([view,from,to,scope,split,state.latestId]);
+    const active=query?.signature===signature,loading=active&&response?.query!==query;
+    const report=active&&!loading?response?.report:null,error=active&&!loading?response?.error:null;
+    const ab=view==='limit_up_ab';
+    const run=()=>setQuery({signature,args:{view,from,to,...scope,split:ab?split:''}});
+    const demo=()=>setQuery({signature,args:{view,demo:true}});
+    React.useEffect(()=>{
+      if(!active){setQuery(null);setResponse(null);return;}
+      let live=true;
+      if(!data.studyReport||!state.studyTimer){setResponse({query,error:'请更新插件后重新打开工作台'});return;}
+      data.studyReport(query.args).then(r=>{
+        if(r?.meta?.view!==query.args.view||!r.meta.schemaVersion)throw Error('请重启插件后重新运行策略验证');
+        if(state.studyTimer.preview)r={...r,meta:{...r.meta,demo:true}};
+        if(live)setResponse({query,report:r});
+      }).catch(e=>{if(live)setResponse({query,error:e.message});});
+      return ()=>{live=false;};
+    },[signature,query]);
+    const meta=report?.meta,s=report?.summary;
+    return h('div',{className:'wb-stack wb-validation'},
+      h(Card,{title:'策略验证',subtitle:'仅读取本地归档 · 默认近 14 个自然日 · 上海时间 · 回放金额单位为元',
+        action:h(ReportDownloads,{key:meta?.asOf??'idle',report})},
+        h('div',{className:'wb-stack'},
+          h(Tabs,{items:validationViews,value:view,onChange:setView,label:'验证方案'}),
+          h('p',{className:'wb-small'},validationViews.find(v=>v.id===view).note),
+          h(StudyFilters,{scope,custom,onChange}),
+          h('div',{className:'wb-row'},
+            ab?h('label',{className:'wb-small'},'样本外起始日（可选） ',h('input',{type:'date',className:'wb-input',value:split,onChange:e=>setSplit(e.target.value)})):null,
+            h(Button,{sm:true,primary:true,disabled:loading||state.busy||!scope.decision||!!(from&&to&&from>to),onClick:run},loading?'正在回放…':'运行策略验证'),
+            state.studyTimer?.preview?h(Button,{sm:true,quiet:true,disabled:loading,onClick:demo},'载入固定演示样本'):null))),
+      error?h(Notice,{tone:'error'},error):null,
+      s?h('div',{className:'wb-metrics compact'},[
+        ['验证范围',sourceName(meta.provider)+' · '+meta.decision,meta.from+' 至 '+meta.to+' · '+(studyBoards[meta.board]??meta.board)],
+        [ab?'配对日 / 已成熟':'可结算日 / 已成熟',s.complete+' / '+s.mature,'已排除 '+s.excluded+' 个成熟日'],
+        ['进入回放的配置',s.groups+' 组','应观察 '+s.expected+' 日 · 选中 '+s.selected+' 批 · 有效 '+s.valid+' 批'],
+        ['当前结果',s.status,s.complete?'固定本金，逐日独立回放':'请到样本检查核对缺口']
+      ].map(([label,value,note])=>h(Card,{key:label,className:'wb-metric',body:false},
+        h('span',{className:'wb-small wb-muted'},label),h('strong',{className:'wb-metric-value'},value),h('span',{className:'wb-small wb-muted'},note)))):null,
+      s?h(Notice,{tone:'info'},meta.demo?'演示数据 · ':'','报告生成于 '+time(meta.asOf)+' · 导出保留当前查询的所有日期。 ',meta.note,' 回撤按有完整证据的日期累计，未结算风险单列。'):null,
+      s&&!s.complete?h('div',{className:'wb-between wb-study-controls'},
+        h('span',{className:'wb-small'},'选中 '+s.selected+' 个批次。请核对扫描时间与缺失分钟，选股日收盘后和次日 10:05 可补采。'),
+        h(Button,{sm:true,onClick:onStudy},'检查样本')):null,
+      report?.groups.map(g=>h(ValidationGroup,{key:g.id,group:g,meta})),
+      report?h(ValidationDetails,{report}):null);
+  }
   function ReplayPanel({data,state,from,to}) {
     const [decision,setDecision]=React.useState('14:50'), [split,setSplit]=React.useState(''), [result,setResult]=React.useState(null);
     const labels={open:'开盘',rules:'原有纪律',trail:'移动止盈'};
@@ -1230,6 +1577,10 @@ export function createWorkbench(React, services) {
   }
   function History({ state, data, tab, setTab, onDetail, onReceipt, onToast }) {
     const [from, setFrom] = React.useState(''), [to, setTo] = React.useState(''), [page, setPage] = React.useState(0);
+    const [selection,setSelection]=React.useState(null);
+    const defaults={provider:state.strategy?.market?.provider??'tencent',board:state.strategy?.params?.board??'all',decision:'14:50'};
+    const scope=selection??defaults,custom=Object.keys(defaults).some(k=>defaults[k]!==scope[k]);
+    const studyProps={state,data,from,to,scope,custom,onChange:setSelection};
     const inRange = (day) => (!from || day >= from) && (!to || day <= to);
     const records = (state.records ?? []).filter((r) => inRange(r.tradeDate)), account = state.account, selected = state.selected;
     React.useEffect(() => setPage(0), [from, to, tab]);
@@ -1261,7 +1612,7 @@ export function createWorkbench(React, services) {
     const historical = selected && selected.record.id !== state.latestId;
     const setQuickRange = (days) => {
       if (days == null) { setFrom(''); setTo(''); return; }
-      setFrom(shiftDate(-days)); setTo(date());
+      setFrom(shiftDate(1-days)); setTo(date());
     };
     const audit = state.auditSummary ?? { total: 0, overall: {}, byScoreBand: [], byStep: [], byRegime: [], recent: [], pendingCount: 0 };
     const ov = audit.overall ?? {};
@@ -1269,7 +1620,8 @@ export function createWorkbench(React, services) {
     const runAudit = async () => {
       try {
         const res = await data.evaluateOutcomes();
-        if(res?.archived>0) onToast?.('已归档 '+res.archived+' 只股票的当日分时，回填 '+res.evaluated+' 条次日表现');
+        if(res?.study) onToast?.('推荐回填 '+res.evaluated+' 条，研究补采 '+res.study.requested+' 只，仍待补 '+res.study.summary.pending+' 只');
+        else if(res?.archived>0) onToast?.('已归档 '+res.archived+' 只股票的当日分时，回填 '+res.evaluated+' 条次日表现');
         else if (res?.evaluated > 0) onToast?.(`已回填 ${res.evaluated} 条 T+1 信号表现`);
         else if (res?.pendingCount > 0) onToast?.(`暂未找到已收盘的次日日K（仍有 ${res.pendingCount} 条待回填）`);
         else onToast?.('历史推荐 T+1 信号已全部回填完成');
@@ -1277,11 +1629,11 @@ export function createWorkbench(React, services) {
     };
     return h('div', { className: 'wb-stack' },
       h('div', { className: 'wb-between wb-subtabs-bar' },
-        h(Tabs, { items: [{ id: 'recommendations', label: '推荐历史' }, { id: 'pnl', label: '成交盈亏' }, { id: 'valuations', label: '估值历史' }, { id: 'audit', label: '信号归因', count: audit.pendingCount > 0 ? audit.pendingCount : undefined },{id:'replay',label:'分钟回测'}], value: tab, onChange: setTab, label: '复盘与历史' }),
+        h(Tabs, { items: [{ id: 'recommendations', label: '推荐历史' }, { id: 'pnl', label: '成交盈亏' }, { id: 'valuations', label: '估值历史' }, { id: 'audit', label: '信号归因', count: audit.pendingCount > 0 ? audit.pendingCount : undefined },{id:'study',label:'样本检查'},{id:'validation',label:'策略验证'},{id:'replay',label:'分钟回测'}], value: tab, onChange: setTab, label: '复盘与历史' }),
         h('div', { className: 'wb-row', style: { paddingBottom: '6px' } },
           h(Button, { sm: true, quiet: true, onClick: () => setQuickRange(7) }, '近7天'),
           h(Button, { sm: true, quiet: true, onClick: () => setQuickRange(30) }, '近30天'),
-          from || to ? h(Button, { sm: true, quiet: true, onClick: () => setQuickRange(null) }, '全部') : null,
+          from || to ? h(Button, { sm: true, quiet: true, onClick: () => setQuickRange(null) }, ['study','validation'].includes(tab)?'近14天':'全部') : null,
           h('label', { className: 'wb-small' }, '开始日期 ', h('input', { type: 'date', id: 'wb-history-from', className: 'wb-input wb-mono', value: from, onChange: (e) => setFrom(e.target.value) })),
           h('label', { className: 'wb-small' }, '结束日期 ', h('input', { type: 'date', id: 'wb-history-to', className: 'wb-input wb-mono', value: to, onChange: (e) => setTo(e.target.value) })))),
       from && to && from > to ? h(Notice, { tone: 'error' }, '开始日期不能晚于结束日期。') : null,
@@ -1389,12 +1741,14 @@ export function createWorkbench(React, services) {
           ],
           empty: '尚无持仓估值快照',
         }))) : null,
+      tab === 'study' ? h(StudyPanel,{...studyProps,onToast}) : null,
+      tab === 'validation' ? h(ValidationPanel,{...studyProps,onStudy:()=>setTab('study')}) : null,
       tab === 'replay' ? h(ReplayPanel,{state,data,from,to}) : null,
       tab === 'audit' ? h('div', { className: 'wb-stack' },
         h(AuditFilters,{audit,state,data,onToast,from,to}),
         h(Card, {
           title: 'T+1 信号后验验证与因子归因',
-          subtitle: '回填当日分时和次日开盘，15:05 后结算完整日K。请在选股日和次日收盘后各回填一次。',
+          subtitle: '同时补采近 14 天两榜样本。选股日 15:05 后、次日 10:05 和收盘后回填，缺口见样本检查。',
           action: h('div', { className: 'wb-row' },
             h(Badge, { tone: audit.pendingCount > 0 ? 'warning' : 'primary' }, audit.pendingCount > 0 ? `待回填 ${audit.pendingCount} 条` : '已全部回填'),
             h(Button, { primary: true, sm: true, disabled: state.busy || typeof data.evaluateOutcomes !== 'function', onClick: runAudit }, state.busy ? '回填中…' : '回填 T+1 表现')),
@@ -1701,11 +2055,11 @@ export function createWorkbench(React, services) {
         warnings.length ? h('details', { className: page === 'plan' ? 'wb-notice info' : 'wb-notice' }, h('summary', null, '行情与业务提示（' + warnings.length + '）'), warnings.map((w, i) => h('p', { key: i, className: 'wb-small' }, w))) : null,
         !current && page !== 'settings' ? h(Card, null, h(Empty, { title: '未选择工作区', description: '请在顶部选择工作区，读取对应的推荐记录与独立模拟账户。' })) : null,
         current && state.status === 'loading' && !state.account ? h('div', { className: 'wb-loading', role: 'status' }, '正在读取工作区数据…') : null,
-        current && state.account && page === 'today' ? h(Today, { state, config, stage, onStage: setStageChoice, navigate, generate, onOrder: openOrder, onDetail: openDetail, canTrade }) : null,
+        current && state.account && page === 'today' ? h(Today, { key:current.id, state, data, config, stage, onStage: setStageChoice, navigate, generate, onOrder: openOrder, onDetail: openDetail, canTrade }) : null,
         current && state.account && page === 'screen' ? h(Screener, { key: current.id + '-' + selectedId, state, generate, canTrade, onOrder: openOrder, onDetail: openDetail }) : null,
         current && state.account && page === 'plan' ? h(BuildPlan, { key:selectedId, state, config, canTrade, onOrder: openOrder }) : null,
         current && state.account && page === 'positions' ? h(Positions, { key: current.id, state, config, data, tab: positionTab, setTab: setPositionTab, onOrder: openOrder, onReceipt: setReceipt, onToast: showToast }) : null,
-        current && state.account && page === 'history' ? h(History, { key: current.id, state, data, tab: historyTab, setTab: setHistoryTab, onDetail: openDetail, onReceipt: setReceipt, onToast: showToast }) : null,
+        current && state.account && page === 'history' ? h(History, { key: JSON.stringify([current.id,state.strategy?.market?.provider,state.strategy?.params?.board]), state, data, tab: historyTab, setTab: setHistoryTab, onDetail: openDetail, onReceipt: setReceipt, onToast: showToast }) : null,
         visitedSettings || page === 'settings' ? h('div', { hidden: page !== 'settings' }, form ? h(ConfigEditor, { form, t, compact: true, served: pickForm(configService(ctx)).served, embedded: true, state: current ? state : null,
           requestedSection:settingsSection,
           ifindTools: current && page === 'settings' ? h(IfindTools, { key: current.id, state, data }) : null,

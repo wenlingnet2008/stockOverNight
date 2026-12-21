@@ -1,5 +1,10 @@
 /** 本机开发预览，样例数据与真实会话账户完全隔离。 */
 import './build-preview.mjs';
+import {batch,config as demoConfig,day,next,range,close,morning,mockReader} from '../test/v22-fixtures.mjs';
+import {capture} from '../lib/archive.js';
+import {collectStudy} from '../lib/study-collect.js';
+import {studyReport} from '../lib/study-report.js';
+import {review} from '../lib/review.js';
 import { exposure } from '../lib/execution.js';
 import {replayArchive,simulateRoundTrip} from '../lib/replay.js';
 import {repairEarly} from '../lib/audit.js';
@@ -148,13 +153,25 @@ db.markToMarket([{...quote('300002','buy'),price:23}],params.capital);
   }
 }
 db.prepareOrder({code:'300002',side:'sell',shares:100},params,quote('300002','sell'));
+// 预览专用样本，始终独立于预览的账户和真实工作区。
+const studyDemo=mkdtempSync(join(tmpdir(),'overnight-study-preview-'));
+capture(studyDemo,batch(),demoConfig,true,{studyOnly:true});
+await collectStudy(studyDemo,demoConfig,range,close,mockReader(day));
+await collectStudy(studyDemo,demoConfig,range,morning,mockReader(next));
 let configRevision=0;
 const ifindSetup={installed:true,version:'1.6.0',configured:true,ready:true,source:'skill',canSave:false,issue:'',demo:true};
 async function dispatch(method,r){
  if(method==='ifindSetup' && r.action==='check')return ifindSetup;
- if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(run=>({...recommendationSummary(run),planCount:db.getPlan(run.recommendationId)?.allocation?.length??null})),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);const auditSummary={...summarizeOutcomes(db.listOutcomes(-1),{mode:'unique',...r.filters},db.auditBatches(runs)),pendingCount:db.pendingOutcomeTargets(today,1000).length};return{status:'ready',ifindSetup,records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),exposure:exposure(db,params,today,new Date().toISOString()),linkedOrders:id?db.ordersForRecommendation(id):[],auditSummary,warnings:[],database:'SQLite',simulation:true}}
+ if(method==='dashboard'){db.expireOrders();const runs=db.listRecommendations(),records=runs.map(run=>({...recommendationSummary(run),planCount:db.getPlan(run.recommendationId)?.allocation?.length??null})),id=r.recommendationId??records[0]?.id,screen=db.getRecommendation(id);const auditSummary={...summarizeOutcomes(db.listOutcomes(-1),{mode:'unique',...r.filters},db.auditBatches(runs)),pendingCount:db.pendingOutcomeTargets(today,1000).length};return{status:'ready',studyTimer:{preview:true},ifindSetup,records,latestId:records[0]?.id,selected:screen?{record:records.find(x=>x.id===id),screen,plan:db.getPlan(id)}:null,account:db.summary(params.capital),exposure:exposure(db,params,today,new Date().toISOString()),linkedOrders:id?db.ordersForRecommendation(id):[],auditSummary,warnings:[],database:'SQLite',simulation:true}}
  if(method==='closingData')return r.action==='import'?storeClosingData(historyDb,r.input,params.market.provider):previewCloses(today,1);
  if(method==='evaluateOutcomes'){
+  if(r.action==='study'&&r.demo){
+    const report=studyReport(studyDemo,demoConfig,{view:r.view,...range},morning);
+    report.meta.demo=true;
+    return report;
+  }
+  if(r.action==='study')return review(dir,params,r);
+  if(r.action==='studyTimer'||r.action==='studyCollect')throw Error('隔离预览不启用定时行情请求');
   if(r.action==='scenario')return simulateRoundTrip(r.entryPrice,r.exitPrice,r.shares,params);
   if(r.action==='backtest')return replayArchive(db,dir,params,r);
   if(r.action==='repair')return repairEarly(db,dir);

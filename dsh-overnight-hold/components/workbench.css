@@ -705,3 +705,46 @@
   .oh-setting-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .oh-risk-stack>.oh-risk-inputs,.oh-trial>.oh-risk-inputs,.oh-risk-grid .oh-risk-inputs{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
 }
+
+/* 双榜样本采集 */
+.oh-page .wb-study-banner,.oh-page .wb-study-controls{background:var(--wb-mint-soft);border:1px solid var(--wb-mint-border);border-radius:12px;padding:10px 14px;gap:10px;flex-wrap:wrap}
+.oh-page .wb-study-controls p{margin:4px 0 0}
+.oh-page .wb-study-text{white-space:normal;overflow-wrap:anywhere;max-width:36em;min-width:10em}
+
+/* 策略验证与逐日查账 */
+.wb-study-comparison{display:grid;grid-template-columns:minmax(0,3fr) minmax(300px,2fr);gap:var(--gutter-lg);align-items:center}
+.wb-contributions{display:grid;gap:6px;border:1px solid var(--wb-border);border-radius:var(--radius-md);background:var(--t-card-subtle);padding:12px 16px}
+.wb-contribution{display:grid;grid-template-columns:5em minmax(36px,1fr) minmax(7em,auto);gap:10px;align-items:center}
+.wb-contribution>div{position:relative;border-radius:3px;background:var(--t-track);height:7px}
+.wb-contribution>div:after{content:"";position:absolute;left:50%;top:-3px;height:13px;width:1px;background:var(--t-outline)}
+.wb-contribution i{position:absolute;height:100%;border-radius:3px;background:currentColor}
+.wb-contribution>span{text-align:right}
+.wb-study-extra>summary{cursor:pointer;color:var(--t-primary);padding:12px var(--gutter-lg);font-size:var(--body-sm-size)}
+.wb-study-filters{display:flex;flex-wrap:wrap;gap:10px;background:var(--t-card-subtle)}
+.wb-study-filters .wb-input{max-width:100%;min-width:0;flex:1 1 130px}
+.wb-validation .wb-table-wrap{max-height:435px}
+.wb-validation .wb-table thead{position:sticky;top:0;z-index:1;background:var(--t-card)}
+.wb-validation .wb-card-head>div{min-width:0;overflow-wrap:anywhere}
+.wb-validation .wb-metric-value{overflow-wrap:anywhere}
+@container(max-width:840px){
+  .wb-study-comparison{grid-template-columns:minmax(0,1fr)}
+  .wb-contributions{padding:12px}
+}
+.wb-study-trades .wb-table.dense :is(th,td){padding-inline:6px}
+.wb-study-trades .wb-study-text{max-width:16em}
+@container(max-width:1100px){
+  .wb-validation .wb-table,.wb-validation .wb-table tbody{display:block;white-space:normal}
+  .wb-validation .wb-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .wb-validation .wb-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:8px 14px;border-bottom:1px solid var(--wb-border);gap:4px 20px}
+  .wb-validation .wb-table.dense td{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:3px 0;border:0;overflow-wrap:anywhere;min-width:0;text-align:right}
+  .wb-validation .wb-table td:first-child{grid-column:1/-1;font-weight:600;background:var(--t-card-subtle);border-radius:4px;padding:6px 8px}
+  .wb-validation .wb-table td[data-label]:before{content:attr(data-label);text-align:left;max-width:45%;font:400 var(--body-sm-size)/1.45 var(--font-body);color:var(--t-on-surface-variant);flex-shrink:0}
+  .wb-validation .wb-table td>*{min-width:0;overflow-wrap:anywhere;white-space:normal}
+  .wb-validation .wb-study-text{min-width:0}
+  .wb-validation .wb-table-wrap{max-height:540px}
+}
+@container(max-width:620px){
+  .wb-validation .wb-table tr{grid-template-columns:minmax(0,1fr)}
+  .wb-validation .wb-table td[data-label]:before{max-width:40%}
+  .wb-validation .wb-card .wb-table-wrap{max-height:600px}
+}

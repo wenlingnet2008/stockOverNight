@@ -17,19 +17,32 @@ export function cutMinutes(raw,day,cutoff="1500"){
   if(!raw || String(raw.date).replaceAll("-","")!==day.replaceAll("-","")) return {date:day,points:[]};
   return {...raw,points:(raw.points??[]).filter(p=>p.time<=cutoff && ((p.time>="0930" && p.time<="1130") || (p.time>="1300" && p.time<="1500")))};
 }
-export function capture(dir,result,config,liveScan){
+export function capture(dir,result,config,liveScan,{studyOnly=false}={}){
   const {quoteSnapshot,evidence,...screen}=result;
   const id=randomUUID();
   const setup={};
   for(const k of ["capital","topN","maxPositionPct","cashBufferPct","params","plan","fees","risk","market"]) setup[k]=config[k];
-  if(quoteSnapshot) archiveClosingQuotes(dir,result);
+  if(quoteSnapshot && !studyOnly) archiveClosingQuotes(dir,result);
   const data={...screen,liveScan,settingsKey:settingsKey(config),recommendationId:id,paramsForPlan:setup};
-  if(evidence){
+  if(evidence) try {
     const target=join(dir,"batches");
     mkdirSync(target,{recursive:true});
     data.archive=id+".json.gz";
     writeFileSync(join(target,data.archive),gzipSync(JSON.stringify({...evidence,stocks:quoteSnapshot,
       provider:screen.marketProvider,capturedAt:screen.generatedAt,day:screen.tradeDate,config:setup})),{flag:"wx"});
+  } catch (error) {
+    // 研究证据失败不能让正式扫描丢失，缺失批次会在检查页单列。
+    if(studyOnly) throw error;
+    delete data.archive;
+    data.warnings=[...(data.warnings??[]),"批次归档失败，无法进行研究回放，请检查目录和可用空间"];
+  }
+  if(studyOnly){
+    if(!data.archive)throw Error("研究扫描缺少行情证据");
+    data.studyOnly=true;
+    return withDatabase(dir,db=>{
+      db.db.prepare("INSERT INTO study_runs VALUES(?,?,?,?)").run(id,data.tradeDate,data.generatedAt,JSON.stringify(data));
+      return data;
+    });
   }
   const saved=archiveRecommendation(dir,data);
   const snapshot=writeJsonAtomic(join(ensureDir(join(dir,"screens")),saved.tradeDate+".json"),saved);

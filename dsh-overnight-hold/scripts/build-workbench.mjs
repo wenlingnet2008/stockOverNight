@@ -17,13 +17,14 @@ const css=readFileSync(new URL('components/workbench.css',root),'utf8');
 const [fontImport,...rest]=css.split('\n');
 const stylesheet=fontImport+'\n.oh-page{'+Object.entries(vars).map(([k,v])=>'--'+k+':'+v+';').join('')+'}\n'+rest.join('\n');
 const component=readFileSync(new URL('components/workbench.js',root),'utf8').replace('export function createWorkbench','function createWorkbench');
+const reportExport=readFileSync(new URL('lib/study-export.js',root),'utf8').replace(/^export /gm,'');
 const sizing=readFileSync(new URL('lib/sizing.js',root),'utf8').replace(/^export /gm,'');
 const settings=readFileSync(new URL('components/strategy-settings.js',root),'utf8');
 const shared='    const Sizing = (() => {\n'+sizing+'\nreturn { budgetLimits, sizeLots, pressureCents, gapForTier }; })();\n';
 const blocks={
  FACTORS:'    const DEFAULT_CONFIG = '+JSON.stringify({...DEFAULT_PARAMS,capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20})+';\n    const RISK_FIELDS = '+JSON.stringify(riskFields)+';\n    const FACTORS = '+JSON.stringify(factorDefinitions,null,2)+';\n',
  STYLES:'    const CSS = '+JSON.stringify(stylesheet)+';\n',
- COMPONENTS:shared+settings+'\n'+component+'\n    const WorkbenchUI = createWorkbench(React, {useSnapshot,pickForm,configService,ConfigEditor,StyleTag,PanelIcon,entrySummary,Sizing});\n    const StrategyPage = WorkbenchUI.StrategyPage;\n',
+ COMPONENTS:shared+'    const formatStudy = (() => {\n'+reportExport+'\nreturn formatStudy; })();\n'+settings+'\n'+component+'\n    const WorkbenchUI = createWorkbench(React, {useSnapshot,pickForm,configService,ConfigEditor,StyleTag,PanelIcon,entrySummary,Sizing,formatStudy});\n    const StrategyPage = WorkbenchUI.StrategyPage;\n',
 };
 const file=new URL('client.js',root);let client=readFileSync(file,'utf8');
 for(const [name,body]of Object.entries(blocks)){

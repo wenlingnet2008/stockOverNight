@@ -67,6 +67,12 @@ const ctx = {
 
 apply(ctx, config);
 
+const studyReport=await tools.get("overnight_journal").execute({action:"study",view:"coverage"});
+assert.equal(studyReport.summary.selected,0);
+assert.equal(studyReport.meta.decision,"14:50");
+const studyCsv=await tools.get("overnight_journal").execute({action:"study",view:"segments",format:"csv"});
+assert.equal(studyCsv.format,"csv");
+assert.match(studyCsv.content,/^type,date,nextDay/);
 // 1. 段落与工具注册
 assert.equal(sections.length, 1);
 assert.equal(sections[0].name, "overnight-hold:method");
@@ -103,7 +109,7 @@ assert.ok(sections[0].text.includes("ifindSetup"));
 assert.equal(summary.pipeline.length, 5);
 assert.equal(summary.config.topN, 2);
 assert.equal(summary.scoring.version, "v2");
-assert.equal(summary.version, "0.8.8");
+assert.equal(summary.version, "0.8.11");
 assert.equal(summary.scoring.maxScore, 93);
 assert.match(summary.scoring.rubric, /s8=8/);
 assert.ok(summary.boardPresets?.cyb && summary.boardPresets?.main);

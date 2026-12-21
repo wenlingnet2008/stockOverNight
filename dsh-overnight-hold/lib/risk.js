@@ -104,9 +104,9 @@ export function assessRisk(pick, risk=DEFAULT_RISK) {
   }
   return {tier,gap,notes,reasons,pullback};
 }
-export function snapshotIssue(p,day,generatedAt,config){
+export function snapshotIssue(p,day,snapshotAt,config){
   const ms=quoteMillis(p.quote_time);
-  const age=Date.parse(generatedAt)-ms;
+  const age=Date.parse(snapshotAt)-ms;
   if(!Number.isFinite(age)||age<0||age>riskConfig(config.risk).quoteSeconds*1000 ||
      localTime(ms).slice(0,10)!==day || !inWindow(localTime(ms).slice(11,16),config.plan.entryWindow))
     return "选股快照时间无效或过期";

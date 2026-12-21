@@ -26,6 +26,8 @@ with zipfile.ZipFile(archive) as package:
         assert path.suffix not in {'.sqlite', '.db', '.wal', '.tgz', '.zip'}
     files = {entry.removeprefix(name + '/'): package.read(entry) for entry in entries}
     for required in ['package.json', 'index.js', 'client.js', 'cordis.patch.yml', 'INSTALL.md', 'README.md',
+                     'docs/V2.2.md', 'lib/study-attribution.js', 'lib/study-statistics.js', 'lib/study-report.js', 'lib/study-export.js',
+                     'lib/study-selection.js', 'lib/study-store.js', 'lib/study-collect.js', 'lib/study-scheduler.js',
                      'lib/sizing.js', 'lib/risk.js', 'lib/execution.js', 'lib/trading-service.js', 'lib/factors.js', 'lib/factor-limit-up.js', 'lib/ifind.js', 'lib/ifind-setup.js', 'lib/factor-ifind.js', 'lib/close-history.js', 'lib/trading-calendar.js', 'lib/database.js', 'lib/config.js', 'docs/WORKBENCH.md', 'scripts/verify-install.mjs']:
         assert required in files, required
     packaged = json.loads(files['package.json'])
@@ -34,7 +36,7 @@ with zipfile.ZipFile(archive) as package:
     assert packaged['exports']['./client'] == './client.js'
     assert packaged['dsh']['client']['platform'] == 'web'
     client = files['client.js'].decode()
-    for label in ['今日工作台', '尾盘选股', '建仓计划', '持仓与订单', '复盘与历史', '策略设置', '建仓资格过滤', '套用三组过滤预设', '必须满足并加分', '同花顺 iFinD 配置检查', '验证连接', '验证并保存密钥', '启用 iFinD 基本面', '必须支持买入', '潜力候选观察池', '观察池转入', '单票仓位试算', '组合剩余风险', '数据管理', '初筛条件 · 区间表现', '较整体（百分点）']:
+    for label in ['策略验证','涨停加分对照','三段收益','卖点对照','导出 JSON','导出 CSV','样本检查', '开启定时采集', '补采缺口', '今日工作台', '尾盘选股', '建仓计划', '持仓与订单', '复盘与历史', '策略设置', '建仓资格过滤', '套用三组过滤预设', '必须满足并加分', '同花顺 iFinD 配置检查', '验证连接', '验证并保存密钥', '启用 iFinD 基本面', '必须支持买入', '潜力候选观察池', '观察池转入', '单票仓位试算', '组合剩余风险', '数据管理', '初筛条件 · 区间表现', '较整体（百分点）']:
         assert label in client, label
     assert 'BEGIN STITCH STYLES' in client and '--light-primary:#005C55' in client
     assert '../../tailwind.config.js' not in client and '../components/' not in client
@@ -72,6 +74,14 @@ withDatabase(config.stateDir,db=>db.saveRecommendation(run),true);
 service.quote=async(code)=>({code,name:'安装验证样例',price:20,tradeDate:today,quoteTime:today.replaceAll('-','')+'144000',source:'隔离样例'});
 const initial=await service.dashboard({sessionId:'package-test'});assert.equal(initial.account.cash,100000);assert.equal(initial.selected.plan.recommendationId,run.recommendationId);
 assert.deepEqual(await service.ifindSetup({sessionId:'package-test',action:'check'}),initial.ifindSetup);
+for(const view of ['limit_up_ab','segments','exits']){
+  const replay=await service.evaluateOutcomes({sessionId:'package-test',action:'study',view});
+  assert.equal(replay.meta.view,view);
+  assert.equal(replay.summary.complete,0);
+}
+const exported=await service.evaluateOutcomes({sessionId:'package-test',action:'study',view:'segments',format:'csv'});
+assert.equal(exported.format,'csv');
+assert.match(exported.content,/^type,date,nextDay/);
 const prepared=await service.prepareOrder({sessionId:'package-test',recommendationId:run.recommendationId,code:'300001',side:'buy',shares:100});
 assert.equal((await service.dashboard({sessionId:'package-test'})).account.cash,100000);
 await assert.rejects(()=>service.confirmOrder({sessionId:'package-test',orderId:prepared.order.id,confirmationToken:prepared.confirmationToken}),/明确确认/);

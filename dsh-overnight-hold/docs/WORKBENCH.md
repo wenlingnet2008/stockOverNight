@@ -8,7 +8,7 @@
 
 工作台声明 `layout` 服务依赖，顶部侧边栏按钮调用 `ctx.layout.toggleSidebar()`。滚动区域按宿主的 `--dsh-frame-top-clearance` 保留顶部间距，固定导航位于该区域内，避免在 macOS 收起侧边栏后遮挡 `shell.leading` 的展开按钮；普通 Web 预览没有该变量时保持原间距。
 
-构建脚本把 `components/strategy-settings.js` 和 `lib/sizing.js` 嵌入宿主单文件客户端。修改源文件后运行 `npm run preview:build` 更新客户端和预览页。试算、建仓计划和订单复核共用以分为单位的资金及风险计算，试算不调用下单接口。
+构建脚本把 `components/strategy-settings.js`、`lib/sizing.js` 和 `lib/study-export.js` 嵌入宿主单文件客户端。修改源文件后运行 `npm run preview:build` 更新客户端和预览页。试算、建仓计划和订单复核共用以分为单位的资金及风险计算，试算不调用下单接口。
 
 ## RPC
 
@@ -20,13 +20,17 @@
 | stockDetails | sessionId、recommendationId、code | pick、kline、minutes、historical、source、adjustment、warnings；校验股票属于批次。历史批次仅返回归档图形，当前批次按配置源取数，部分失败分别提示 |
 | orderDetails | sessionId、orderId | order、events、fill；仅返回所选目录内的订单，不返回确认凭证或凭证散列 |
 | refreshPnl | sessionId | 原 account/warnings；新增 updatedCodes、failedCodes、positionQuotes（开盘涨跌幅/报价时间/来源）。仅接受上海当日日期的估值报价，失败保留旧估值 |
-| evaluateOutcomes | sessionId、可选 limit 和 action | 默认分阶段回填。repair 校正早结，backtest 分钟对照，scenario 研究指定价测算 |
+| evaluateOutcomes | sessionId、可选 limit 和 action | 默认分阶段回填。repair 校正早结，backtest 分钟对照，scenario 研究指定价测算。study 只读查询和导出，studyCollect 手动补采，studyTimer 管理当前工作区定时采集 |
+
+[V2.2 策略验证](V2.2.md) 的三个视图均使用 `action=study`。客户端的下载和对话工具共享序列化逻辑。浏览器从本次报告生成文件，避免再发请求造成取数时间不一致。固定演示样本仅在开发预览可用，下载文件带 `demo-` 前缀。
 
 prepareOrder、reviewOrder、confirmOrder、cancelOrder、generateRecommendations 沿用现有业务接口。准备/复核响应补充实际报价来源。逐笔确认后展示成交回执，关窗保留待确认订单；过期、跨日、资金及T+1校验仍由账本负责。历史查看不提供买入操作。
 
 设置参照「下影线战法」使用左侧分类导航和右侧当前分类表单，960px 以下分类改为横向滚动。隐藏分类保持挂载，切换分类或主页面均保留草稿和试算输入；底部统一保存全部分类。分类显示未保存项数，校验失败自动切换分类并聚焦无效字段。通过 configForms 按编辑草稿的原始 revision 保存；外部修订不会被静默覆盖。放弃修改读取最新配置。没有配置服务时工作台读取服务端只读策略摘要。
 
 ## 验收
+
+V2.2 升级演练使用 `npm run test:upgrade -- <旧插件解压目录>`，目录应直接包含 `package.json` 和 `lib/`。用 0.8.8、0.8.9、0.8.10 分别运行，脚本只在临时目录写入双账本。生成发行包后运行 `python3 test/package-smoke.py`，检查 ZIP 与 TGZ 内容、校验值和解压后的插件加载。
 
 `npm run check` 与 `npm test` 检查宿主客户端、策略、数据库、行情和聊天确认链路。`npm run test:ui` 是可选 Playwright 验收，先启动 `npm run preview`，并在开发环境安装 Playwright/浏览器；也可通过 `PLAYWRIGHT_MODULE` 与 `BROWSER_EXECUTABLE_PATH` 指定已有运行时。截图写入临时目录，或由 `UI_SCREENSHOT_DIR` 指定。
 

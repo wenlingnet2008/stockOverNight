@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { ENDPOINTS, MarketDataError, fetchQuotes, fetchBoardSnapshot, fetchKline, fetchMinutes, parseQuoteText, parseKline, parseMinutes, quoteToStock, screenLive } from "../lib/market.js";
 import { DEFAULT_PARAMS } from "../lib/engine.js";
+import {preloadStudyHistory} from "../lib/market-tencent.js";
 import { buildSignedRequest } from "../lib/tencent-signed.js";
 import { quoteRecord, marketFetch, tradeDate } from "./fixtures/strategy-data.mjs";
 const code = "sz300001", text = quoteRecord(code);
@@ -177,7 +178,29 @@ for (const [response, reason] of [
 const params = { ...DEFAULT_PARAMS, market: { provider: "tencent" }, topN: 3, capital: 100000, cashBufferPct: 20, maxPositionPct: 35 };
 const live = await screenLive(params, { fetch, codes: [code], tradeDate, retries: 0 });
 assert.equal(live.top[0].score, 93); assert.equal(live.market.indexes[0].code, "sz399006"); assert.equal(live.quoteSnapshot.length, 1);
+{
+  const NativeDate=Date;
+  let clock=tradeDate+"T06:33:02.000Z";
+  globalThis.Date=class extends NativeDate { constructor(...args){super(...(args.length?args:[clock]));} };
+  try {
+    const delayed=await screenLive(params,{codes:[code],tradeDate,retries:0,fetch:url=>{
+      if(!url.startsWith(ENDPOINTS.quotes)) clock=tradeDate+"T06:33:33.955Z";
+      return fetch(url);
+    }});
+    assert.equal(delayed.market.snapshot_received_at,tradeDate+"T06:33:02.000Z");
+    assert.equal(delayed.generatedAt,tradeDate+"T06:33:33.955Z");
+    assert.equal(delayed.market.quote_time,"20261210143300","接收时间不得替换源行情时间");
+    assert.deepEqual(delayed.top,live.top,"记录取数时点不得改变评分和原始快照");
+  } finally { globalThis.Date=NativeDate; }
+}
 assert.equal(live.market.kline_fallbacks.length, 0);
+const studyHistory=await preloadStudyHistory(params,tradeDate,{codes:[code],fetch,retries:0});
+assert.ok(studyHistory.byCode.get(code).raw.length>0);
+const refresh=[];
+const cached=await screenLive(params,{studyHistory,codes:[code],tradeDate,retries:0,fetch:url=>{refresh.push(url);return fetch(url);}});
+assert.deepEqual(cached.top,live.top);
+assert.ok(refresh.some(u=>u.endsWith("q="+code))&&refresh.some(u=>u.includes("minute"))&&!refresh.some(u=>u.includes("fqkline")));
+assert.equal(cached.evidence.study.pool[0].score,cached.top[0].score);
 assert.deepEqual(live.market.minute_fallbacks, []);
 const minuteLive = await screenLive(params, { codes: [code], tradeDate, retries: 0, fetch: async url => {
   if (url.startsWith(ENDPOINTS.minutes)) return primary501;

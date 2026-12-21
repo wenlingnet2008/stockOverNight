@@ -106,7 +106,12 @@ export function parseMinutes(payload) {
   });
   return { date: validDate(data.date), points, avg_estimated: estimated, prev_close: number(data.meta?.pre_close) };
 }
-export async function fetchMinutes(code, options = {}) { return parseMinutes(await request("/v1/intraday", { code: fullCode(code).slice(2) }, options)); }
+export async function fetchMinutes(code, options = {}) {
+  const full=fullCode(code);
+  const payload=await request("/v1/intraday",{code:full.slice(2)},options);
+  if(payload.data?.symbol && payload.data.symbol!==full)throw new MarketDataError("KLineAPI 分时证券代码与请求不一致",false);
+  return parseMinutes(payload);
+}
 export async function fetchStocks(codes, options = {}) {
   resolveApiKey(options); // 未配置时只报一次，避免扫描整个代码空间。
   const unique = [...new Set(codes.map(fullCode))], batchSize = Math.min(options.batchSize ?? 50, 50), workers = options.workers ?? 3;
@@ -149,8 +154,9 @@ export async function fetchBoardSnapshot(board, options = {}) {
   if (!Object.hasOwn(BOARD_CONFIG,board)) throw new Error("board 必须是cyb、main、scb或all");
   const codes = options.codes ?? BOARD_CONFIG[board].prefixes.flatMap((p)=>Array.from({length:1000},(_,i)=>p+String(i).padStart(3,"0")));
   const result = await fetchStocks(codes, { ...options, resolveDates: options.codes ? options.resolveDates : false });
+  const receivedAt = new Date().toISOString();
   if (!result.stocks.length) throw new MarketDataError("KLineAPI行情为空，请检查代码或套餐权限", false);
-  return { board, board_name: BOARD_CONFIG[board].name, stocks: result.stocks, quote_fetch: result.diagnostics, source: "KLineAPI" };
+  return { board, board_name: BOARD_CONFIG[board].name, stocks: result.stocks, quote_fetch: result.diagnostics, source: "KLineAPI", receivedAt };
 }
 export async function fetchIndexData(options = {}) {
   const codes = options.indexCodes ?? Object.keys(INDEX_NAMES), indexes = {}, warnings = [];

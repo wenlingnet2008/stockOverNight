@@ -27,7 +27,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
-const VERSION = "0.8.8";
+const VERSION = "0.8.11";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;
@@ -295,13 +295,13 @@ export function apply(ctx, config) {
   register({
     name: "overnight_journal",
     description:
-      "记录成交回报、回看历史记录、汇总已平仓交易的胜率与盈亏比，或用 action=audit 分阶段回填 T+1 并做归因。repair 用同源收盘证据修正早结，backtest 只读对照 V2 与 V2.1。",
+      "用 action=study 只读回放三段收益、涨停加分及卖点。记录成交回报、回看历史记录、汇总已平仓交易的胜率与盈亏比，或用 action=audit 分阶段回填 T+1 并做归因。repair 用同源收盘证据修正早结，backtest 只读对照 V2 与 V2.1。",
     parameters: {
       action: {
         type: "string",
-        enum: ["record", "list", "stats", "audit","repair","backtest","scenario"],
+        enum: ["record", "list", "stats", "study","audit","repair","backtest","scenario"],
         required: true,
-        description: "record 追加成交；list 看最近记录；stats 汇总已平仓交易；audit 回填归因，repair 修正早结并保留原值，backtest 分钟回放，scenario 指定价测算",
+        description: "study 只读检查样本、三段收益、涨停加分或卖点对照，record 追加成交；list 看最近记录；stats 汇总已平仓交易；audit 回填归因，repair 修正早结并保留原值，backtest 分钟回放，scenario 指定价测算",
       },
       entries: {
         type: "json",
@@ -312,11 +312,16 @@ export function apply(ctx, config) {
       entryPrice:{type:"number",description:"研究模式 scenario 假设买价"},
       exitPrice:{type:"number",description:"研究模式 scenario 假设卖价"},
       shares:{type:"integer",description:"研究模式 scenario 假设股数，整手测算且不记账"},
-      decision:{type:"string",description:"backtest 决策时间，默认14:50"},
+      decision:{type:"string",description:"backtest / study 决策时间，默认14:50"},
+      view:{type:"string",enum:["coverage","segments","limit_up_ab","exits"],description:"study 只读。coverage 样本检查，segments 三段收益，limit_up_ab 涨停加分对照，exits 定时卖出对照"},
+      provider:{type:"string",enum:Object.keys(MARKET_PROVIDERS),description:"仅 study 可切换历史行情源，默认当前配置"},
+      board:{type:"string",enum:Object.keys(BOARD_CONFIG),description:"仅 study 可切换历史扫描板块，默认当前配置"},
+      includeStudy:{type:"boolean",description:"audit 回填时同时补采涨停加分对照的两榜并集，默认关闭"},
       strategy:{type:"string",description:"all、open、0935、0940、0945、1000、rules 或 trail"},
       from:{type:"string",description:"回测起始日期"},
       to:{type:"string",description:"回测结束日期"},
       split:{type:"string",description:"样本外起始日期"},
+      format:{type:"string",enum:["json","csv"],description:"study 导出格式。填写后返回可保存的本地文件内容，JSON 保留审计结构，CSV 汇总逐日、逐笔和缺口"},
       refresh: { type: "boolean", description: "audit 时是否拉取日K回填未评估记录，默认 true" },
     },
     output: { schema: { type: "json" }, render: (_args, value) => asJsonResult(value) },
@@ -330,7 +335,7 @@ export function apply(ctx, config) {
         return recordEntries(stateDir, args.entries);
       }
       if (args.action === "list") return listEntries(stateDir, args.limit ?? 20);
-      if(["audit","repair","backtest","scenario"].includes(args.action)) return review(stateDir,params,args);
+      if(["study","audit","repair","backtest","scenario"].includes(args.action)) return review(stateDir,params,args);
       return summarizeJournal(stateDir, params);
     },
   });

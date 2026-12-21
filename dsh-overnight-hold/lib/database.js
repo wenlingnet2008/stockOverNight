@@ -46,7 +46,21 @@ export class TradingDatabase {
       CREATE TABLE IF NOT EXISTS minute_archive(provider TEXT,code TEXT,day TEXT,captured_at TEXT,payload TEXT,PRIMARY KEY(provider,code,day));
       CREATE TABLE IF NOT EXISTS execution_checks(order_id TEXT PRIMARY KEY,payload TEXT NOT NULL);
       `);
-    if(this.db.prepare("PRAGMA user_version").get().user_version<2)this.db.exec("PRAGMA user_version=2");
+    if(!research) this.db.exec(`
+      CREATE TABLE IF NOT EXISTS study_runs(id TEXT PRIMARY KEY,trade_date TEXT NOT NULL,generated_at TEXT NOT NULL,payload TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS study_time ON study_runs(trade_date,generated_at);
+      CREATE TABLE IF NOT EXISTS study_targets(
+        run_id TEXT, experiment TEXT, code TEXT, provider TEXT NOT NULL, trade_date TEXT NOT NULL, next_day TEXT,
+        rank_a INTEGER, rank_b INTEGER, status TEXT, detail TEXT, attempted_at TEXT,
+        PRIMARY KEY(run_id,experiment,code));
+      CREATE TABLE IF NOT EXISTS study_prices(
+        provider TEXT,code TEXT,day TEXT,revision INTEGER,recorded_at TEXT NOT NULL,payload TEXT NOT NULL,
+        PRIMARY KEY(provider,code,day,revision));
+      CREATE TABLE IF NOT EXISTS minute_revisions(
+        provider TEXT,code TEXT,day TEXT,recorded_at TEXT,original TEXT,changes TEXT);
+    `);
+    const version=research?2:3;
+    if(this.db.prepare("PRAGMA user_version").get().user_version<version)this.db.exec("PRAGMA user_version="+version);
   }
   calendars() {
     return Object.fromEntries(this.db.prepare("SELECT * FROM trading_calendars").all().map(r=>[r.year,new Set(decode(r.sessions))]));
@@ -283,10 +297,51 @@ export class TradingDatabase {
   }
   storeMinutes(provider,code,day,minutes,at=timeNow()){
     if(!minutes?.points?.length || String(minutes.date).replaceAll("-","")!==day.replaceAll("-","")) return;
-    this.db.prepare(`INSERT INTO minute_archive VALUES(?,?,?,?,?) ON CONFLICT(provider,code,day)
-      DO UPDATE SET captured_at=excluded.captured_at,payload=excluded.payload
-      WHERE excluded.captured_at>=captured_at AND json_array_length(excluded.payload,'$.points')>=json_array_length(payload,'$.points')`)
-      .run(provider,code,day,at,JSON.stringify(minutes));
+    if(!this.db.isTransaction) return this.transaction(()=>this.storeMinutes(provider,code,day,minutes,at));
+    const old=this.db.prepare("SELECT * FROM minute_archive WHERE provider=? AND code=? AND day=?").get(provider,code,day);
+    const prior=old?decode(old.payload):{};
+    const points=new Map((prior.points??[]).map(p=>[p.time,p]));
+    const conflicts=new Set(prior.conflicts??[]), changes=[];
+    const minuteAt=stamp=>{
+      if(!Number.isFinite(Date.parse(stamp)))return null;
+      const local=localTime(stamp);
+      return local.slice(0,10)===day?local.slice(11,16).replace(":",""):null;
+    };
+    const last=minuteAt(old?.captured_at), current=minuteAt(at);
+    const provisional=new Set(prior.provisional??(last&&points.has(last)?[last]:[]));
+    const older=old && Date.parse(at)<Date.parse(old.captured_at);
+    for(const p of minutes.points){
+      if(!/^([01]\d|2[0-3])[0-5]\d$/.test(p.time) || !Number.isFinite(p.price) || p.price<=0)continue;
+      const prev=points.get(p.time);
+      if(!prev){
+        points.set(p.time,p);
+        if(p.time===current)provisional.add(p.time);
+        continue;
+      }
+      if(older)continue;
+      const updating=provisional.has(p.time);
+      if(updating && p.time!==current)provisional.delete(p.time);
+      const changed=["price","cum_vol","avg"].some(k=>Number.isFinite(prev[k])&&Number.isFinite(p[k])&&Math.abs(prev[k]-p[k])>1e-6);
+      // 刚抓到的当前分钟可能尚未结束，允许下一次更新定稿。其余冲突保留原值和修订证据。
+      if(changed){
+        if(updating)points.set(p.time,p);
+        else if(!conflicts.has(p.time)){
+          conflicts.add(p.time); changes.push(p);
+        }
+      }else if(!Number.isFinite(prev.cum_vol)||!(prev.avg>0)){
+        points.set(p.time,{...prev,cum_vol:prev.cum_vol??p.cum_vol,avg:prev.avg>0?prev.avg:p.avg});
+      }
+    }
+    if(!points.size)return;
+    const merged={...prior,...(older?{}:minutes),points:[...points.values()].sort((a,b)=>a.time.localeCompare(b.time))};
+    if(provisional.size||prior.provisional)merged.provisional=[...provisional];
+    if(prior.avg_estimated)merged.avg_estimated=true;
+    if(conflicts.size)merged.conflicts=[...conflicts];
+    if(old && old.payload===JSON.stringify(merged))return;
+    if(old && changes.length && !this.research)this.db.prepare("INSERT INTO minute_revisions VALUES(?,?,?,?,?,?)")
+      .run(provider,code,day,at,old.payload,JSON.stringify(changes));
+    this.db.prepare("INSERT OR REPLACE INTO minute_archive VALUES(?,?,?,?,?)")
+      .run(provider,code,day,older?old.captured_at:at,JSON.stringify(merged));
   }
   minutes(provider,code,day){
     const r=this.db.prepare("SELECT payload FROM minute_archive WHERE provider=? AND code=? AND day=?").get(provider,code,day);
