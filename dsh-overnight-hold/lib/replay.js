@@ -183,12 +183,15 @@ export function replayArchive(db,dir,config,options={}){
     }
     if(!next){fail("缺少下一交易日日历");continue;}
     // 重跑当时的评分输入。涨停证据只使用批次归档，不读后验库。
-    const history={provider,calendars:calendar,closes:new Map((evidence.closes??[]).map(([code,values])=>[code,new Map(values)]))};
-    const setup={...config,params:run.paramsSnapshot.params};
+    const calendars=evidence.study?.calendars
+      ? Object.fromEntries(Object.entries(evidence.study.calendars).map(([year,days])=>[year,new Set(days)]))
+      : calendar;
+    const history={provider,calendars,closes:new Map((evidence.closes??[]).map(([code,values])=>[code,new Map(values)]))};
+    const setup={...config,params:{toi_enabled:false,...run.paramsSnapshot.params}};
     let screen;
     try{screen=screenCandidates(evidence.stocks,setup,{tradeDate:date,deepData:evidence.deepData,indexData:evidence.indexes,history,topN:run.paramsSnapshot.topN});}
     catch{fail("评分所需的历史输入不完整");continue;}
-    const fingerprint=s=>JSON.stringify([s.market.regime,s.top.map(x=>[x.code,x.price,x.score,x.rank_score])]);
+    const fingerprint=s=>JSON.stringify([s.market.regime,s.top.map(x=>[x.code,x.price,x.score,x.rank_score,x.toi])]);
     if(fingerprint(screen)!==fingerprint(run)){
       fail("归档评分无法复现");continue;
     }

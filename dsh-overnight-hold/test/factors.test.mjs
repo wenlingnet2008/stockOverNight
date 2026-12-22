@@ -114,8 +114,10 @@ assert.equal((await run({})).top[0].factors.limit_up_gene.pass,null);
 await run({limit_up_days:120});
 assert.ok(calls.at(-1).endsWith(",126,"));
 await run({limit_up_enabled:false});
+assert.ok(calls.at(-1).endsWith(",22,"), "TOI 保留前收、20 日窗口及当日");
+await run({limit_up_enabled:false,toi_enabled:false});
 await run({scoring_version:"v1"});
-assert.equal(calls.length,5);
+assert.equal(calls.length,6);
 assert.ok(calls.slice(-2).every(url=>url.endsWith(",20,")), "关闭因子和 V1 仍须独立采集连板证据");
 
 const dir = mkdtempSync(join(tmpdir(),"overnight-closes-"));

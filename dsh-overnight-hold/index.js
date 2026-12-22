@@ -27,7 +27,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
-const VERSION = "0.8.12";
+const VERSION = "0.8.13";
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;
@@ -114,7 +114,7 @@ export function apply(ctx, config) {
           { stage: "execute", tool: "overnight_journal", output: "成交回报" },
           { stage: "review", tool: "overnight_journal", output: "胜率、均收益、盈亏比" },
         ],
-        scoring: { version: params.params.scoring_version, maxScore: params.params.scoring_version === "v1" ? 100 : 93, steps: STEP_NAMES, rubric: params.params.scoring_version === "v1" ? "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" : `v2: s1=5 s2=10 s3=10(连续健康带) s4=0 s5/s6/s7=15 each s8=8(天量/乖离/回落风控) x1=5 x2=10，排名分为基础分加已命中的扩展因子分，建仓门槛和仓位使用基础分`, factors: activeFactors(params.params) },
+        scoring: { version: params.params.scoring_version, maxScore: params.params.scoring_version === "v1" ? 100 : 93, steps: STEP_NAMES, rubric: params.params.scoring_version === "v1" ? "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" : `v2: s1=5 s2=10 s3=10(连续健康带) s4=0 s5/s6/s7=15 each s8=8(天量/乖离/回落风控) x1=5 x2=10，${params.params.toi_enabled ? "前20个交易日至少4次事件且TOI低于−0.5时扣5个基础分，未评估不扣，" : ""}排名分为基础分加已命中的扩展因子分，建仓门槛和仓位使用基础分`, factors: activeFactors(params.params) },
         boards: BOARD_CONFIG,
         boardPresets: BOARD_PRESETS,
         extensions: ["V2.1 · 风险预算、分阶段归因、分钟回放、独立研究账本"],
@@ -173,7 +173,7 @@ export function apply(ctx, config) {
     name: "overnight_screen",
     description: "尾盘八步法支持行情源自动扫描及 candidates 快照离线筛选，可带 kline/minutes 与 indexData。top 包含正式候选的基础分、因子加分、排名分与逐步解释。另返回拒绝原因、数据缺口和潜力候选观察池 watchlist。观察股仅供跟踪，不可用于建仓。",
     parameters: {
-      candidates: { type: "json", description: "可选快照数组，使用 market.py 字段：code、price、pct、vol_ratio、turnover、float_mv（元）、amplitude、buy_ratio、volume（手）、open、prev_close、quote_time，可嵌入 kline/minutes。V2 基本面因子离线读取 ifind 对象，含 period、disclosed（日期）、profit、cashFlow（元）、revenueYoY、profitYoY（百分数）" },
+      candidates: { type: "json", description: "可选快照数组，使用 market.py 字段：code、price、pct、vol_ratio、turnover、float_mv（元）、amplitude、buy_ratio、volume（手）、open、prev_close、quote_time，可嵌入 kline/minutes。V2 可附 toiHistory，按 YYYY-MM-DD 索引前 21 个交易日的 o、c、v（不复权开收价、成交量），除权日附 ex，事件日附已核验的 auction、total（09:30 与全天成交股数）。V2 基本面因子离线读取 ifind 对象，含 period、disclosed（日期）、profit、cashFlow（元）、revenueYoY、profitYoY（百分数）" },
       closeHistory: { type: "json", description: "离线可选的同源收盘记录，含 provider 和 records 数组，每行 code/date/close/limit_up，均为未复权收盘数据" },
       indexData: { type: "json", description: "离线指数，按 sh000001/sz399001/sz399006 索引，含 prev_close/minutes" },
       board: { type: "string", enum: ["cyb", "main", "scb", "all"], description: "本次市场，省略取配置" },

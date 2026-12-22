@@ -92,7 +92,7 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
       const sc = pick.score ?? pick.quant_score;
       if (minScore > 0 && (!Number.isFinite(sc) || sc < minScore)) {
         const threshold = (minScore > baseScore ? "弱市建仓" : "建仓") + "最低门槛 " + minScore + " 分";
-        if (Number.isFinite(sc)) issues.push(`基础分 ${sc} 分低于${threshold}`);
+        if (Number.isFinite(sc)) issues.push((pick.toi?.penalty ? `原分 ${pick.raw_score}，低 TOI 扣 ${pick.toi.penalty} 分，` : "") + `基础分 ${sc} 分低于${threshold}`);
         else {
           const missing = issues.indexOf("基础分缺失");
           if (missing >= 0) issues.splice(missing, 1);
@@ -201,7 +201,7 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
   return {
     tradeDate,
     generatedAt: new Date().toISOString(),
-    engine: `overnight-hold/0.8.12-${isV2 ? "v2" : "v1"}`,
+    engine: `overnight-hold/0.8.13-${isV2 ? "v2" : "v1"}`,
     scoringVersion: isV2 ? "v2" : "v1",
     capital,
     baseBudget: round(baseBudget, 2),

@@ -39,9 +39,12 @@ export function createWorkbench(React, services) {
   const scoreText = v => number(v, Number.isInteger(v) ? 0 : 2);
   // 既有批次未保存 score_max，沿用原来的百分制。
   const baseScoreText = p => scoreText(score(p)) + ' / ' + (p.score_max ?? 100);
+  const toiText = t => t.value == null ? '未评估' : number(t.value, 4) + (t.penalty ? ' · −' + t.penalty + ' 分' : ' · 不扣分');
+  const toiBadge = p => p.toi ? h('div', { className:'wb-small', title:p.toi.reason || p.toi.eventCount + ' 次事件' },
+    h(Badge, {tone:p.toi.penalty ? 'warning' : 'neutral'}, 'TOI ', toiText(p.toi))) : null;
   const rankCell = p => h('div', { className: 'wb-mono' },
     h('strong', { style: { color: 'var(--t-primary)' } }, scoreText(p.rank_score ?? score(p))),
-    p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', scoreText(score(p)), ' + ', p.factor_bonus) : null);
+    p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', scoreText(score(p)), ' + ', p.factor_bonus) : null, toiBadge(p));
   const ifindBadge = f => f ? h('div', {className:'wb-small',title:f.desc},
     h(Badge, {tone:f.pass ? 'primary' : 'warning'}, '基本面 · ', f.value)) : null;
   const factorCell = p => Object.values(p.factors ?? {}).map(f =>
@@ -386,6 +389,14 @@ export function createWorkbench(React, services) {
         pick.bias20 != null ? h('span', { className: 'wb-muted' }, 'MA20乖离 ', pnl(pick.bias20, true)) : null,
         pick.bars_count != null ? h('span', { className: 'wb-muted' }, '日K ', mono(number(pick.bars_count, 0) + ' 根')) : null,
         pick.rank_score != null ? h('span', null, '排名分 ', mono(pick.rank_score), ' · 加分 +', mono(pick.factor_bonus)) : null) : null,
+      pick.toi ? h('div', {className:'wb-estimate wb-small'},
+        toiBadge(pick),
+        h('span', null, '原分 ', scoreText(pick.raw_score), ' − ', pick.toi.penalty, ' = 基础分 ', scoreText(score(pick))),
+        h('span', null, pick.toi.from && pick.toi.asof ? pick.toi.from + ' 至 ' + pick.toi.asof + ' · ' : '', '事件 ', pick.toi.eventCount, ' 次'),
+        pick.toi.reason ? h('span', null, pick.toi.reason, '，不扣分') : null,
+        pick.toi.events?.length ? h('details', null, h('summary', null, '查看事件与日内成交量占比'),
+          pick.toi.events.map(e => h('p', {key:e.date}, e.date, ' · 隔夜减日内 ', number(e.spread*100,3), '% · 占比 ',
+            e.share == null ? '缺失' : number(e.share*100,3) + '%'))) : null) : null,
       Object.values(pick.factors ?? {}).map(f => h('div', { key: f.id, className: 'wb-estimate wb-small' },
         h(Badge, { tone: f.pass ? 'primary' : f.pass === null ? 'warning' : 'neutral' }, f.name, ' · ', f.value, ' +', f.awarded),
         h('span', null, f.desc), f.required ? h('span', null, '必选') : null,
@@ -425,6 +436,7 @@ export function createWorkbench(React, services) {
     const fields = [
       ['排名分', rankCell],
       ['基础分', (p) => mono(baseScoreText(p))],
+      ...(picks.some(p => p.toi) ? [['TOI 基础分调整', p => toiBadge(p)]] : []),
       ['价格', (p) => mono(money(p.price))],
       ['涨幅', (p) => pnl(change(p), true)],
       ['量比', (p) => mono(number(p.vol_ratio ?? p.volumeRatio))],
@@ -617,6 +629,7 @@ export function createWorkbench(React, services) {
             h('span', { className: 'wb-mono wb-small wb-muted' }, p.code)),
           h('div', { className: 'wb-mono wb-pick-score' }, scoreText(p.rank_score ?? score(p)), h('small', null, '分'))),
         p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', score(p), ' · 排名加分 +', p.factor_bonus) : null,
+        toiBadge(p),
         ifindBadge(p.factors?.ifind_fundamentals),
         h('div', { className: 'wb-row' }, mono(money(p.price), { className: 'wb-mono wb-price' }), pnl(change(p), true)),
         h('div', { className: 'wb-between wb-small wb-muted', style: { marginTop: '8px', gap: '6px' } },
@@ -858,6 +871,9 @@ export function createWorkbench(React, services) {
           h(Button, { primary: true, disabled: state.busy, onClick: generate }, state.busy ? '处理中…' : '生成最新推荐')),
         body: false,
       },
+        screen?.stats?.toi ? h('div',{className:'wb-estimate wb-small'},
+          '深检 TOI · 已评估 ',screen.stats.toi.evaluated,' / ',screen.stats.toi.total,' 只 · 扣分 ',screen.stats.toi.penalized,
+          ' 只 · 未评估 ',screen.stats.toi.unknown,' 只', screen.market?.toi_source ? ' · ' + screen.market.toi_source : '') : null,
         hasWatch ? h('div',{className:'wb-subtabs-bar wb-watch-tabs'},h(Tabs,{label:'候选分组',value:view,onChange:setView,
           items:[{id:'official',label:'正式候选',count:top.length},{id:'watch',label:'潜力候选观察池',count:screen.watchlist.length}]})) : null,
         observing ? h(Watchlist,{screen,query,onQuery:setQuery}) : h(React.Fragment ?? 'div',null,

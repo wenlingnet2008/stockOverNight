@@ -301,6 +301,8 @@ window.__ModuleLoader__.load({
   "minClosePos": "评分用 · 最低日内位置",
   "maxVolExpand": "天量放量上限（倍）",
   "maxCorr": "20日相关性上限",
+  "toiEnabled": "低 TOI 扣基础分",
+  "toiDesc": "仅腾讯 V2。前 20 个交易日至少 4 次事件，TOI 低于 −0.5 扣 5 分。使用同花顺历史 1 分钟数据，缺失不扣分。保存后重新选股。",
   "regimeControl": "大盘情绪动态仓位风控",
   "regimeControlDesc": "普跌避险自动建议空仓，弱势自动按情绪系数缩减建仓预算。",
 };
@@ -589,6 +591,8 @@ window.__ModuleLoader__.load({
   "minClosePos": "Scoring · Min intraday position",
   "maxVolExpand": "Max volume climax (x)",
   "maxCorr": "Max 20d correlation",
+  "toiEnabled": "Low TOI base score penalty",
+  "toiDesc": "Tencent V2 only. Deduct 5 points if TOI is below −0.5 with at least 4 events in the previous 20 sessions. Uses THS minute history. Missing data incurs no penalty. Save and rescan.",
   "regimeControl": "Market regime sizing",
   "regimeControlDesc": "Automatically scales planned budget in weak markets and suggests cash in broad sell-offs.",
 };
@@ -720,6 +724,7 @@ window.__ModuleLoader__.load({
   "params.min_close_pos": { "kind": "number", "min": 0, "max": 1, "step": 0.02 },
   "params.max_vol_expand": { "kind": "number", "min": 0, "step": 0.5 },
   "params.max_corr": { "kind": "number", "min": 0.1, "max": 1, "step": 0.05 },
+  "params.toi_enabled": { "kind": "boolean" },
   "params.regime_control": { "kind": "boolean" },
   "plan.entryWindow": {
     "kind": "text"
@@ -864,6 +869,7 @@ window.__ModuleLoader__.load({
   "params.min_close_pos": "minClosePos",
   "params.max_vol_expand": "maxVolExpand",
   "params.max_corr": "maxCorr",
+  "params.toi_enabled": "toiEnabled",
   "params.regime_control": "regimeControl",
   "plan.entryWindow": "entryWindow",
   "plan.exitWindow": "exitWindow",
@@ -878,7 +884,7 @@ window.__ModuleLoader__.load({
 };
 
     // BEGIN STITCH FACTORS
-    const DEFAULT_CONFIG = {"risk":{"research":false,"quoteSeconds":30,"singlePct":0.5,"portfolioPct":1.2,"normalGap":3,"elevatedGap":5,"highGap":6,"slippageBps":5,"redistribute":false,"tailFilter":false,"minPosition":0.75,"maxPullback":1.5,"highFilter":true,"maxBias5":0,"maxBias20":12,"weakFilter":false,"weakScore":85},"market":{"provider":"tencent","requestIntervalMs":150},"params":{"limit_up_enabled":true,"limit_up_days":20,"limit_up_bonus":5,"limit_up_required":false,"ifind_enabled":false,"ifind_bonus":5,"ifind_required":false,"watch_enabled":false,"watch_turnover_min":2.5,"watch_pct_max":7,"board":"all","pct_min":2.5,"pct_max":6,"vr_min":1.5,"turnover_min":3,"turnover_max":10,"mv_min":50,"mv_max":200,"amp_min":3,"amp_max":9,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":false},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20};
+    const DEFAULT_CONFIG = {"risk":{"research":false,"quoteSeconds":30,"singlePct":0.5,"portfolioPct":1.2,"normalGap":3,"elevatedGap":5,"highGap":6,"slippageBps":5,"redistribute":false,"tailFilter":false,"minPosition":0.75,"maxPullback":1.5,"highFilter":true,"maxBias5":0,"maxBias20":12,"weakFilter":false,"weakScore":85},"market":{"provider":"tencent","requestIntervalMs":150},"params":{"limit_up_enabled":true,"limit_up_days":20,"limit_up_bonus":5,"limit_up_required":false,"ifind_enabled":false,"ifind_bonus":5,"ifind_required":false,"watch_enabled":false,"watch_turnover_min":2.5,"watch_pct_max":7,"board":"all","pct_min":2.5,"pct_max":6,"vr_min":1.5,"turnover_min":3,"turnover_max":10,"mv_min":50,"mv_max":200,"amp_min":3,"amp_max":9,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","toi_enabled":true,"min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":false},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20};
     const RISK_FIELDS = {"research":[false,"研究模式（独立账本）"],"quoteSeconds":[30,"报价有效秒数",1,120],"singlePct":[0.5,"单票压力损失上限（净资产 %）",0.01,100],"portfolioPct":[1.2,"组合压力损失上限（净资产 %）",0.01,100],"normalGap":[3,"常规压力跌幅 %",0.1,100],"elevatedGap":[5,"偏高压力跌幅 %",0.1,100],"highGap":[6,"高风险压力跌幅 %",0.1,100],"slippageBps":[5,"单边滑点（基点）",0,500],"redistribute":[false,"允许剩余标的使用空余名额预算"],"tailFilter":[false,"尾盘质量过滤"],"minPosition":[0.75,"最低日内位置（0–1）",0,1],"maxPullback":[1.5,"最大高点回落（%）",0,100],"highFilter":[true,"高位追涨过滤"],"maxBias5":[0,"MA5 乖离上限（%，0 关闭）",0,100],"maxBias20":[12,"MA20 乖离上限（%，0 关闭）",0,100],"weakFilter":[false,"弱势市场过滤"],"weakScore":[85,"弱市最低基础分",0,100]};
     const FACTORS = [
   {
@@ -1099,6 +1105,7 @@ window.__ModuleLoader__.load({
       "params.s6_required": { title: "s6Title", desc: "s6Desc", mode: true },
       "params.s7_required": { title: "s7Title", desc: "s7Desc", mode: true },
       "params.s8_required": { title: "s8Title", desc: "s8Desc", mode: true },
+      "params.toi_enabled": { title: "toiEnabled", desc: "toiDesc", simple: true },
       "params.regime_control": { title: "regimeControl", desc: "regimeControlDesc", simple: true },
     };
     const RANGE_LABELS = { pct: "① 涨幅区间", turnover: "③ 换手率区间", mv: "④ 流通市值区间", amp: "振幅区间" };
@@ -1355,7 +1362,8 @@ window.__ModuleLoader__.load({
       };
 
       const isInvalid = (id) => Boolean(note?.fields?.includes(id));
-      const field = (id) => h(Field, {key:id,id,meta:FIELD_META[id],value:draft[id],disabled:!writable||busy,onChange:update(id),t,invalid:isInvalid(id)});
+      const toiInactive = draft["params.scoring_version"] === "v1" || draft["market.provider"] === "klineapi";
+      const field = (id) => h(Field, {key:id,id,meta:FIELD_META[id],value:draft[id],disabled:!writable||busy||(id==="params.toi_enabled" && toiInactive),onChange:update(id),t,invalid:isInvalid(id)});
       const range = (key, label, minId, maxId) => h(RangeField, {key,label,minId,maxId,draft,disabled:!writable||busy,update,t,isInvalid});
       const capNum = Number(draft.capital), topNum = Number(draft.topN), capPct = Number(draft.maxPositionPct), bufPct = Number(draft.cashBufferPct);
       const validBudget = Number.isFinite(capNum) && capNum > 0 && Number.isFinite(topNum) && topNum >= 1 && Number.isFinite(capPct) && capPct > 0 && Number.isFinite(bufPct) && bufPct >= 0;
@@ -1409,6 +1417,7 @@ window.__ModuleLoader__.load({
           items: [
             field("params.scoring_version"),
             field("params.min_score"),
+            field("params.toi_enabled"),
             field("params.max_bias_ma5"),
             field("params.max_bias_ma20"),
             field("params.max_tail_pullback"),
@@ -2035,9 +2044,12 @@ function createWorkbench(React, services) {
   const scoreText = v => number(v, Number.isInteger(v) ? 0 : 2);
   // 既有批次未保存 score_max，沿用原来的百分制。
   const baseScoreText = p => scoreText(score(p)) + ' / ' + (p.score_max ?? 100);
+  const toiText = t => t.value == null ? '未评估' : number(t.value, 4) + (t.penalty ? ' · −' + t.penalty + ' 分' : ' · 不扣分');
+  const toiBadge = p => p.toi ? h('div', { className:'wb-small', title:p.toi.reason || p.toi.eventCount + ' 次事件' },
+    h(Badge, {tone:p.toi.penalty ? 'warning' : 'neutral'}, 'TOI ', toiText(p.toi))) : null;
   const rankCell = p => h('div', { className: 'wb-mono' },
     h('strong', { style: { color: 'var(--t-primary)' } }, scoreText(p.rank_score ?? score(p))),
-    p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', scoreText(score(p)), ' + ', p.factor_bonus) : null);
+    p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', scoreText(score(p)), ' + ', p.factor_bonus) : null, toiBadge(p));
   const ifindBadge = f => f ? h('div', {className:'wb-small',title:f.desc},
     h(Badge, {tone:f.pass ? 'primary' : 'warning'}, '基本面 · ', f.value)) : null;
   const factorCell = p => Object.values(p.factors ?? {}).map(f =>
@@ -2382,6 +2394,14 @@ function createWorkbench(React, services) {
         pick.bias20 != null ? h('span', { className: 'wb-muted' }, 'MA20乖离 ', pnl(pick.bias20, true)) : null,
         pick.bars_count != null ? h('span', { className: 'wb-muted' }, '日K ', mono(number(pick.bars_count, 0) + ' 根')) : null,
         pick.rank_score != null ? h('span', null, '排名分 ', mono(pick.rank_score), ' · 加分 +', mono(pick.factor_bonus)) : null) : null,
+      pick.toi ? h('div', {className:'wb-estimate wb-small'},
+        toiBadge(pick),
+        h('span', null, '原分 ', scoreText(pick.raw_score), ' − ', pick.toi.penalty, ' = 基础分 ', scoreText(score(pick))),
+        h('span', null, pick.toi.from && pick.toi.asof ? pick.toi.from + ' 至 ' + pick.toi.asof + ' · ' : '', '事件 ', pick.toi.eventCount, ' 次'),
+        pick.toi.reason ? h('span', null, pick.toi.reason, '，不扣分') : null,
+        pick.toi.events?.length ? h('details', null, h('summary', null, '查看事件与日内成交量占比'),
+          pick.toi.events.map(e => h('p', {key:e.date}, e.date, ' · 隔夜减日内 ', number(e.spread*100,3), '% · 占比 ',
+            e.share == null ? '缺失' : number(e.share*100,3) + '%'))) : null) : null,
       Object.values(pick.factors ?? {}).map(f => h('div', { key: f.id, className: 'wb-estimate wb-small' },
         h(Badge, { tone: f.pass ? 'primary' : f.pass === null ? 'warning' : 'neutral' }, f.name, ' · ', f.value, ' +', f.awarded),
         h('span', null, f.desc), f.required ? h('span', null, '必选') : null,
@@ -2421,6 +2441,7 @@ function createWorkbench(React, services) {
     const fields = [
       ['排名分', rankCell],
       ['基础分', (p) => mono(baseScoreText(p))],
+      ...(picks.some(p => p.toi) ? [['TOI 基础分调整', p => toiBadge(p)]] : []),
       ['价格', (p) => mono(money(p.price))],
       ['涨幅', (p) => pnl(change(p), true)],
       ['量比', (p) => mono(number(p.vol_ratio ?? p.volumeRatio))],
@@ -2613,6 +2634,7 @@ function createWorkbench(React, services) {
             h('span', { className: 'wb-mono wb-small wb-muted' }, p.code)),
           h('div', { className: 'wb-mono wb-pick-score' }, scoreText(p.rank_score ?? score(p)), h('small', null, '分'))),
         p.rank_score != null ? h('div', { className: 'wb-small wb-muted' }, '基础 ', score(p), ' · 排名加分 +', p.factor_bonus) : null,
+        toiBadge(p),
         ifindBadge(p.factors?.ifind_fundamentals),
         h('div', { className: 'wb-row' }, mono(money(p.price), { className: 'wb-mono wb-price' }), pnl(change(p), true)),
         h('div', { className: 'wb-between wb-small wb-muted', style: { marginTop: '8px', gap: '6px' } },
@@ -2854,6 +2876,9 @@ function createWorkbench(React, services) {
           h(Button, { primary: true, disabled: state.busy, onClick: generate }, state.busy ? '处理中…' : '生成最新推荐')),
         body: false,
       },
+        screen?.stats?.toi ? h('div',{className:'wb-estimate wb-small'},
+          '深检 TOI · 已评估 ',screen.stats.toi.evaluated,' / ',screen.stats.toi.total,' 只 · 扣分 ',screen.stats.toi.penalized,
+          ' 只 · 未评估 ',screen.stats.toi.unknown,' 只', screen.market?.toi_source ? ' · ' + screen.market.toi_source : '') : null,
         hasWatch ? h('div',{className:'wb-subtabs-bar wb-watch-tabs'},h(Tabs,{label:'候选分组',value:view,onChange:setView,
           items:[{id:'official',label:'正式候选',count:top.length},{id:'watch',label:'潜力候选观察池',count:screen.watchlist.length}]})) : null,
         observing ? h(Watchlist,{screen,query,onQuery:setQuery}) : h(React.Fragment ?? 'div',null,

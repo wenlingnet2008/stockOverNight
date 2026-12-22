@@ -45,6 +45,7 @@ export async function screenLive(config, options = {}) {
     const results = await Promise.allSettled([fetchKline(s.full_code, selected), fetchMinutes(s.full_code, selected)]);
     const bars = results[0].status === "fulfilled" ? results[0].value : [], minutes = results[1].status === "fulfilled" ? results[1].value : { date: "", points: [] };
     deepData[s.full_code] = { kline: bars, minutes };
+    if (p.scoring_version === "v2" && p.toi_enabled) deepData[s.full_code].toiHistory = { error:"KLineAPI 未接入竞价历史" };
     // 日期取自该证券的数据，不以API响应时间代替行情日期。
     const raw = snapshot.stocks.find((row) => row.full_code === s.full_code);
     klineapi.resolveQuoteDate(raw, bars, minutes);

@@ -1,3 +1,4 @@
+import { evaluateToi, toiEnabled } from "./toi.js";
 import { tailMetrics, assessRisk, riskConfig } from "./risk.js";
 import { previousTradingDays } from "./trading-calendar.js";
 import { activeFactors, evaluateFactors, factorDefaults, validateFactors } from "./factors.js";
@@ -8,7 +9,7 @@ export const DEFAULT_STRATEGY_PARAMS = Object.freeze({
   board: "all", pct_min: 2.5, pct_max: 6, vr_min: 1.5, turnover_min: 3, turnover_max: 10,
   mv_min: 50, mv_max: 200, amp_min: 3, amp_max: 9, buy_ratio_min: 1.1, exclude_st: true,
   s5_required: false, s6_required: false, s7_required: false, s8_required: false, s7_ratio: 80, top_n: 10,
-  scoring_version: "v2", min_score: 72, min_amount_wan: 5000, min_list_bars: 20,
+  scoring_version: "v2", toi_enabled: true, min_score: 72, min_amount_wan: 5000, min_list_bars: 20,
   max_bias_ma5: 10, max_bias_ma20: 22, max_tail_pullback: 1.0, min_close_pos: 0.72,
   max_vol_expand: 8.0, max_corr: 0.75, regime_control: false,
 });
@@ -172,6 +173,7 @@ export function normalizeCandidate(row, index = 0) {
   s.isST = bool(s.isST) || /ST|退/i.test(s.name);
   s.suspended = bool(s.suspended) || (s.turnover === 0 && s.vol_ratio === 0);
   s.limitUp = s.limitUp !== undefined ? bool(s.limitUp) : s.limit_up > 0 && s.price >= s.limit_up;
+  if (row.toiHistory) s.toiHistory = row.toiHistory;
   if (row.ifind) s.ifind = row.ifind;
   s.kline = row.kline ?? []; s.minutes = row.minutes ?? { date: "", points: [] };
   return { ...s, pctChange: s.pct, volumeRatio: s.vol_ratio, turnoverRate: s.turnover };
@@ -368,9 +370,11 @@ export function evaluateStock(s, p, indexData = {}, tradeDate = "", active = act
     s5: s.volume === null ? missing("s5", "缺少今日成交量，无法判断") : step5Volume(bars, minutes, p),
     s6: step6MA(bars, s.price, p), s7: step7Intraday(s, minutes, indexInfo, p.s7_ratio / 100),
     s8: step8TailHigh(s, minutes, p), x1: snapshot.x1, x2: x2Step };
-  const score = round(Object.values(steps).reduce((sum, st) => sum + st.score, 0));
+  const raw_score = round(Object.values(steps).reduce((sum, st) => sum + st.score, 0));
+  const toi = toiEnabled(p) ? evaluateToi(s.toiHistory, date, history.calendars) : null;
+  const score = round(raw_score - (toi?.penalty ?? 0));
   const score_max = Object.values(steps).reduce((sum, st) => sum + st.max, 0);
-  const { kline: _k, minutes: _m, ifind: _ifind, ...stock } = s;
+  const { kline: _k, minutes: _m, ifind: _ifind, toiHistory: _toi, ...stock } = s;
   const closes = bars.map((b) => b.close);
   const ma5 = closes.length >= 5 ? mean(closes.slice(-5)) : null;
   const ma20 = closes.length >= 20 ? mean(closes.slice(-20)) : null;
@@ -394,7 +398,7 @@ export function evaluateStock(s, p, indexData = {}, tradeDate = "", active = act
   tail.limitUpCoverage = covered.length;
   if (!tail.consecutive && covered.length < 5) tail.consecutive = null;
   const interval=bars.slice(-21);
-  return { ...stock, ...extension, tail, score, score_max, quant_score: score, scoring_version: p.scoring_version, steps,
+  return { ...stock, ...extension, ...(toi ? { raw_score, toi } : {}), tail, score, score_max, quant_score: score, scoring_version: p.scoring_version, steps,
     close_pos: cp === null ? null : round(cp, 3), bias5, bias20, bars_count: bars.length,
     returns_20d: computeReturnSeries(bars, 20),
     return_dates: interval.slice(1).map((b,i)=>interval[i].date+"/"+b.date),
@@ -465,6 +469,7 @@ export function screenCandidates(rows, config, options = {}) {
   const history = candidates.length ? options.loadHistory?.(candidates, tradeDate) ?? options.history : undefined;
   const fundamental = active.find(f => f.id === "ifind_fundamentals");
   const ifind = fundamental && { total: candidates.length, hits: 0, misses: 0, unknown: 0, required: fundamental.required };
+  const toi = toiEnabled(p) ? { total:candidates.length, evaluated:0, penalized:0, unknown:0 } : null;
   const ifindIssues = new Set();
   const gene = active.find(f => f.id === "limit_up_gene");
   const coverage = gene ? {days:gene.params.days, total:candidates.length, complete:0, hits:0, unknown:0} : null;
@@ -472,6 +477,15 @@ export function screenCandidates(rows, config, options = {}) {
     const deep = options.deepData?.[candidate.full_code];
     const st = evaluateStock(deep ? { ...candidate, ...deep } : candidate, p, options.indexData, tradeDate, active, history);
     st.risk = assessRisk(st, risk);
+    if (toi) {
+      if (st.toi.value === null) {
+        toi.unknown++;
+        dataGaps.push(st.code + " TOI 未评估：" + st.toi.reason);
+      } else {
+        toi.evaluated++;
+        if (st.toi.penalty) toi.penalized++;
+      }
+    }
     if (st.tail.consecutive === null) dataGaps.push(st.code + " 近5日连板未评估，已覆盖 " + st.tail.limitUpCoverage + "/5 日");
     if (ifind) {
       const { pass, desc } = st.factors.ifind_fundamentals;
@@ -501,6 +515,7 @@ export function screenCandidates(rows, config, options = {}) {
         ...(f?.required && f.pass !== true ? { ifind: { value: f.value, desc: f.desc } } : {}) });
     } else kept.push(st);
   }
+  if (toi?.unknown) warnings.push("TOI 有 " + toi.unknown + "/" + toi.total + " 只未评估，保留原基础分");
   if (ifind?.unknown) {
     const reason = [...ifindIssues].join("、");
     warnings.push(`iFinD 基本面有 ${ifind.unknown}/${ifind.total} 只未评估，${ifind.required ? "已按必选规则剔除" : "未加分"}。${reason}`);
@@ -532,8 +547,8 @@ export function screenCandidates(rows, config, options = {}) {
   market.regime = assessMarketRegime(market, options.indexData, p.board);
   if (p.regime_control && market.regime.level === "avoid") warnings.push(`市场情绪预警：${market.regime.label}（${market.regime.reason}），建仓计划将建议空仓`);
   else if (p.regime_control && market.regime.level === "weak") warnings.push(`市场情绪偏弱：${market.regime.reason}，建仓预算将按 ${Math.round(market.regime.budgetScale * 100)}% 缩减`);
-  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.8.12-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
+  return { tradeDate, generatedAt: new Date().toISOString(), engine: `overnight-hold/0.8.13-${p.scoring_version}`, scoringVersion: p.scoring_version, board: p.board, board_name: BOARD_CONFIG[p.board].name,
     total: rows.length, accepted: kept.length, evaluated: candidates.length, rejected, top, watchlist, dataGaps, warnings,
-    market, stats: { snapshot: rows.length, stage1, deep_checked: candidates.length, kept: kept.length, limitUp: coverage, ...(ifind ? { ifind } : {}) }, paramsSnapshot: { params: p, topN, factors: active },
+    market, stats: { snapshot: rows.length, stage1, deep_checked: candidates.length, kept: kept.length, limitUp: coverage, ...(toi ? { toi } : {}), ...(ifind ? { ifind } : {}) }, paramsSnapshot: { params: p, topN, factors: active },
     nextStep: top.length ? "用 overnight_plan 生成建仓计划" : "无标的通过筛选，当日空仓" };
 }

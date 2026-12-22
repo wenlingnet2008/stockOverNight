@@ -25,7 +25,7 @@ assert.deepEqual(params.params, {
   board: "cyb", pct_min: 2.5, pct_max: 6, vr_min: 1.5, turnover_min: 3, turnover_max: 10,
   mv_min: 50, mv_max: 200, amp_min: 3, amp_max: 9, buy_ratio_min: 1.1, exclude_st: true,
   s5_required: false, s6_required: false, s7_required: false, s8_required: false, s7_ratio: 80, top_n: 10,
-  scoring_version: "v2", min_score: 72, min_amount_wan: 5000, min_list_bars: 20,
+  scoring_version: "v2", toi_enabled: true, min_score: 72, min_amount_wan: 5000, min_list_bars: 20,
   max_bias_ma5: 10, max_bias_ma20: 22, max_tail_pullback: 1.0, min_close_pos: 0.72,
   max_vol_expand: 8.0, max_corr: 0.75, regime_control: true,
   limit_up_enabled: true, limit_up_days: 20, limit_up_bonus: 5, limit_up_required: false,

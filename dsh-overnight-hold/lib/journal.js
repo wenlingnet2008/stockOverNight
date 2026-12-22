@@ -143,7 +143,7 @@ export function summarizeJournal(stateDir, params) {
     : null;
 
   return {
-    engine: "overnight-hold/0.8.12",
+    engine: "overnight-hold/0.8.13",
     entries: rows.length,
     skippedLines: skipped,
     closedTrades: closed.length,

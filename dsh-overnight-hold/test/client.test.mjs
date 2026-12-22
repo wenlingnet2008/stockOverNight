@@ -209,6 +209,7 @@ button(home,"放弃修改").props.onClick();home=draw();const configPage=expand(
   assert.equal(props("params.buy_ratio_min").value,"1.1");
   assert.equal(props("params.watch_enabled").checked,false);
   assert.equal(props("params.regime_control").checked,false);
+  assert.equal(props("params.toi_enabled").checked,true);
   assert.equal(props("params.ifind_enabled").checked,false);
   assert.equal(props("risk.highFilter").checked,true);
   assert.equal(props("risk.singlePct").value,"0.5");

@@ -71,3 +71,38 @@ export function parseThsMinutes(text, target, code, regularSessionOnly) {
   if (!points.length) throw new Error(`${code} 同花顺分时无有效记录`);
   return { date: normDate(node.date), points, avg_estimated: false, source: "ths" };
 }
+
+// 历史 1 分钟 K 线以股计量。仅归档经日线核验的竞价代理量和总量。
+export function parseThsToi(text, target, code, bars) {
+  const groups = new Map(bars.map(b => [b.date.replaceAll("-", ""), []]));
+  for (const line of payload(text, target, code).data.split(";")) {
+    const rows = groups.get(line.slice(0, 8));
+    if (rows && line.slice(8, 12) <= "1500") rows.push(line.split(","));
+  }
+  return Object.fromEntries(bars.map(b => [b.date,
+    checkToiDay(groups.get(b.date.replaceAll("-", "")), b, volumeUnit(code))]));
+}
+
+function checkToiDay(rows, bar, unit) {
+  const invalid = { reason:"分时不完整或冲突" };
+  if (rows.length !== 241) return invalid;
+  let total = 0, amount = 0, high = 0, low = Infinity;
+  for (const [i, row] of rows.entries()) {
+    const m = 570 + i + (i > 120 ? 90 : 0);
+    const time = String(Math.floor(m / 60) * 100 + m % 60).padStart(4, "0");
+    const [o,h,l,c,v,a] = row.slice(1,7).map(number);
+    if (row[0].slice(8) !== time || ![o,h,l,c,v,a].every(Number.isFinite) ||
+        !(l > 0 && h >= o && h >= c && l <= o && l <= c && v >= 0 && a >= 0)) return invalid;
+    if (i === 0 && (![o,h,l,c].every(x => x === bar.open) || Math.abs(a - v*o) > 0.50001))
+      return { reason:"09:30 量价不符" };
+    high = Math.max(high,h); low = Math.min(low,l);
+    total += v; amount += a;
+    if (total && (amount/total < low-0.021 || amount/total > high+0.021)) return invalid;
+  }
+  const auction = Number(rows[0][5]);
+  if (!(auction > 0 && auction < total)) return { reason:"09:30 成交量异常" };
+  if (Number(rows.at(-1)[4]) !== bar.close || high !== bar.high || low !== bar.low)
+    return { reason:"日线与分时价格不符" };
+  if (Math.abs(total - bar.volume*unit) > 100.001) return { reason:"日线与分时成交量相差超过 100 股" };
+  return { auction, total };
+}

@@ -4,7 +4,8 @@ import {clipEvidence} from "./archive.js";
 import { BOARD_CONFIG, INDEX_NAMES, fullCode, indexFor, limitOf, number, normDate, prepareCandidates, screenCandidates, shanghaiDate, strategyParams } from "./strategy.js";
 import { isoDay, previousTradingDays } from "./trading-calendar.js";
 import { requiredHistoryDays } from "./factors.js";
-import { thsRequest, parseThsKline, parseThsMinutes } from "./market-ths.js";
+import { evaluateToi, toiEnabled } from "./toi.js";
+import { thsRequest, parseThsToi, parseThsKline, parseThsMinutes } from "./market-ths.js";
 import { buildSignedRequest, TENCENT_SIGNED_ENDPOINT } from "./tencent-signed.js";
 import { DEFAULT_PARAMS } from "./engine.js";
 export class MarketDataError extends Error {
@@ -160,7 +161,7 @@ export function parseKline(data, code, raw = false) {
   // 新接口第七列在普通交易日也有 {}，只有非空事件对象才表示除权等公司行为。
   const bars = rows.filter(r => Array.isArray(r) && r.length >= 6).map(r => ({
     date: isoDay(r[0]), open: number(r[1]), close: number(r[2]), high: number(r[3]), low: number(r[4]), volume: number(r[5]),
-    ...(raw && r[6] && typeof r[6] === "object" && Object.keys(r[6]).length ? { corporateAction: true } : {}),
+    ...(raw && r[6] && typeof r[6] === "object" && Object.keys(r[6]).length ? { corporateAction: true, ex: r[6] } : {}),
   })).filter(b => b.date && b.open > 0 && b.close > 0 && b.high > 0 && b.low > 0 && b.volume !== null && b.volume >= 0);
   if (!bars.length) throw new MarketDataError(`${code} 日K无有效记录`, false);
   return bars.sort((a, b) => a.date.localeCompare(b.date));
@@ -308,13 +309,38 @@ export async function fetchIndexData(options = {}) {
   });
   return { indexes, warnings };
 }
+const rawCount = p => Math.max(toiEnabled(p) ? 22 : 20, requiredHistoryDays(p));
+
+// 仅对可能达到事件门槛的证券下载历史分时。年初若日历待补，先保存最近 21 根日线。
+async function loadToiHistory(code, day, raw, options) {
+  const bars = raw.filter(b => b.date < day).slice(-21);
+  if (!bars.length || bars.some(b => b.source === "ths")) return { error:"缺少腾讯不复权日线或除权标记" };
+  const history = {};
+  for (const b of bars) {
+    if (history[b.date]) return { error:"日线日期重复" };
+    history[b.date] = { o:b.open, c:b.close, v:b.volume, ...(b.ex ? { ex:b.ex } : {}) };
+  }
+  const check = evaluateToi(history, day);
+  if (check.eventCount < 4 && previousTradingDays(day, 21).length === 21) return history;
+  // 22 × 241 点，给选股日及边界留出余量。只保存前一交易日及更早的汇总。
+  const target = thsRequest(code, "60", "last5302");
+  try {
+    const text = await request(() => target, options, "jsonp");
+    const volumes = parseThsToi(text, target, code, bars);
+    for (const b of bars) Object.assign(history[b.date], volumes[b.date]);
+  } catch (error) {
+    for (const b of bars) history[b.date].reason = "历史分时获取失败：" + error.message;
+  }
+  return history;
+}
+
 // 定时研究提前取历史日 K。预取快照仅用于决定预取范围，不能直接参与决策。
 export async function preloadStudyHistory(config,day,options={}) {
   options = { requestIntervalMs: config.market?.requestIntervalMs ?? DEFAULT_PARAMS.market.requestIntervalMs, ...options };
   const p=strategyParams(config), byCode=new Map();
   const {stocks}=await fetchBoardSnapshot(p.board,options);
   const {candidates}=prepareCandidates(stocks,p);
-  const count=Math.max(20,requiredHistoryDays(p));
+  const count=rawCount(p);
   await mapLimit(candidates,4,async s=>{
     if(isoDay(s.quote_time.slice(0,8))!==day || options.stopped?.())return;
     const klineFallbacks=[];
@@ -322,7 +348,10 @@ export async function preloadStudyHistory(config,day,options={}) {
       fetchKline(s.full_code,{...options,tradeDate:day,klineFallbacks}),fetchKline(s.full_code,{...options,tradeDate:day,klineFallbacks,count,adjustment:"raw"})
     ]);
     const past=r=>r.status==="fulfilled"?r.value.filter(b=>isoDay(b.date)<day):null;
-    byCode.set(s.full_code,{adjusted:past(adjusted),raw:past(raw),klineFallbacks});
+    const entry = {adjusted:past(adjusted), raw:past(raw), klineFallbacks};
+    if (toiEnabled(p) && entry.raw && !options.stopped?.())
+      entry.toiHistory = await loadToiHistory(s.full_code, day, entry.raw, options);
+    byCode.set(s.full_code,entry);
   });
   return {day,byCode};
 }
@@ -337,7 +366,7 @@ export async function screenLive(config, options = {}) {
   const minuteOptions = { ...options, minuteFallbacks: [], regularSessionOnly: true };
   const { indexes, warnings } = neededIndexes.length ? await fetchIndexData({ ...minuteOptions, indexCodes: neededIndexes }) : { indexes: {}, warnings: [] };
   // 即使关闭加分或切到 V1，连板风控也要有 5 个交易日及计算涨停价所需的前序日 K。
-  const deepData = {}, deepErrors = [], rawDays = new Map(), count = Math.max(20, requiredHistoryDays(p));
+  const deepData = {}, deepErrors = [], rawDays = new Map(), count = rawCount(p);
   const klineOptions = { ...options, klineFallbacks: [] };
   await mapLimit(prepared.candidates, options.deepWorkers ?? 8, async (s) => {
     const cache=options.studyHistory;
@@ -350,6 +379,10 @@ export async function screenLive(config, options = {}) {
     const results = await Promise.allSettled(jobs);
     if (results[2]?.status === "fulfilled") rawDays.set(s.full_code, results[2].value);
     deepData[s.full_code] = { kline: results[0].status === "fulfilled" ? results[0].value : [], minutes: results[1].status === "fulfilled" ? results[1].value : { date: "", points: [] } };
+    if (toiEnabled(p)) {
+      deepData[s.full_code].toiHistory = cached?.toiHistory ??
+        await loadToiHistory(s.full_code, isoDay(tradeDate), rawDays.get(s.full_code) ?? [], options);
+    }
     for (const r of results) if (r.status === "rejected") deepErrors.push(`${s.code}：${r.reason.message}`);
     if (deepData[s.full_code].minutes.avg_estimated) deepErrors.push(`${s.code} 分时均价由分钟成交量加权估算`);
   });
@@ -383,6 +416,7 @@ export async function screenLive(config, options = {}) {
   for (const [code, report] of await reports) deepData[code].ifind = report;
   const evidence=clipEvidence(snapshot.stocks,deepData,indexes,tradeDate);
   const result = screenCandidates(snapshot.stocks, config, { ...options, tradeDate, indexData: indexes, deepData, loadHistory, evidence });
+  if (toiEnabled(p)) result.market.toi_source = "腾讯不复权日线 + 同花顺 1 分钟（09:30 竞价代理）";
   result.market.kline_fallbacks = klineOptions.klineFallbacks;
   result.market.minute_fallbacks = minuteOptions.minuteFallbacks;
   if (minuteOptions.minuteFallbacks.length) warnings.push(`腾讯分时异常，已切换同花顺补齐 ${minuteOptions.minuteFallbacks.length} 个请求`);
@@ -394,5 +428,5 @@ export async function screenLive(config, options = {}) {
   result.market.snapshot_received_at = snapshot.receivedAt;
   result.market.indexes = Object.values(indexes).map(({ minutes: _m, ...i }) => i);
   result.market.data_warnings = [...warnings, ...deepErrors]; result.market.flat = result.total - result.market.up - result.market.down;
-  return { ...result, source: result.market.kline_fallbacks.length || result.market.minute_fallbacks.length ? "腾讯财经 + 同花顺" : "腾讯财经", quoteSnapshot: snapshot.stocks, evidence };
+  return { ...result, source: result.stats.toi?.evaluated || result.market.kline_fallbacks.length || result.market.minute_fallbacks.length ? "腾讯财经 + 同花顺" : "腾讯财经", quoteSnapshot: snapshot.stocks, evidence };
 }

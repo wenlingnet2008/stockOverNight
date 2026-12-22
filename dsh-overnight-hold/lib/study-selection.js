@@ -49,7 +49,7 @@ export function dualRanks(pool,n) {
 
 const fingerprint=rows=>JSON.stringify(rows.map(s=>[s.code,s.price,s.score,s.rank_score,s.factor_bonus,
   s.factors?.limit_up_gene?.pass,s.factors?.limit_up_gene?.checkedDays,s.factors?.limit_up_gene?.awarded,
-  s.quote_time,s.minute_summary?.last_time,s.risk?.gap]));
+  s.quote_time,s.minute_summary?.last_time,s.risk?.gap,s.toi]));
 export function inspectBatch(dir,run,decision,{solo=false,withPicks=false}={}){
   const date=run.tradeDate, setup=run.paramsForPlan, p=run.paramsSnapshot?.params,n=run.paramsSnapshot?.topN;
   if(run.liveScan!==true || !run.archive || !setup || !p || run.scoringVersion!=="v2")throw Error("旧批次或缺少完整 V2 归档");
@@ -76,6 +76,8 @@ export function inspectBatch(dir,run,decision,{solo=false,withPicks=false}={}){
     const end=byCode.get(code)?.quote_time?.slice(8,12) || e.cutoff;
     if(!byCode.has(code) || (deep.minutes.points.length && isoDay(deep.minutes.date)!==date))
       throw Error("深检证券或分时日期不匹配");
+    if(Object.keys(deep.toiHistory??{}).some(d=>d!=="error" && (!isoDay(d)||isoDay(d)>=date)))
+      throw Error("TOI 证据日期无效或包含当日行情");
     if(deep.kline.some(b=>normDate(b.date)>=normDate(date))||
        deep.minutes.points.some(pt=>pt.time>end||pt.time>e.cutoff))throw Error("深检包含决策后的行情");
   }
@@ -91,9 +93,11 @@ export function inspectBatch(dir,run,decision,{solo=false,withPicks=false}={}){
   if(e.study && JSON.stringify(e.study.sessions)!==JSON.stringify(previousTradingDays(date,Math.max(5,p.limit_up_days),calendars)))
     throw Error("评分交易日历与归档不符");
   const history={provider:e.provider,calendars,closes:new Map((e.closes??[]).map(([c,x])=>[c,new Map(x)]))};
-  const screen=screenCandidates(e.stocks,setup,{tradeDate:date,topN:80,deepData:e.deepData,indexData:e.indexes,history});
+  // 未保存开关的旧批次沿用原评分。
+  const originalSetup={...setup,params:{toi_enabled:false,...setup.params}};
+  const screen=screenCandidates(e.stocks,originalSetup,{tradeDate:date,topN:80,deepData:e.deepData,indexData:e.indexes,history});
   const pool=screen.top.filter(s=>e.provider!=="klineapi"||byCode.get(s.full_code)?.quote_time);
-  if(!equal(screen.paramsSnapshot.params,strategyParams({params:p})) ||
+  if(!equal(screen.paramsSnapshot.params,strategyParams({params:{toi_enabled:false,...p}})) ||
      !equal(screen.paramsSnapshot.factors,run.paramsSnapshot.factors) ||
      !equal(screen.market.regime,run.market.regime) || screen.market.quote_time!==run.market.quote_time ||
      screen.evaluated!==run.evaluated || pool.length!==run.accepted ||

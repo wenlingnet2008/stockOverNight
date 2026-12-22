@@ -11,6 +11,8 @@ export function settingsKey(config) {
   // 旧批次可能没有独立的连板检查结果，升级后重新扫描才能用于实时建仓。
   const normalized = {riskEvidenceVersion:2,...config.params,...config.plan,...config.fees,...riskConfig(config.risk),
     provider:config.market.provider,capital:config.capital,topN:config.topN,maxPositionPct:config.maxPositionPct,cashBufferPct:config.cashBufferPct};
+  // 关闭扣分时兼容尚无该开关的历史批次。
+  if (!normalized.toi_enabled || normalized.scoring_version === "v1") delete normalized.toi_enabled;
   // 观察池独立于交易规则，仅调整观察范围不影响原计划的有效性。
   delete normalized.watch_enabled;
   delete normalized.watch_turnover_min;

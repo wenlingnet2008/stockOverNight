@@ -399,7 +399,13 @@ try{
  await days.fill('');
  const scoring=page.locator('[id="oh-params.scoring_version"]');
  await section('oh-sec-2b');
+ const toi = page.locator('[id="oh-params.toi_enabled"]');
+ assert.ok(await toi.isChecked());
+ await toi.uncheck();
+ assert.equal(await toi.isChecked(),false);
+ await toi.check();
  await scoring.selectOption('v1');
+ assert.ok(await toi.isDisabled());
  assert.ok(await mode.isDisabled() && await days.isDisabled());
  assert.ok(await ifind('enabled').isDisabled());
  await scoring.selectOption('v2');
