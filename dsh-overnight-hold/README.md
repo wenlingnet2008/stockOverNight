@@ -1,6 +1,6 @@
 # dsh-overnight-hold
 
-DeepSeek Harness 隔夜持股插件，v0.8.11。按用户提供的 `strategy.py` / `market.py` 实现尾盘八步法：**可切换行情源 → 快照初筛 → 日K与分时深度校验 → 基础评分与扩展因子排名 → 整手建仓 → 用户确认模拟交易 → 盈亏复盘**。Node 原生实现，无需 Python或requests。KLineAPI需要API Key，腾讯接口不需要。
+DeepSeek Harness 隔夜持股插件，v0.8.12。按用户提供的 `strategy.py` / `market.py` 实现尾盘八步法：**可切换行情源 → 快照初筛 → 日K与分时深度校验 → 基础评分与扩展因子排名 → 整手建仓 → 用户确认模拟交易 → 盈亏复盘**。Node 原生实现，无需 Python或requests。KLineAPI需要API Key，腾讯接口不需要。
 
 **[V2.2 M3 策略验证与导出](./docs/V2.2.md)** 已上线到「复盘与历史 → 策略验证」。M1 的样本检查和 M2 的三段收益、固定本金 A/B 对照、卖点对照继续保留，M3 增加逐日/逐笔筛选、JSON 审计报告和 CSV 明细导出。只读回放不会创建订单或修改账户。升级后请完整重启 Harness。
 
@@ -8,9 +8,11 @@ DeepSeek Harness 隔夜持股插件，v0.8.11。按用户提供的 `strategy.py`
 
 ## 安装与更新
 
-其他电脑安装请使用 `dist/0.8.11/dsh-overnight-hold-0.8.11.zip`，解压后按 [INSTALL.md](./INSTALL.md) 在 Harness 中添加插件目录。Windows、macOS、Linux 使用同一份插件代码（需要对应系统的 Harness 和兼容运行时）。安装不需要克隆仓库、编译或安装 Python；宿主提供生产依赖。
+0.8.12 新增可配置的腾讯行情请求间隔：在「策略设置 → 行情接口」调整 `market.requestIntervalMs`，默认 150 毫秒，保存后用于后续请求、重试及同花顺回退。旧配置继续使用默认间隔。
 
-开发目录执行 `npm run package -- dist/0.8.11` 会先构建共享工作台组件，再生成 ZIP、标准 npm `.tgz` 包和 `SHA256SUMS.txt`。打包使用 `package.json` 的文件白名单，排除本机状态、密钥、`node_modules`、测试和预览文件。`npm run verify` 可在解压目录检查文件、JavaScript 语法和当前 Node.js 的 SQLite 支持；它不替代宿主加载验证。
+其他电脑安装请使用 `dist/0.8.12/dsh-overnight-hold-0.8.12.zip`，解压后按 [INSTALL.md](./INSTALL.md) 在 Harness 中添加插件目录。Windows、macOS、Linux 使用同一份插件代码（需要对应系统的 Harness 和兼容运行时）。安装不需要克隆仓库、编译或安装 Python；宿主提供生产依赖。
+
+开发目录执行 `npm run package -- dist/0.8.12` 会先构建共享工作台组件，再生成 ZIP、标准 npm `.tgz` 包和 `SHA256SUMS.txt`。打包使用 `package.json` 的文件白名单，排除本机状态、密钥、`node_modules`、测试和预览文件。`npm run verify` 可在解压目录检查文件、JavaScript 语法和当前 Node.js 的 SQLite 支持；它不替代宿主加载验证。
 
 在 Harness **Plugins → Add plugin** 中选择本目录的绝对路径。安装器将包链接到当前 profile 的 `node_modules`，包内 `cordis.patch.yml` 按包名插入 `overnight-hold` 行。它不改变 loader 的解析目录；未安装时直接用 `--patch` 加载源码，需要在覆盖层中写 `index.js` 的绝对路径。
 

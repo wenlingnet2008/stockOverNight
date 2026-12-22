@@ -1,6 +1,6 @@
 {
   "name": "dsh-overnight-hold",
-  "version": "0.8.11",
+  "version": "0.8.12",
   "private": true,
   "type": "module",
   "description": "A 股隔夜持股工作台组合包：Stitch 六页界面、八步筛选、用户确认模拟交易与 SQLite 盈亏记录",

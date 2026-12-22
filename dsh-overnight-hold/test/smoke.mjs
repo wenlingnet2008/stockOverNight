@@ -116,7 +116,7 @@ assert.ok(sections[0].text.includes("ifindSetup"));
 assert.equal(summary.pipeline.length, 5);
 assert.equal(summary.config.topN, 2);
 assert.equal(summary.scoring.version, "v2");
-assert.equal(summary.version, "0.8.11");
+assert.equal(summary.version, "0.8.12");
 assert.equal(summary.scoring.maxScore, 93);
 assert.match(summary.scoring.rubric, /s8=8/);
 assert.ok(summary.boardPresets?.cyb && summary.boardPresets?.main);
