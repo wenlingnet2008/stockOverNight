@@ -6,6 +6,7 @@ import { isoDay, previousTradingDays } from "./trading-calendar.js";
 import { requiredHistoryDays } from "./factors.js";
 import { thsRequest, parseThsKline, parseThsMinutes } from "./market-ths.js";
 import { buildSignedRequest, TENCENT_SIGNED_ENDPOINT } from "./tencent-signed.js";
+import { DEFAULT_PARAMS } from "./engine.js";
 export class MarketDataError extends Error {
   constructor(message, retryable = true, status) {
     super(message);
@@ -52,26 +53,31 @@ export function parseQuoteText(text, expectedCodes) {
   return out;
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const REQUEST_INTERVAL_MS = 150, COOLDOWN_MS = 2000;
-let startQueue = Promise.resolve(), nextStart = 0;
+const COOLDOWN_MS = 2000;
+let startQueue = Promise.resolve(), lastStart = -Infinity, cooldownUntil = 0;
 // 所有行情请求（含重试）按顺序发出，无需等待上一条响应。
-function waitForRequestSlot() {
+function waitForRequestSlot(intervalMs) {
   startQueue = startQueue.then(async () => {
     // 等待期间其他请求可能收到 429，醒来后重新检查冷却时间。
-    while (performance.now() < nextStart) await sleep(Math.ceil(nextStart - performance.now()));
-    nextStart = performance.now() + REQUEST_INTERVAL_MS;
+    let nextStart;
+    while (performance.now() < (nextStart = Math.max(lastStart + intervalMs, cooldownUntil)))
+      await sleep(Math.ceil(nextStart - performance.now()));
+    lastStart = performance.now();
   });
   return startQueue;
 }
 async function request(target, options, format = "json") {
+  const intervalMs = options.requestIntervalMs ?? DEFAULT_PARAMS.market.requestIntervalMs;
+  if (!Number.isInteger(intervalMs) || intervalMs < 0 || intervalMs > 60000)
+    throw new MarketDataError("腾讯行情请求间隔必须是 0–60000 的整数（毫秒）", false);
   try {
-    await waitForRequestSlot();
+    await waitForRequestSlot(intervalMs);
     // 排队或冷却结束后再生成带时间戳的请求，重试时也重新签名。
     const { url, headers } = typeof target === "function" ? target() : { url: target, headers: HEADERS };
     const response = await (options.fetch ?? globalThis.fetch)(url, { headers, signal: AbortSignal.timeout(options.timeoutMs ?? 8000) });
     if (!response.ok) {
       const { status } = response;
-      if (status === 429) nextStart = performance.now() + COOLDOWN_MS;
+      if (status === 429) cooldownUntil = performance.now() + COOLDOWN_MS;
       try { await response.body?.cancel(); } catch { /* 保留原始 HTTP 状态 */ }
       const retryable = status === 408 || status === 429 || (status >= 500 && status !== 501);
       throw new MarketDataError(`行情接口 HTTP ${status}`, retryable, status);
@@ -304,6 +310,7 @@ export async function fetchIndexData(options = {}) {
 }
 // 定时研究提前取历史日 K。预取快照仅用于决定预取范围，不能直接参与决策。
 export async function preloadStudyHistory(config,day,options={}) {
+  options = { requestIntervalMs: config.market?.requestIntervalMs ?? DEFAULT_PARAMS.market.requestIntervalMs, ...options };
   const p=strategyParams(config), byCode=new Map();
   const {stocks}=await fetchBoardSnapshot(p.board,options);
   const {candidates}=prepareCandidates(stocks,p);

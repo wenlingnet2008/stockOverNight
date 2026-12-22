@@ -181,12 +181,12 @@ export class OvernightTradingService extends TypertRemoteService {
   }
   async closingData(request) {
     const { stateDir, params } = await this.scope(request);
-    const { provider } = marketOptions(params);
+    const options = marketOptions(params), { provider } = options;
     if (request.action === "import") {
       return withDatabase(stateDir, db => storeClosingData(db, request.input, provider));
     }
     if (request.action !== "collect") throw new Error("请选择采集或导入");
-    const result = await fetchBoardSnapshot(params.params.board, { provider });
+    const result = await fetchBoardSnapshot(params.params.board, options);
     const data = withDatabase(stateDir, db => storeClosingData(db, {
       provider, stocks: result.stocks,
     }, provider, "snapshot"));

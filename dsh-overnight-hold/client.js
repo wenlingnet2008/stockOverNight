@@ -98,6 +98,8 @@ window.__ModuleLoader__.load({
   "heroSubtitle": "尾盘筛选，次日执行。把持仓纪律写进参数。",
   "sourceBadge": "行情数据源",
   "marketProvider": "行情接口",
+  "marketRequestInterval": "腾讯行情请求间隔（毫秒）",
+  "marketRequestIntervalHint": "默认 150，支持 0–60000 的整数。控制腾讯及同花顺回退请求的发起间隔（含重试），保存后供后续调用使用。HTTP 429 仍冷却 2 秒；KLineAPI 不使用此间隔。",
   "providerTencent": "腾讯财经",
   "providerKlineapi": "KLineAPI",
   "marketKeyHint": "KLineAPI 密钥由宿主环境读取；切换并保存后，后续取数立即生效，历史推荐保留原行情来源。",
@@ -384,6 +386,8 @@ window.__ModuleLoader__.load({
   "heroSubtitle": "Screen at the close. Execute your discipline the next morning.",
   "sourceBadge": "Market data source",
   "marketProvider": "Market data provider",
+  "marketRequestInterval": "Tencent request interval (ms)",
+  "marketRequestIntervalHint": "Default: 150; integer from 0 to 60000. Controls Tencent and THS fallback request starts, including retries. Saved changes apply to subsequent calls. HTTP 429 still triggers a 2-second cooldown; KLineAPI does not use this interval.",
   "providerTencent": "Tencent Finance",
   "providerKlineapi": "KLineAPI",
   "marketKeyHint": "KLineAPI reads its key on the host. Saved changes apply to subsequent requests; historical picks retain their original source.",
@@ -591,6 +595,7 @@ window.__ModuleLoader__.load({
 
     const FIELD_META = {
   "market.provider": { "kind": "select", "options": ["tencent", "klineapi"] },
+  "market.requestIntervalMs": { "kind": "number", "min": 0, "max": 60000, "step": 1, "integer": true },
   "capital": {
     "kind": "number",
     "min": 1,
@@ -823,6 +828,7 @@ window.__ModuleLoader__.load({
 ];
     const LABELS = {
   "market.provider": "marketProvider",
+  "market.requestIntervalMs": "marketRequestInterval",
   "capital": "fieldCapital",
   "topN": "fieldTopN",
   "maxPositionPct": "fieldMaxPositionPct",
@@ -872,7 +878,7 @@ window.__ModuleLoader__.load({
 };
 
     // BEGIN STITCH FACTORS
-    const DEFAULT_CONFIG = {"risk":{"research":false,"quoteSeconds":30,"singlePct":0.5,"portfolioPct":1.2,"normalGap":3,"elevatedGap":5,"highGap":6,"slippageBps":5,"redistribute":false,"tailFilter":false,"minPosition":0.75,"maxPullback":1.5,"highFilter":true,"maxBias5":0,"maxBias20":12,"weakFilter":false,"weakScore":85},"market":{"provider":"tencent"},"params":{"limit_up_enabled":true,"limit_up_days":20,"limit_up_bonus":5,"limit_up_required":false,"ifind_enabled":false,"ifind_bonus":5,"ifind_required":false,"watch_enabled":false,"watch_turnover_min":2.5,"watch_pct_max":7,"board":"all","pct_min":2.5,"pct_max":6,"vr_min":1.5,"turnover_min":3,"turnover_max":10,"mv_min":50,"mv_max":200,"amp_min":3,"amp_max":9,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":false},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20};
+    const DEFAULT_CONFIG = {"risk":{"research":false,"quoteSeconds":30,"singlePct":0.5,"portfolioPct":1.2,"normalGap":3,"elevatedGap":5,"highGap":6,"slippageBps":5,"redistribute":false,"tailFilter":false,"minPosition":0.75,"maxPullback":1.5,"highFilter":true,"maxBias5":0,"maxBias20":12,"weakFilter":false,"weakScore":85},"market":{"provider":"tencent","requestIntervalMs":150},"params":{"limit_up_enabled":true,"limit_up_days":20,"limit_up_bonus":5,"limit_up_required":false,"ifind_enabled":false,"ifind_bonus":5,"ifind_required":false,"watch_enabled":false,"watch_turnover_min":2.5,"watch_pct_max":7,"board":"all","pct_min":2.5,"pct_max":6,"vr_min":1.5,"turnover_min":3,"turnover_max":10,"mv_min":50,"mv_max":200,"amp_min":3,"amp_max":9,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":false},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20};
     const RISK_FIELDS = {"research":[false,"研究模式（独立账本）"],"quoteSeconds":[30,"报价有效秒数",1,120],"singlePct":[0.5,"单票压力损失上限（净资产 %）",0.01,100],"portfolioPct":[1.2,"组合压力损失上限（净资产 %）",0.01,100],"normalGap":[3,"常规压力跌幅 %",0.1,100],"elevatedGap":[5,"偏高压力跌幅 %",0.1,100],"highGap":[6,"高风险压力跌幅 %",0.1,100],"slippageBps":[5,"单边滑点（基点）",0,500],"redistribute":[false,"允许剩余标的使用空余名额预算"],"tailFilter":[false,"尾盘质量过滤"],"minPosition":[0.75,"最低日内位置（0–1）",0,1],"maxPullback":[1.5,"最大高点回落（%）",0,100],"highFilter":[true,"高位追涨过滤"],"maxBias5":[0,"MA5 乖离上限（%，0 关闭）",0,100],"maxBias20":[12,"MA20 乖离上限（%，0 关闭）",0,100],"weakFilter":[false,"弱势市场过滤"],"weakScore":[85,"弱市最低基础分",0,100]};
     const FACTORS = [
   {
@@ -1478,8 +1484,8 @@ window.__ModuleLoader__.load({
           id: "oh-sec-6",
           short: "行情接口",
           title: "行情接口",
-          items: [field("market.provider")],
-          hint: t("marketKeyHint"),
+          items: [field("market.provider"), field("market.requestIntervalMs")],
+          hint: t("marketKeyHint") + " " + t("marketRequestIntervalHint"),
         },
       ];
       for (const group of groups) group.fields ??= (group.items ?? []).flatMap(item=>[item.props.id,item.props.minId,item.props.maxId].filter(Boolean));

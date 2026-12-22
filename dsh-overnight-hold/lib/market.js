@@ -3,11 +3,15 @@ import {clipEvidence} from "./archive.js";
 /** 行情适配层：策略只消费统一字段；一个操作始终使用一个数据源。 */
 import * as tencent from "./market-tencent.js";
 import * as klineapi from "./market-klineapi.js";
+import { DEFAULT_PARAMS } from "./engine.js";
 import { indexFor, normDate, prepareCandidates, rankedTop, screenCandidates, shanghaiDate, strategyParams } from "./strategy.js";
 // 兼容既有腾讯解析工具和测试；业务取价统一调用 fetchStocks。
 export { MarketDataError, mapLimit, parseQuoteText, quoteToStock, parseKline, parseMinutes, fetchQuotes, ENDPOINTS } from "./market-tencent.js";
 export const MARKET_PROVIDERS = Object.freeze({ tencent: "腾讯财经", klineapi: "KLineAPI" });
-export function marketOptions(config = {}) { return { provider: config.market?.provider ?? "tencent" }; }
+export function marketOptions(config = {}) { return {
+  provider: config.market?.provider ?? "tencent",
+  requestIntervalMs: config.market?.requestIntervalMs ?? DEFAULT_PARAMS.market.requestIntervalMs,
+}; }
 function provider(options = {}) {
   const id = options.provider ?? "tencent";
   if (!Object.hasOwn(MARKET_PROVIDERS, id)) throw new Error("行情源必须是 tencent 或 klineapi");

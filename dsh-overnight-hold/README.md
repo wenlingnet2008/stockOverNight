@@ -231,7 +231,7 @@ overnight_journal { action: "stats" }
 
 默认行情源为 **腾讯财经**，无需配置 API Key。在「参数设置 → 行情接口」切换 腾讯财经 / KLineAPI，保存由 `configForms` 完成，对应 `market.provider`；首页不再提供行情源选择。运行中的工具、推荐生成、模拟订单复核和估值更新都读取最新配置；首次升级仍需重启插件。历史推荐保留实际来源，切换不会改写旧记录；扫描期间固定行情配置，腾讯模式下允许日 K 和分时按请求切换到同花顺。
 
-腾讯日 K 使用 `proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get`，个股和指数分时使用 `proxy.finance.qq.com/cgi/cgi-bin/stockinfoquery/fs/app/get`。遇到 HTTP 错误、超时、无效响应或分时日期与快照不符时，立即改用同花顺公开接口。默认每项先请求一次腾讯，再最多请求两次同花顺。零重试仍可切换一次。请求间隔 150 ms，遇到 429 冷却 2 秒。全板、指数快照和下单报价仍取自腾讯。
+腾讯日 K 使用 `proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get`，个股和指数分时使用 `proxy.finance.qq.com/cgi/cgi-bin/stockinfoquery/fs/app/get`。遇到 HTTP 错误、超时、无效响应或分时日期与快照不符时，立即改用同花顺公开接口。默认每项先请求一次腾讯，再最多请求两次同花顺。零重试仍可切换一次。请求间隔由 `market.requestIntervalMs` 控制，默认 150 ms；可在「策略设置 → 行情接口 → 腾讯行情请求间隔（毫秒）」填写 0–60000 的整数并保存，后续取数生效。快照、日 K、分时、指数及重试、同花顺回退共享发起队列；遇到 429 仍冷却 2 秒。全板、指数快照和下单报价仍取自腾讯，此间隔不影响 KLineAPI。
 
 同花顺日 K 使用 `v6/line/hs_{代码}/{01 或 00}/last600.js`，前复权和不复权分开获取。推荐时用快照重建当日 K 线。由于同花顺缺少逐日除权事件标记，涨停与连板判断只采用已有的同源收盘记录。分时使用 `v6/time/hs_{代码}/last.js`，若 13:00 与 13:01 全部行情字段重复，13:00 沿用午休前状态。盘后按累计量处理，推荐截到快照时点且最晚 15:00。成交量与腾讯快照对齐，科创板用股，主板和创业板用手。
 

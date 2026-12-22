@@ -30,6 +30,8 @@
 
 默认使用 **腾讯财经**，无需配置 API Key；获取行情需要联网。需要 KLineAPI 时，在 **策略设置 → 行情接口** 切换并保存，再为该电脑配置密钥。已有用户明确保存的接口选择会继续保留。
 
+在同一页面可设置 **腾讯行情请求间隔（毫秒）**（`market.requestIntervalMs`），默认 150，支持 0–60000 的整数；保存后用于后续腾讯请求及同花顺回退请求，包括重试。HTTP 429 仍冷却 2 秒。此项不影响 KLineAPI。
+
 使用 KLineAPI 时，优先在**启动 Harness 的环境**中设置 `KLINEAPI_KEY`。也可以设置 `KLINEAPI_KEY_FILE`，指向一个内容为 `KLINEAPI_KEY=你的密钥` 的本地文件，再重启 Harness。macOS / Linux 还可以使用 `~/.config/klineapi/.env`。实际路径请使用新电脑上的路径。
 
 ### 同花顺 iFinD · Ifind Finance Data

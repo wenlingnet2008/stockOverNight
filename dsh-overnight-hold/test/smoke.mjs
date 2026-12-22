@@ -44,6 +44,13 @@ assert.equal(savedProfile.risk.highFilter,false);
 assert.equal(effectiveConfig({}).market.provider,"tencent");
 assert.equal(effectiveConfig({market:{}}).market.provider,"tencent");
 assert.equal(marketOptions({}).provider,"tencent");
+assert.equal(config.market.get().requestIntervalMs,150);
+assert.equal(effectiveConfig({market:{provider:"tencent"}}).market.requestIntervalMs,150,"旧配置沿用 150ms");
+assert.deepEqual(marketOptions(effectiveConfig({market:{requestIntervalMs:320}})),{provider:"tencent",requestIntervalMs:320});
+assert.equal(effectiveConfig(Config({market:{requestIntervalMs:0}})).market.requestIntervalMs,0);
+assert.equal(effectiveConfig(Config({market:{requestIntervalMs:60000}})).market.requestIntervalMs,60000);
+for (const requestIntervalMs of [-1,0.5,60001,NaN,Infinity])
+  assert.throws(()=>effectiveConfig({market:{requestIntervalMs}}),/请求间隔/);
 assert.equal(Config({market:{provider:"klineapi"}}).market.get().provider,"klineapi","用户明确选择KLineAPI时保留");
 assert.equal(effectiveConfig({market:{provider:"klineapi"}}).market.provider,"klineapi");
 
@@ -206,6 +213,8 @@ assert.throws(() => effectiveConfig(invalidCapital), /capital 必须是正数/, 
 console.log("smoke.mjs: 真实Volatile协议无watch，资金解包与无效资金回归通过");
 
 const sim = tools.get("overnight_simulation");
+config.market[Symbol.for("cosmokit.volatile.write")]({provider:"tencent",requestIntervalMs:320});
+assert.equal((await call("overnight_strategy",{})).config.market.requestIntervalMs,320,"运行中修改请求间隔立即投影");
 config.market[Symbol.for("cosmokit.volatile.write")]({provider:"klineapi"});
 assert.equal((await call("overnight_strategy",{})).config.market.provider,"klineapi","运行中切换无需重挂工具");
 assert.throws(()=>effectiveConfig({...config,market:{provider:"unknown"}}),/行情接口/);

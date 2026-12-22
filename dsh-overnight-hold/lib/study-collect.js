@@ -1,5 +1,5 @@
 import {coverage,saveProgress,storePrice} from "./study-store.js";
-import {fetchKline,fetchMinutes,fetchStocks} from "./market.js";
+import {fetchKline,fetchMinutes,fetchStocks,marketOptions} from "./market.js";
 import {mapLimit} from "./market-tencent.js";
 import {cutMinutes} from "./archive.js";
 import {withDatabase} from "./database.js";
@@ -15,17 +15,18 @@ function shared(key,job){
 }
 
 // 同一回填请求同时服务原推荐审计和双榜，不在数据库事务中等待行情。
-export function marketReader(dir,provider,today,api={fetchKline,fetchMinutes,fetchStocks}){
+export function marketReader(dir,provider,today,api={fetchKline,fetchMinutes,fetchStocks},options={}){
+  const selected={...options,provider};
   const requests=new Map();
   const once=(key,job)=>{
     if(!requests.has(key))requests.set(key,shared(JSON.stringify([dir,provider,today,key]),job));
     return requests.get(key);
   };
   return {
-    minutes:code=>once("minute:"+code,()=>api.fetchMinutes(code,{provider,regularSessionOnly:true})),
-    bars:code=>once("bars:"+code,()=>api.fetchKline(code,{provider,count:320,adjustment:"raw"})),
+    minutes:code=>once("minute:"+code,()=>api.fetchMinutes(code,{...selected,regularSessionOnly:true})),
+    bars:code=>once("bars:"+code,()=>api.fetchKline(code,{...selected,count:320,adjustment:"raw"})),
     quotes:codes=>once("quotes:"+[...codes].sort().join(","),async()=>{
-      const snapshot=await api.fetchStocks(codes,{provider,resolveDates:false});
+      const snapshot=await api.fetchStocks(codes,{...selected,resolveDates:false});
       return {...snapshot,receivedAt:new Date().toISOString()};
     }),
   };
@@ -34,7 +35,7 @@ export function marketReader(dir,provider,today,api={fetchKline,fetchMinutes,fet
 export async function collectStudy(dir,config,options={},now=new Date().toISOString(),reader){
   const before=coverage(dir,config,options,now);
   const {today,provider}=before.meta,clock=localTime(now).slice(11,16).replace(":","");
-  const market=reader??marketReader(dir,provider,today);
+  const market=reader??marketReader(dir,provider,today,undefined,marketOptions(config));
   const use=fn=>withDatabase(dir,fn);
   const tasks=new Map(),attempts=new Map(),warnings=[];
   for(const d of before.days)for(const t of d.targets){

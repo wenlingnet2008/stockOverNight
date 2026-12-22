@@ -37,6 +37,30 @@ assert.ok(skipped.quotes.sz300002);
 assert.equal(starts.length, 4);
 assert.ok(starts[1] - starts[0] < 1500, "501 不应触发 2 秒暂停");
 for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 140, "并发请求应错开发出");
+// 自定义间隔作用于并发调用与重试，运行中的后续请求可改用新间隔。
+const customStarts = [], customOptions = { requestIntervalMs: 40, retryDelayMs: 0, fetch: async url => {
+  customStarts.push(performance.now());
+  return customStarts.length === 1 ? {ok:false,status:503} : fetch(url);
+} };
+await Promise.all([fetchQuotes([code],customOptions),fetchKline(code,customOptions),fetchMinutes(code,customOptions)]);
+assert.equal(customStarts.length,4);
+for(let i=1;i<customStarts.length;i++) assert.ok(customStarts[i]-customStarts[i-1]>=35,"自定义间隔含重试并共享队列");
+const beforeChange=performance.now();
+await fetchQuotes([code],{requestIntervalMs:300,fetch});
+assert.ok(performance.now()-beforeChange>=280,"调大间隔后首条请求也应等待新间隔");
+const afterChange=performance.now();
+await fetchQuotes([code],{requestIntervalMs:0,fetch});
+assert.ok(performance.now()-afterChange<200,"调小间隔后不保留上一条请求的旧间隔");
+let invalidCalls=0;
+for(const requestIntervalMs of [-1,0.5,60001,NaN,Infinity])
+  await assert.rejects(()=>fetchQuotes([code],{requestIntervalMs,fetch:async()=>{invalidCalls++;}}),/请求间隔/);
+assert.equal(invalidCalls,0,"无效间隔不得发起请求或破坏共享队列");
+const cooldownStarts=[];
+await fetchQuotes([code],{requestIntervalMs:0,retryDelayMs:0,fetch:async url=>{
+  cooldownStarts.push(performance.now());
+  return cooldownStarts.length===1?{ok:false,status:429}:fetch(url);
+}});
+assert.ok(cooldownStarts[1]-cooldownStarts[0]>=1950,"0ms 间隔仍遵守 429 冷却");
 const partial = await fetchQuotes([code, "sz300002"], { batchSize: 1, retries: 0, fetch: async (url) => String(url).endsWith("sz300002") ? { ok: false, status: 503 } : fetch(url) });
 assert.equal(partial.diagnostics.failed_batches, 1); assert.equal(partial.diagnostics.partial, true);
 await assert.rejects(() => fetchQuotes([code], { retries: 0, fetch: async () => ({ ok: false, status: 403 }) }), /全部 1 个批次失败/);

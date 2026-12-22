@@ -44,7 +44,7 @@ export async function review(dir,config,options={}){
   if(options.action==="summary" || options.refresh===false) return use(db=>({evaluated:0,failed:0,skipped:0,warnings:[],
     pendingCount:db.pendingOutcomeTargets(today,-1).length,summary:summary(db)}));
   const limit=Math.min(320,Math.max(1,Math.trunc(Number(options.limit)||80)));
-  const reader=marketReader(dir,provider,today);
+  const reader=marketReader(dir,provider,today,undefined,opts);
   const study=options.includeStudy===true?await collectStudy(dir,config,options,new Date().toISOString(),reader):null;
   const result=await evaluatePendingOutcomes({
     readTargets:(day,lim)=>use(db=>db.pendingOutcomeTargets(day,lim,provider)),

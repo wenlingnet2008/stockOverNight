@@ -5,7 +5,7 @@ import { BOARD_PRESETS, DEFAULT_STRATEGY_PARAMS, pearsonCorrelation, round } fro
 export { BOARD_PRESETS, FIELD_ALIASES, normalizeCandidate, evaluateFilters, screenCandidates, assessMarketRegime, pearsonCorrelation } from "./strategy.js";
 export const DEFAULT_PARAMS = {
   risk: DEFAULT_RISK,
-  market: { provider: "tencent" },
+  market: { provider: "tencent", requestIntervalMs: 150 },
   params: DEFAULT_STRATEGY_PARAMS,
   plan: { entryWindow: "14:30-14:55", exitWindow: "09:30-10:00", forceExitTime: "10:00", takeProfitGapPct: 3, stopLossGapPct: 2, maxHoldDays: 1 },
   fees: { commissionRate: 0.00025, minCommission: 5, stampDutyRate: 0.0005, transferFeeRate: 0.00001 },

@@ -12,7 +12,10 @@ const num = (value, description, min = 0, max) => {
 const p = DEFAULT_PARAMS.params, plan = DEFAULT_PARAMS.plan, fees = DEFAULT_PARAMS.fees;
 export const Config = Schema.object({
   stateDir: Schema.string().default(".overnight-hold").description("状态目录，相对调用会话工作目录").volatile(),
-  market: Schema.object({ provider: Schema.string().default("tencent").description("行情接口：tencent（默认，无需密钥）/ klineapi；密钥仅在宿主环境配置") }).description("行情数据源").volatile(),
+  market: Schema.object({
+    provider: Schema.string().default("tencent").description("行情接口：tencent（默认，无需密钥）/ klineapi；密钥仅在宿主环境配置"),
+    requestIntervalMs: num(DEFAULT_PARAMS.market.requestIntervalMs, "腾讯行情请求间隔（毫秒，0–60000 的整数；含重试及同花顺回退）", 0, 60000),
+  }).description("行情数据源").volatile(),
   promptOrder: num(6100, "策略提示排序"), capital: num(100000, "单日可用资金（元）", 1).volatile(),
   topN: num(3, "实际持股数量上限，与候选榜数量分开", 1, 10).volatile(),
   maxPositionPct: num(35, "单票市值上限（%）", 5, 100).volatile(), cashBufferPct: num(20, "现金缓冲（%）", 0, 90).volatile(),
@@ -71,11 +74,14 @@ export function plainConfig(value) {
 export function effectiveConfig(config = {}) {
   config = plainConfig(config);
   const result = { stateDir: String(config.stateDir ?? ".overnight-hold"), promptOrder: Number(config.promptOrder ?? 6100),
-    market: { provider: String(config.market?.provider ?? "tencent") },
+    market: { provider: String(config.market?.provider ?? "tencent"),
+      requestIntervalMs: Number(config.market?.requestIntervalMs ?? DEFAULT_PARAMS.market.requestIntervalMs) },
     capital: Number(config.capital ?? 100000), topN: Number(config.topN ?? 3), maxPositionPct: Number(config.maxPositionPct ?? 35), cashBufferPct: Number(config.cashBufferPct ?? 20),
     risk:riskConfig(config.risk), params: strategyParams({ params: config.params ?? {} }), plan: { ...DEFAULT_PARAMS.plan, ...config.plan }, fees: { ...DEFAULT_PARAMS.fees, ...config.fees } };
   if (!Number.isFinite(result.capital) || result.capital <= 0) throw new Error("capital 必须是正数");
   if (!["tencent", "klineapi"].includes(result.market.provider)) throw new Error("行情接口必须是 tencent 或 klineapi");
+  if (!Number.isInteger(result.market.requestIntervalMs) || result.market.requestIntervalMs < 0 || result.market.requestIntervalMs > 60000)
+    throw new Error("腾讯行情请求间隔必须是 0–60000 的整数（毫秒）");
   if (!Number.isInteger(result.topN) || result.topN < 1 || result.topN > 10) throw new Error("持股数量必须是 1–10 的整数");
   if (!Number.isFinite(result.maxPositionPct) || result.maxPositionPct < 5 || result.maxPositionPct > 100 || !Number.isFinite(result.cashBufferPct) || result.cashBufferPct < 0 || result.cashBufferPct > 90) throw new Error("仓位与现金缓冲超出有效范围");
   for (const [key, value] of Object.entries(result.fees)) if (!Number.isFinite(value) || value < 0) throw new Error(`${key} 必须是非负数字`);

@@ -121,13 +121,23 @@ const archivedDetail=await data.stockDetails({recommendationId:older.recommendat
 assert.equal(archivedDetail.historical,true);assert.deepEqual(archivedDetail.kline,[]);assert.equal(calls.length,historyCalls,'历史详情使用已认证归档，不请求新增 RPC');
 await assert.rejects(()=>data.stockDetails({recommendationId:older.recommendationId,code:'300099'}),/不在所选推荐/);
 await data.latest();hookState.clear();home=draw();nav("策略设置");let settings=home;
-for(const id of ["params.board","params.mv_min","params.amp_max","params.s8_required","market.provider"])assert.ok(nodes(settings,(n)=>n.props.id==="oh-"+id).length,id);
+for(const id of ["params.board","params.mv_min","params.amp_max","params.s8_required","market.provider","market.requestIntervalMs"])assert.ok(nodes(settings,(n)=>n.props.id==="oh-"+id).length,id);
 const change=(id,value)=>{nodes(settings,(n)=>n.props.id==="oh-"+id)[0].props.onChange({target:{value,checked:value}});home=draw();settings=home;};
 change("params.board","main");change("params.pct_min","3.1");change("params.s5_required",true);
+assert.equal(nodes(settings,n=>n.props.id==="oh-market.requestIntervalMs")[0].props.value,"150");
+change("market.requestIntervalMs","320");
 nav("今日工作台");nav("策略设置");settings=home;
 assert.equal(nodes(settings,(n)=>n.props.id==="oh-params.pct_min")[0].props.value,"3.1","切换页面保留草稿");
 await button(settings,"保存设置").props.onClick();assert.equal(writes.length,1);assert.equal(writes[0].revision,7);
 assert.deepEqual(writes[0].ops.filter((op)=>op.path[0]==="params"),[{op:"set",path:["params","board"],value:"main"},{op:"set",path:["params","pct_min"],value:3.1},{op:"set",path:["params","s5_required"],value:true}]);
+assert.deepEqual(writes[0].ops.filter(op=>op.path[0]==="market"),[{op:"set",path:["market","requestIntervalMs"],value:320}]);
+for(const value of ["","-1","0.5","60001"]){
+  change("market.requestIntervalMs",value);
+  await button(settings,"保存设置").props.onClick();home=draw();settings=home;
+  assert.equal(writes.length,1,"无效间隔不能保存");
+  assert.ok(text(home).includes("参数无效"));
+}
+change("market.requestIntervalMs","320");
 change("plan.forceExitTime","99:00");await button(settings,"保存设置").props.onClick();home=draw();assert.equal(writes.length,1);assert.ok(text(home).includes("参数无效"));
 button(home,"放弃修改").props.onClick();home=draw();const configPage=expand(row({view:"page"}),"plugin-config");assert.ok(nodes(configPage,(n)=>n.props.id==="oh-params.board").length);
 {
