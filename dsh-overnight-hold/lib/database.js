@@ -9,6 +9,42 @@ const cents = (value) => Math.round(Number(value) * 100);
 const money = (value) => value / 100;
 const hash = (value) => createHash("sha256").update(String(value)).digest("hex");
 const decode = (value) => JSON.parse(value);
+const AVG_TOLERANCE = 0.001; // 元，含边界
+const minuteFields = ["price","cum_vol","avg"];
+function minuteChanged(a,b){
+  return minuteFields.some(k=>{
+    const x=a[k],y=b[k];
+    if(!Number.isFinite(x)||!Number.isFinite(y))return false;
+    // 消除十进制均价相减在 0.001 边界的浮点误差。价格和累计量沿用原阈值。
+    const tolerance=k==="avg"?AVG_TOLERANCE+Number.EPSILON*Math.max(Math.abs(x),Math.abs(y)):1e-6;
+    return Math.abs(x-y)>tolerance;
+  });
+}
+
+// 旧归档保留了首次分时值。只在修订记录能证实仅有微小均价差时解除标记，不改写历史证据。
+export function decodeMinutes(db,provider,code,day,payload){
+  const raw=decode(payload);
+  if(!raw.conflicts?.length || !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='minute_revisions'").get())return raw;
+  const points=new Map(raw.points.map(p=>[p.time,p]));
+  const resolved=new Map();
+  const revisions=db.prepare("SELECT changes FROM minute_revisions WHERE provider=? AND code=? AND day=?");
+  for(const row of revisions.iterate(provider,code,day)){
+    let changes;
+    try{changes=decode(row.changes);}catch{return raw;}
+    if(!Array.isArray(changes))return raw;
+    for(const p of changes){
+      if(!p?.time)return raw;
+      if(resolved.get(p.time)===false)continue;
+      const a=points.get(p.time);
+      const benign=!!a && minuteFields.every(k=>Number.isFinite(a[k])&&Number.isFinite(p[k])) &&
+        Math.abs(a.avg-p.avg)>1e-6 && !minuteChanged(a,p);
+      resolved.set(p.time,benign);
+    }
+  }
+  raw.conflicts=raw.conflicts.filter(t=>!resolved.get(t));
+  if(!raw.conflicts.length)delete raw.conflicts;
+  return raw;
+}
 const timeNow = () => new Date().toISOString();
 const dateNow = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" }).format(new Date(now));
 // 更新时间不属于估值内容；重复获取同一报价不能生成新的历史快照。
@@ -299,7 +335,7 @@ export class TradingDatabase {
     if(!minutes?.points?.length || String(minutes.date).replaceAll("-","")!==day.replaceAll("-","")) return;
     if(!this.db.isTransaction) return this.transaction(()=>this.storeMinutes(provider,code,day,minutes,at));
     const old=this.db.prepare("SELECT * FROM minute_archive WHERE provider=? AND code=? AND day=?").get(provider,code,day);
-    const prior=old?decode(old.payload):{};
+    const prior=old?decodeMinutes(this.db,provider,code,day,old.payload):{};
     const points=new Map((prior.points??[]).map(p=>[p.time,p]));
     const conflicts=new Set(prior.conflicts??[]), changes=[];
     const minuteAt=stamp=>{
@@ -321,7 +357,7 @@ export class TradingDatabase {
       if(older)continue;
       const updating=provisional.has(p.time);
       if(updating && p.time!==current)provisional.delete(p.time);
-      const changed=["price","cum_vol","avg"].some(k=>Number.isFinite(prev[k])&&Number.isFinite(p[k])&&Math.abs(prev[k]-p[k])>1e-6);
+      const changed=minuteChanged(prev,p);
       // 刚抓到的当前分钟可能尚未结束，允许下一次更新定稿。其余冲突保留原值和修订证据。
       if(changed){
         if(updating)points.set(p.time,p);
@@ -337,7 +373,8 @@ export class TradingDatabase {
     if(provisional.size||prior.provisional)merged.provisional=[...provisional];
     if(prior.avg_estimated)merged.avg_estimated=true;
     if(conflicts.size)merged.conflicts=[...conflicts];
-    if(old && old.payload===JSON.stringify(merged))return;
+    // 旧标记解除后，同一分钟可能再次冲突。即使标记相同也要保存新的修订证据。
+    if(old && !changes.length && old.payload===JSON.stringify(merged))return;
     if(old && changes.length && !this.research)this.db.prepare("INSERT INTO minute_revisions VALUES(?,?,?,?,?,?)")
       .run(provider,code,day,at,old.payload,JSON.stringify(changes));
     this.db.prepare("INSERT OR REPLACE INTO minute_archive VALUES(?,?,?,?,?)")
@@ -345,7 +382,7 @@ export class TradingDatabase {
   }
   minutes(provider,code,day){
     const r=this.db.prepare("SELECT payload FROM minute_archive WHERE provider=? AND code=? AND day=?").get(provider,code,day);
-    return r && decode(r.payload);
+    return r && decodeMinutes(this.db,provider,code,day,r.payload);
   }
   pendingOutcomeTargets(today = dateNow(), limit = 80, provider = null) {
     return this.db.prepare(`SELECT s.run_id,s.code,s.name,r.trade_date,s.price_cents,json_extract(r.payload,'$.marketProvider') provider

@@ -126,6 +126,41 @@ const bOnly="300010";
   assert.equal(lastBefore([{...empty,sequence:1},{...empty,sequence:2}],day,"14:50").sequence,2);
 }
 {
+  const dir=temp();
+  capture(dir,batch(),config,true);
+  await collectStudy(dir,config,range,close,mockReader(day));
+  await collectStudy(dir,config,range,morning,mockReader(next));
+  const key=["tencent",bOnly,day];
+  const p={time:"1500",price:20,cum_vol:1100,avg:19.99};
+  const save=(db,point)=>db.storeMinutes(...key,{date:day,points:[point]},morning);
+  withDatabase(dir,db=>{
+    for(const avg of [19.990056,19.991,19.989])save(db,{...p,avg});
+    assert.equal(count(db,"minute_revisions"),0);
+    assert.deepEqual(db.minutes(...key).points.at(-1),p);
+    // 模拟旧版已固化的 15:00 均价冲突。
+    const raw=db.minutes(...key);
+    db.db.prepare("INSERT INTO minute_revisions VALUES(?,?,?,?,?,?)")
+      .run(...key,close,JSON.stringify(raw),JSON.stringify([{...p,avg:19.990056}]));
+    db.db.prepare("UPDATE minute_archive SET payload=? WHERE provider=? AND code=? AND day=?")
+      .run(JSON.stringify({...raw,conflicts:["1500"]}),...key);
+  });
+  assert.equal(get(dir).state,"ready");
+  withDatabase(dir,db=>{
+    assert.deepEqual(db.minutes(...key).conflicts??[],[]);
+    assert.deepEqual(JSON.parse(db.db.prepare("SELECT payload FROM minute_archive WHERE provider=? AND code=? AND day=?").get(...key).payload).conflicts,["1500"]);
+    // 相同分钟后续出现真实冲突时仍须归档，不能被旧版轻微差异遮盖。
+    save(db,{...p,avg:19.991001});
+    assert.equal(count(db,"minute_revisions"),2);
+    assert.deepEqual(db.minutes(...key).conflicts,["1500"]);
+    for(const [time,field,delta] of [["1457","price",0.0001],["1458","cum_vol",1]]){
+      const point=db.minutes(...key).points.find(x=>x.time===time);
+      save(db,{...point,[field]:point[field]+delta,avg:19.990056});
+    }
+    assert.deepEqual(db.minutes(...key).conflicts,["1500","1457","1458"]);
+  });
+  assert.deepEqual(get(dir).targets.find(t=>t.code===bOnly).issues,["尾盘1457 行情冲突","尾盘1458 行情冲突","尾盘1500 行情冲突"]);
+}
+{
   const merge=temp();
   withDatabase(merge,db=>{
     const store=(points,ts)=>db.storeMinutes("tencent",bOnly,next,{date:next,points},next+"T"+ts+"Z");

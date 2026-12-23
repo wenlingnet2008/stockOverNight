@@ -7,6 +7,7 @@ import {nextSession} from "./audit.js";
 import {isTradingDay} from "./trading-calendar.js";
 import {localTime,priceLimit} from "./risk.js";
 import {fullCode} from "./strategy.js";
+import {decodeMinutes} from "./database.js";
 
 const exists=(db,name)=>!!db?.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
 function openRead(dir,fn){
@@ -64,7 +65,7 @@ function reader(db,provider,experimentKey){
   return (day,code)=>{
     if(!day)return {px:{}};
     const raw=minute && minute.get(provider,code,day),row=price && price.get(provider,code,day);
-    return {capturedAt:raw?.captured_at??null,revision:row?.revision??null,minutes:raw?JSON.parse(raw.payload):null,px:row?JSON.parse(row.payload):{},
+    return {capturedAt:raw?.captured_at??null,revision:row?.revision??null,minutes:raw?decodeMinutes(db,provider,code,day,raw.payload):null,px:row?JSON.parse(row.payload):{},
       close:closing && closing.get(provider,fullCode(code),day)?.close_cents,
       last:(id)=>last && last.get(id,experimentKey,code)};
   };
