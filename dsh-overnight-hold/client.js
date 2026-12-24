@@ -1596,6 +1596,17 @@ window.__ModuleLoader__.load({
         confirm(orderId, confirmationToken) { return mutate("confirmOrder", { orderId, confirmationToken, userConfirmed: true }); },
         cancel(orderId) { return mutate("cancelOrder", { orderId }); }, refreshPnl() { return mutate("refreshPnl", {}); },
         generate() { return mutate("generateRecommendations", {}); },
+        async gapRisk(date, codes, signal) {
+          const sessionId = lastInput?.sessionId;
+          if (!sessionId) throw new Error("请先选择工作区");
+          const rpc = (ctx.connection ?? ctx.get("connection"))?.rpc;
+          const request = { sessionId, action: "score", date, codes: codes.join(","), online: false };
+          const result = await rpc.call("/api", "gapRisk/analyze", { args: { request } }, signal);
+          if (!result.ok || result.value?.date !== date || !Array.isArray(result.value.rows)) {
+            throw new Error(result.error?.message || "未收到当前交易日的低开风险");
+          }
+          return result.value.rows;
+        },
         async ifindSetup(action, apiKey) {
           const sessionId = lastInput?.sessionId;
           if (!sessionId) throw new Error("请先选择工作区");
@@ -2792,12 +2803,80 @@ function createWorkbench(React, services) {
         h('div',{className:'wb-watch-gaps'},gap('换手率还差 ',s.turnoverShortfall),gap('涨幅超出 ',s.pctExcess))))) :
         h('div',{className:'wb-empty'},entries.length ? '没有匹配的观察股' : '本轮没有接近初筛门槛的观察股'));
   }
-  function Screener({ state, generate, canTrade, onOrder, onDetail }) {
+  // 低开提醒只存在于当前候选榜，按代码匹配，保持原始推荐和计划不变。
+  const gapCode = code => String(code).replace(/^(sh|sz)/i, '');
+  function useGapRisk(data, tradeDate, top) {
+    const [result, setResult] = React.useState(null);
+    const [revision, refresh] = React.useState(0);
+    const codes = top.map(p => gapCode(p.code)).join(',');
+    React.useEffect(() => {
+      if (!tradeDate || !codes) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      const load = async () => {
+        setResult(null);
+        const supported = codes.split(',').filter(c => /^(60[0135]|00[0123]|30[01])\d{3}$/.test(c));
+        const rows = new Map(), missing = new Map();
+        try {
+          for (let i = 0; i < supported.length; i += 10) {
+            const batch = await data.gapRisk(tradeDate, supported.slice(i, i + 10), signal);
+            if (signal.aborted) return;
+            for (const row of batch) {
+              const model = row.group;
+              if (row.date !== tradeDate) continue;
+              if (row.error) missing.set(gapCode(row.code), row.error.split(/[，。]/)[0]);
+              else if (['高','中','低'].includes(model?.level)
+                  && Number.isFinite(model.deep) && model.deep >= 0 && model.deep <= 1) {
+                rows.set(gapCode(row.code), row);
+              }
+            }
+          }
+          setResult({ rows, missing });
+        } catch (error) {
+          if (signal.aborted) return;
+          const reason = /交易日历|休市日|事前模型|请等待上海时间/.test(error.message)
+            ? error.message : '请检查「低开风险识别」插件是否已启用';
+          setResult({ rows, reason });
+        }
+      };
+      const wait = tradeDate === date() ? Date.parse(tradeDate + 'T14:50:00+08:00') - Date.now() : 0;
+      let timer;
+      if (wait > 0) {
+        setResult({ waiting: true });
+        timer = setTimeout(load, wait + 1000);
+      } else void load();
+      return () => { clearTimeout(timer); controller.abort(); };
+    }, [data, tradeDate, codes, revision]);
+    const rows = result?.rows;
+    const high = rows && [...rows.values()].filter(row => row.group.level === '高').length;
+    const reasons = new Set(result?.missing?.values());
+    const summary = top.length && tradeDate ? h('div', { className:'wb-notice wb-between' + (high || (rows && rows.size < top.length) ? '' : ' info') },
+      h('div', { className:'wb-row', role:'status' },
+        h('strong', null, '次日低开风险'),
+        !rows ? (result?.waiting ? '上海时间 14:50 自动评估' : '正在读取本地行情…') :
+          rows.size ? h(Badge, {tone: high ? 'warning' : 'neutral'}, '已评估 ', rows.size, ' 只 · 高风险 ', high, ' 只') : null,
+        rows && rows.size < top.length ? h('span', null, '未评估 ', top.length - rows.size, ' 只 · ',
+          result.reason || (reasons.size === 1 ? [...reasons][0] : '请核对本地行情和代码支持范围')) : null,
+        h('span', { className:'wb-small' }, rows?.size ? '分组模型 · 次日开盘较当日收盘下跌至少 1% 的概率 · ' : '', '仅提醒，不影响评分和计划')),
+      rows ? h(Button, {quiet:true, sm:true, onClick:() => refresh(v => v + 1)}, '刷新低开提醒') : null) : null;
+    const badge = p => {
+      const row = rows?.get(gapCode(p.code));
+      if (!row) return h('div', {title:result?.reason || result?.missing?.get(gapCode(p.code))},
+        h(Badge, {tone:'neutral'}, rows ? '低开风险 · 未评估' : result?.waiting ? '低开风险 · 14:50 评估' : '低开风险 · 读取中'));
+      const {level, deep} = row.group;
+      return h('div', {title: '截至 ' + tradeDate + ' 14:49 · 分组模型'},
+        h(Badge, {tone: level === '高' ? 'warning' : 'neutral'}, '大幅低开 ', number(deep * 100, 1), '% · ', level, '风险'),
+        row.imputed?.length ? h('span', {className:'wb-small wb-muted', title:row.imputed.join('、')}, ' 含填补值') : null);
+    };
+    return {summary, badge};
+  }
+  function Screener({ state, data, generate, canTrade, onOrder, onDetail }) {
     const [query, setQuery] = React.useState(''), [onlyPlan, setOnlyPlan] = React.useState(false), [selected, setSelected] = React.useState([]), [compare, setCompare] = React.useState(false), [sort, setSort] = React.useState('rank'), [sortDir, setSortDir] = React.useState('asc');
     const screen = state.selected?.screen, plan = state.selected?.plan, top = screen?.top ?? [];
     const [view,setView] = React.useState('official');
     const hasWatch = screen?.paramsSnapshot?.params?.watch_enabled && Array.isArray(screen.watchlist);
     const observing = hasWatch && view === 'watch';
+    const gap = useGapRisk(data, screen?.tradeDate, observing ? [] : top);
     const promoted = state.selected?.fromWatchlist ?? [];
     const allocMap = new Map((plan?.allocation ?? []).map((a) => [a.code, a]));
     const planCodes = new Set(allocMap.keys());
@@ -2834,6 +2913,7 @@ function createWorkbench(React, services) {
       { key: 'rank', label: '排名', header: sortHeader('rank', '排名'), numeric: true },
       { key: 'name', label: '股票', render: p => h('div',null,
         stockCellWith(p,allocMap.has(p.code) ? h(Badge,{tone:'plan'},'计划') : null),
+        gap.badge(p),
         promoted.includes(p.code) ? h(Badge,{tone:'primary'},'观察池转入') : null) },
       { key: 'price', label: '快照价格', header: sortHeader('price', '快照价格'), numeric: true, render: (p) => money(p.price) },
       { key: 'pct', label: '涨幅', header: sortHeader('pct', '涨幅'), numeric: true, render: (p) => pnl(change(p), true) },
@@ -2880,6 +2960,7 @@ function createWorkbench(React, services) {
         hasWatch ? h('div',{className:'wb-subtabs-bar wb-watch-tabs'},h(Tabs,{label:'候选分组',value:view,onChange:setView,
           items:[{id:'official',label:'正式候选',count:top.length},{id:'watch',label:'潜力候选观察池',count:screen.watchlist.length}]})) : null,
         observing ? h(Watchlist,{screen,query,onQuery:setQuery}) : h(React.Fragment ?? 'div',null,
+        gap.summary,
         h('div', { className: 'wb-controls wb-between' },
           h('div', { className: 'wb-row' },
             h('input', { id: 'wb-candidate-search', type: 'search', className: 'wb-input', placeholder: '搜索股票名称 / 代码', 'aria-label': '搜索股票名称或代码', value: query, onChange: (e) => setQuery(e.target.value) }),
@@ -4075,7 +4156,7 @@ function createWorkbench(React, services) {
         !current && page !== 'settings' ? h(Card, null, h(Empty, { title: '未选择工作区', description: '请在顶部选择工作区，读取对应的推荐记录与独立模拟账户。' })) : null,
         current && state.status === 'loading' && !state.account ? h('div', { className: 'wb-loading', role: 'status' }, '正在读取工作区数据…') : null,
         current && state.account && page === 'today' ? h(Today, { key:current.id, state, data, config, stage, onStage: setStageChoice, navigate, generate, onOrder: openOrder, onDetail: openDetail, canTrade }) : null,
-        current && state.account && page === 'screen' ? h(Screener, { key: current.id + '-' + selectedId, state, generate, canTrade, onOrder: openOrder, onDetail: openDetail }) : null,
+        current && state.account && page === 'screen' ? h(Screener, { key: current.id + '-' + selectedId, state, data, generate, canTrade, onOrder: openOrder, onDetail: openDetail }) : null,
         current && state.account && page === 'plan' ? h(BuildPlan, { key:selectedId, state, config, canTrade, onOrder: openOrder }) : null,
         current && state.account && page === 'positions' ? h(Positions, { key: current.id, state, config, data, tab: positionTab, setTab: setPositionTab, onOrder: openOrder, onReceipt: setReceipt, onToast: showToast }) : null,
         current && state.account && page === 'history' ? h(History, { key: JSON.stringify([current.id,state.strategy?.market?.provider,state.strategy?.params?.board]), state, data, tab: historyTab, setTab: setHistoryTab, onDetail: openDetail, onReceipt: setReceipt, onToast: showToast }) : null,
