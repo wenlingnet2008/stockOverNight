@@ -78,7 +78,7 @@ def optimize(x, y, ridge):
     raise ValueError('扩样模型未收敛')
 
 
-def fit_arm(data,arm):
+def fit_arm(data,arm,features=None):
     target = [r for r in data if r['id']['原V2']]
     if arm in ['B0','G2']:
         return train(target,arm)
@@ -86,11 +86,13 @@ def fit_arm(data,arm):
     pool = [r for r in data if r['id']['强势']] if arm=='强势' else data
     if arm=='宽筛分组':
         pool = [r for r in data if r['id']['入池'] in ('原V2','盘中宽筛')]
-    x = matrix(pool, NAMES)
+    names = NAMES if features is None else features
+    x = matrix(pool, names)
+    require(np.isfinite(x).any(axis=0).all(),'训练特征列完全缺失')
     med = np.nanmedian(x,axis=0)
     x = np.where(np.isnan(x),med,x)
     rates = np.array([[r['y']['低开'],r['y']['大幅低开']] for r in target]).mean(0)
-    state = dict(name='G2', features=NAMES, n=len(pool), version=VERSION, training='klineapi-v2', minuteProvider='klineapi',
+    state = dict(name='G2', features=names, n=len(pool), version=VERSION, training='klineapi-v2', minuteProvider='klineapi',
                  arm=arm, targetCount=len(target), rates=rates.tolist(),
                  lastOpen=max(r['id']['下一交易日'] for r in pool),
                  median=med.tolist(), mean=x.mean(0).tolist(), scale=np.where(x.std(0)>0,x.std(0),1).tolist())
@@ -99,7 +101,7 @@ def fit_arm(data,arm):
     penalty = [0.] + [L2]*(width-1)
     if arm in ('分组','宽筛分组'):
         # V2 is the reference group. Extra intercepts absorb different class
-        # frequencies, with shared slopes for the seven original features.
+        # frequencies, with shared slopes for all specified features.
         group = np.array([2 if r['id']['原V2'] else r['id']['强势'] for r in pool])
         x = np.column_stack([x,group==0,group==1])
         penalty += [0.,0.]

@@ -99,25 +99,10 @@ window.__ModuleLoader__.load({
             h('small',null,g.level+'风险组'),h('strong',null,pct(g.deep/g.n)),h('small',null,g.deep+'/'+g.n))))));
     }
 
-    const period=d=>'klineapi-1m-'+d.slice(0,4)+'H'+(d.slice(5,7)<='06'?'1':'2');
-    function MarketStatus({status,day,changeDay,refresh,busy}) {
-      const {minute,folder,location,latest,coverage,part,warning}=status;
-      const count=coverage?.[day]??0;
-      const summary=warning?'无法读取行情库':!minute?'未找到 '+part+'/minute.sqlite':
-        !latest?'KLineAPI 主库已找到，暂时没有可用记录':'KLineAPI 主库截至 '+latest;
-      return h('div',{className:'gr-market'},
-        h('span',null,summary,folder?' · '+location+' '+folder:''),
-        latest&&day&&h('span',{className:count?'':'gr-gap'},
-          count?'所选日收录 '+count+' 只':'所选日尚无分钟行情'),
-        latest&&day!==latest&&h('button',{type:'button',className:'gr-link',disabled:busy,
-          onClick:()=>changeDay(latest)},'使用 '+latest+'（'+coverage[latest]+' 只）'),
-        h('button',{type:'button',className:'gr-link',disabled:busy,onClick:refresh},'刷新主库'),
-        !minute&&!warning&&h('span',null,'请选择包含主库的工作区，或配置 marketDir。'));
-    }
     function Workbench({ctx,sessionId}) {
       const [status,setStatus]=useState(null), [mode,setMode]=useState(sessionId?'score':'replay');
       const [day,setDay]=useState(''), [date,setDate]=useState(''), [input,setInput]=useState('');
-      const [online,setOnline]=useState(false), [busy,setBusy]=useState(false);
+      const [busy,setBusy]=useState(false);
       const [error,setError]=useState(''), [data,setData]=useState(null);
       const ref=useRef(null);
       async function send(request,accept) {
@@ -146,34 +131,21 @@ window.__ModuleLoader__.load({
         if(mode==='replay'&&date)send({action:'replay',date},setData);
       },[mode,date]);
       function clear(){setError('');setData(null);}
-      function refresh(value){
-        const d=value&&value<=status.today?value:undefined;
-        send({action:'status',date:d},s=>{
-          setStatus(s);
-          if(!s.online)setOnline(false);
-          if(!d)setDay(s.today);
-        });
-      }
-      function changeDay(value){
-        clear();setDay(value);
-        if(value&&value>='2026-10-08'&&value<=status.today&&period(value)!==status.part)refresh(value);
-      }
       const open=t=>{if(t===mode)return;clear();setMode(t);};
       const review=mode==='replay';
       const showError=error&&h('div',{className:'gr-error',role:'alert'},error,
         (!status||review)&&h('button',{className:'gr-link',onClick:status?()=>send({action:'replay',date},setData):load},'重新加载'));
-      if(!status)return showError||h('p',{role:'status'},'正在读取行情库状态…');
+      if(!status)return showError||h('p',{role:'status'},'正在加载风险识别…');
       return h(React.Fragment,null,
         h('nav',{'aria-label':'分析模式'},[['score','风险识别'],['replay','历史验证']].map(([key,label])=>
           h('button',{key,disabled:busy,'aria-pressed':mode===key,onClick:()=>open(key)},label)),
           h('small',null,review?'离线回放 · 2026 年 10–12 月':'上海时间 · 14:50 起可识别')),
-        status.warning&&h('div',{className:'gr-notice'},status.warning),
         review?h(Overview,{validation:status.validation,date,setDate,dates:status.dates,busy}):
         !sessionId?h('div',{className:'gr-card gr-pad'},'请先在 Harness 创建有工作目录的会话。历史验证可直接使用。'):
-        h('form',{className:'gr-card gr-pad',onSubmit:e=>{e.preventDefault();send({action:'score',date:day,codes:input,online},setData);}},
+        h('form',{className:'gr-card gr-pad',onSubmit:e=>{e.preventDefault();send({action:'score',date:day,codes:input},setData);}},
           h('div',{className:'gr-inputs'},
             h('label',null,'信号日',h('input',{type:'date',required:true,min:'2026-10-08',max:status.today,value:day,
-              disabled:busy,onChange:e=>changeDay(e.target.value)})),
+              disabled:busy,onChange:e=>{clear();setDay(e.target.value);}})),
             h('label',{className:'gr-grow'},'股票代码 · 最多 10 只',
               h('input',{required:true,maxLength:160,placeholder:'600259, 300750',value:input,disabled:busy,
                 onChange:e=>{clear();setInput(e.target.value);}})),
@@ -181,15 +153,14 @@ window.__ModuleLoader__.load({
               onClick:()=>send({action:'candidates',date:day},r=>setInput(r.codes.join(', ')))},'导入 V2 推荐'),
             h('button',{className:'gr-btn gr-primary',type:'submit',disabled:busy||!input.trim()||!day},busy?'读取中…':'识别风险')),
           h('div',{className:'gr-flex gr-source'},
-            h(MarketStatus,{status,day,changeDay,refresh:()=>refresh(day),busy}),
-            h('label',null,h('input',{type:'checkbox',checked:online,disabled:busy||!status.online,
-              onChange:e=>{clear();setOnline(e.target.checked);}}),'缺数据时联网补取',!status.online?'（未配置密钥）':'（每股至多 2 次）'))),
+            h('span',null,'自动联网 · 腾讯财经优先，往日分时使用 KLineAPI'),
+            h('span',null,status.klineConfigured?'KLineAPI 备用 · 可能消耗额度':'未配置 KLineAPI · 仅腾讯可用'))),
         showError,
-        busy&&h('div',{role:'status',className:'gr-pad'},'正在读取数据…'),
+        busy&&h('div',{role:'status',className:'gr-pad'},review?'正在读取验证样本…':'正在联网获取行情…'),
         !busy&&data&&h(Results,{data}),
         !busy&&!review&&!data&&sessionId&&h('section',{className:'gr-card gr-empty'},
           h('div',{className:'gr-glyph'},h(Icon,{size:27})),h('h2',null,'输入代码，查看次日低开风险'),
-          h('p',null,'使用 09:31 至 14:49 的 229 根分钟线。支持沪深主板和创业板。'),
+          h('p',null,'使用 09:31 至 14:49 的 229 个时点和信号日前的日线。支持沪深主板和创业板。'),
           h('button',{className:'gr-btn',onClick:()=>open('replay')},'查看历史验证样本 →')),
         h('footer',null,'大幅低开指次日开盘价较信号日正式收盘价下跌至少 1%，属于全部低开。分组模型按 V2 候选估计，强势模型适用于 14:49 涨幅 2% 至 8% 的股票。研究结果仅供观察。'));
     }
@@ -241,7 +212,7 @@ window.__ModuleLoader__.load({
     .gr-page h2{font-size:16px;font-weight:650}
     .gr-page small,.gr-page footer,.gr-legend,.gr-bound,.gr-page nav small{font-size:12px;font-weight:400;color:var(--muted)}
     .gr-work{width:100%;max-width:1224px;margin:auto;padding:26px 28px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
-    .gr-flex,.gr-brand,.gr-inputs,.gr-stats,.gr-prob,.gr-page nav,.gr-source label,.gr-review{display:flex;align-items:center;gap:10px}
+    .gr-flex,.gr-brand,.gr-inputs,.gr-stats,.gr-prob,.gr-page nav,.gr-review{display:flex;align-items:center;gap:10px}
     .gr-flex,.gr-prob{justify-content:space-between;flex-wrap:wrap}
     .gr-logo,.gr-glyph{display:grid;place-items:center;width:40px;height:40px;border-radius:11px;background:#0a3444;color:#82edd4}
     .gr-brand span,.gr-grade{border-radius:5px;font-size:12px;padding:2px 7px;font-weight:500;background:var(--soft);color:var(--accent);white-space:nowrap}
@@ -252,24 +223,19 @@ window.__ModuleLoader__.load({
     .gr-card{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 2px 5px #122d4204}
     .gr-pad,.gr-review{padding:20px}
     .gr-page label{font-size:13px;color:var(--muted);font-weight:500}
-    .gr-page input:not([type=checkbox]),.gr-page select,.gr-page .gr-btn{
+    .gr-page input,.gr-page select,.gr-page .gr-btn{
       max-width:100%;min-width:0;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:7px;
       height:38px;padding:0 11px;font-size:14px;display:block
     }
     .gr-page header select{max-width:min(100%,340px);text-overflow:ellipsis;font-size:13px;height:34px;color:var(--muted)}
-    .gr-page label :is(input:not([type=checkbox]),select){margin-top:6px;width:100%}
+    .gr-page label :is(input,select){margin-top:6px;width:100%}
     .gr-inputs{align-items:end;flex-wrap:wrap}
     .gr-grow{flex:1 1 210px;min-width:0}
     .gr-page .gr-btn{font-weight:550;color:var(--accent);padding-inline:16px}
     .gr-page .gr-btn:hover:not(:disabled),.gr-item:hover{background:var(--base)}
     .gr-page .gr-primary,.gr-page .gr-primary:hover:not(:disabled){background:#00695f;border-color:#00695f;color:white;padding-inline:21px}
     .gr-page .gr-primary:hover:not(:disabled){background:#00584e}
-    .gr-source{margin-top:15px;font-size:12px;color:var(--muted)}
-    .gr-market{display:flex;align-items:center;gap:6px 13px;flex-wrap:wrap;overflow-wrap:anywhere}
-    .gr-page .gr-market .gr-link{margin:0}
-    .gr-gap{color:var(--warn)}
-    .gr-source label{font-weight:400;gap:6px;font-size:12px}
-    .gr-source input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+    .gr-source{flex-wrap:wrap;margin-top:15px;font-size:12px;color:var(--muted)}
     .gr-page .gr-link{font-size:12px;font-weight:600;color:var(--accent);margin-left:9px}
     .gr-page .gr-link:hover{text-decoration:underline}
     .gr-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:52px 18px}

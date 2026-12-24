@@ -1,13 +1,17 @@
 import {defineTool} from '@deepseek-ai/dsh-tools';
 import Schema from '@deepseek-ai/schemastery';
 import {TypertRemoteService,Remote} from '@deepseek-ai/dsh-typert-protocol';
-import {run,sessionPaths} from './lib/service.js';
+// Harness 重启插件时可能保留上版的 ESM 依赖，行情服务与特征计算一起更新。
+import {run,sessionPaths} from './lib/service.js?v=1.0.3';
 
 export const name='gap-risk';
 export const inject=['tools','systemPrompt'];
+function analyze(ctx,root,request){
+  const tencent=ctx.serial ? (...args)=>ctx.serial('overnight-hold/tencent-quote',...args) : undefined;
+  return run(root,request,new Date(),undefined,tencent);
+}
 export const Config=Schema.object({
-  stateDir:Schema.string().default('.overnight-hold').description('工作区数据目录，包含 V2 推荐和交易日历'),
-  marketDir:Schema.string().default('').description('独立行情目录，包含 klineapi-1m-* 和 history。留空时优先使用工作区主库，默认配置下也会检查插件所在项目')
+  stateDir:Schema.string().default('.overnight-hold').description('仅用于导入当前工作区的 V2 推荐代码')
 });
 export class GapRisk extends TypertRemoteService{
   constructor(ctx,config){super(ctx,'gapRisk');this.config=config;}
@@ -20,7 +24,7 @@ export class GapRisk extends TypertRemoteService{
     const header=live?.header??(await this.ctx.get('sessionPersistence')?.stat(id))?.header;
     if(!header)throw Error('会话已关闭或不存在');
     const dir=live?this.ctx.workingDirectory.get(live):header.cwd;
-    return run(sessionPaths(dir,this.config),request);
+    return analyze(this.ctx,sessionPaths(dir,this.config),request);
   }
 }
 const initializers=[];
@@ -32,21 +36,20 @@ for(const f of initializers)f.call(declaration);
 export function apply(ctx,config={}){
   ctx.inject(['sessions','workingDirectory','typert'],child=>{new GapRisk(child,config);});
   ctx.systemPrompt.section({name:'gap-risk:method',order:6120,
-    text:'用户询问 A 股次日低开风险时使用 gap_risk。仅在用户明确要求联网取数后使用 online。以收盘到下一交易日开盘为口径，down 含所有低开，deep 为低开至少 1%，数值为 0–1。scoreRisk 是 deep 乘 100。group 按 V2 候选假设估计，strong 适用于 14:49 涨幅 2% 至 8% 的股票。先说明信号日及来源。历史回放是研究数据，不能称实时。说明缺失项与填补，不得按分数自动交易。'});
+    text:'用户询问 A 股次日低开风险时使用 gap_risk。风险识别自动联网，腾讯优先，KLineAPI 备用，可能消耗额度。以收盘到下一交易日开盘为口径，down 含所有低开，deep 为低开至少 1%，数值为 0–1。scoreRisk 是 deep 乘 100。group 按 V2 候选假设估计，strong 适用于 14:49 涨幅 2% 至 8% 的股票。先说明信号日及来源。历史回放是研究数据，不能称实时。说明缺失项与填补，不得按分数自动交易。'});
   ctx.tools.register(defineTool({
-    name:'gap_risk',description:'低开风险识别。读取本地 KLineAPI 主库或回放样本，返回分组和强势股两套模型的概率、研究分组和训练截止日。仅观察，不下单。',
+    name:'gap_risk',description:'低开风险识别。自动联网获取腾讯行情，KLineAPI 备用。返回分组和强势股两套模型的概率、研究分组和训练截止日。仅观察，不下单。',
     parameters:{
       action:{type:'string',enum:['status','score','replay','candidates'],description:'status 状态，score 识别，replay 历史验证，candidates 只读当日 V2 推荐代码'},
       codes:{type:'string',description:'score 必填，最多十只六位代码，逗号分隔，按 V2 候选假设评估'},
       date:{type:'string',description:'上海信号日 YYYY-MM-DD，默认为当日。replay 默认最近验证日'},
-      online:{type:'boolean',description:'仅明确要求联网时启用，每只至多两次 KLineAPI 查询，默认关闭'}
     },
     isConcurrencySafe:()=>true,
     output:{schema:{type:'json'},render:(_,v)=>[{type:'text',text:JSON.stringify(v)}]},
     async execute(args,exec){
       const session=exec?.agent?.session;
       const dir=session&&ctx.get('workingDirectory')?.get(session);
-      const result=await run(dir?sessionPaths(dir,config):null,args);
+      const result=await analyze(ctx,dir?sessionPaths(dir,config):null,args);
       return {...result,units:'概率及实际缺口均为小数，scoreRisk 为大幅低开概率乘 100。分组模型按 V2 候选假设，仅供观察。',
         ...(result.rows?{features:['60日大幅低开率','250日相似日大幅低开率','同类5日大幅低开率','尾盘5分钟涨幅(%)','尾盘15分钟涨幅(%)','尾盘量占比','均价乖离(%)']}:{} )};
     }

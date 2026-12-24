@@ -51,6 +51,16 @@ function shanghaiDate(date = new Date()) {
 export function apply(ctx, config) {
   const currentParams = () => effectiveConfig(config);
   currentParams(); // 在挂载时校验；以后每个工具调用各自捕获一次当前参数。
+  // 低开插件按需复用行情客户端。只接受股票代码和交易日，不读取或写入账户与计划。
+  ctx.on?.("overnight-hold/tencent-quote", async (code, tradeDate, period) => {
+    if (period === "calendar" && code === "sh000001") {
+      return fetchKline(code, { ...marketOptions(currentParams()), provider: "tencent", tencentOnly: true, count: 320 });
+    }
+    if (!/^(sh60[0135]|sz00[0123]|sz30[01])\d{3}$/.test(code)) return;
+    const options = { ...marketOptions(currentParams()), provider: "tencent", tencentOnly: true, tradeDate: checkedDate(tradeDate) };
+    if (period === "min1" && tradeDate === shanghaiDate()) return fetchMinutes(code, { ...options, regularSessionOnly: true });
+    if (period === "day") return fetchKline(code, { ...options, adjustment: "raw", count: 320 });
+  });
   ctx.inject?.(["settings"], (child) => {
     if (typeof child.settings?.configure === "function") child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
   });

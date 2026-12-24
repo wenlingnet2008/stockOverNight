@@ -1668,7 +1668,7 @@ window.__ModuleLoader__.load({
           const sessionId = lastInput?.sessionId;
           if (!sessionId) throw new Error("请先选择工作区");
           const rpc = (ctx.connection ?? ctx.get("connection"))?.rpc;
-          const request = { sessionId, action: "score", date, codes: codes.join(","), online: false };
+          const request = { sessionId, action: "score", date, codes: codes.join(",") };
           const result = await rpc.call("/api", "gapRisk/analyze", { args: { request } }, signal);
           if (!result.ok || result.value?.date !== date || !Array.isArray(result.value.rows)) {
             throw new Error(result.error?.message || "未收到当前交易日的低开风险");
@@ -2883,8 +2883,8 @@ function createWorkbench(React, services) {
       const { signal } = controller;
       const load = async () => {
         setResult(null);
-        const supported = codes.split(',').filter(c => /^(60[0135]|00[0123]|30[01])\d{3}$/.test(c));
         const rows = new Map(), missing = new Map();
+        const supported = codes.split(',').filter(c => /^(60[0135]|00[0123]|30[01])\d{3}$/.test(c));
         try {
           for (let i = 0; i < supported.length; i += 10) {
             const batch = await data.gapRisk(tradeDate, supported.slice(i, i + 10), signal);
@@ -2918,13 +2918,15 @@ function createWorkbench(React, services) {
     const rows = result?.rows;
     const high = rows && [...rows.values()].filter(row => row.group.level === '高').length;
     const reasons = new Set(result?.missing?.values());
+    const sources = [...new Set(Array.from(rows?.values() ?? [], r => r.source).filter(Boolean))];
     const summary = top.length && tradeDate ? h('div', { className:'wb-notice wb-between' + (high || (rows && rows.size < top.length) ? '' : ' info') },
       h('div', { className:'wb-row', role:'status' },
         h('strong', null, '次日低开风险'),
-        !rows ? (result?.waiting ? '上海时间 14:50 自动评估' : '正在读取本地行情…') :
+        !rows ? (result?.waiting ? '上海时间 14:50 自动评估' : '正在联网获取行情…') :
           rows.size ? h(Badge, {tone: high ? 'warning' : 'neutral'}, '已评估 ', rows.size, ' 只 · 高风险 ', high, ' 只') : null,
         rows && rows.size < top.length ? h('span', null, '未评估 ', top.length - rows.size, ' 只 · ',
-          result.reason || (reasons.size === 1 ? [...reasons][0] : '请核对本地行情和代码支持范围')) : null,
+          result.reason || (reasons.size === 1 ? [...reasons][0] : '请检查网络、数据权限和代码支持范围')) : null,
+        sources.length ? h('span', null, '分时来源 · ', sources.join(' / ')) : null,
         h('span', { className:'wb-small' }, rows?.size ? '分组模型 · 次日开盘较当日收盘下跌至少 1% 的概率 · ' : '', '仅提醒，不影响评分和计划')),
       rows ? h(Button, {quiet:true, sm:true, onClick:() => refresh(v => v + 1)}, '刷新低开提醒') : null) : null;
     const badge = p => {
@@ -2932,7 +2934,7 @@ function createWorkbench(React, services) {
       if (!row) return h('div', {title:result?.reason || result?.missing?.get(gapCode(p.code))},
         h(Badge, {tone:'neutral'}, rows ? '低开风险 · 未评估' : result?.waiting ? '低开风险 · 14:50 评估' : '低开风险 · 读取中'));
       const {level, deep} = row.group;
-      return h('div', {title: '截至 ' + tradeDate + ' 14:49 · 分组模型'},
+      return h('div', {title: [row.source, row.dailySource, '截至 ' + tradeDate + ' 14:49', '分组模型'].filter(Boolean).join(' · ')},
         h(Badge, {tone: level === '高' ? 'warning' : 'neutral'}, '大幅低开 ', number(deep * 100, 1), '% · ', level, '风险'),
         row.imputed?.length ? h('span', {className:'wb-small wb-muted', title:row.imputed.join('、')}, ' 含填补值') : null);
     };

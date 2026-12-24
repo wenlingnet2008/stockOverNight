@@ -19,10 +19,13 @@ try{
   await page.exposeFunction('analyze',async (path,method,payload)=>{
     assert.equal(path,'/api');assert.equal(method,'gapRisk/analyze');
     const request=payload.args.request;
-    assert.ok(!request.online);
+    assert.equal(request.online,undefined);
     try{
       const root=request.sessionId==='a'?fileURLToPath(new URL('../../.overnight-hold',import.meta.url)):null;
-      return {ok:true,value:await run(root,request,new Date('2026-12-24T08:00:00Z'))};
+      const fake=async(_code,_date,period)=>period==='min1'
+        ?Array.from({length:229},()=>[10,10,10,10,2,2000])
+        :Array.from({length:380},(_,i)=>({date:new Date(Date.parse('2026-12-21')-86400000*i).toISOString().slice(0,10),o:1000,c:1000}));
+      return {ok:true,value:await run(root,request,new Date('2026-12-25T08:00:00Z'),fake)};
     }catch(e){return {ok:false,error:{message:e.message}};}
   });
   await page.setContent('<!doctype html><html lang="zh"><style>body,html,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div></html>');
@@ -47,12 +50,9 @@ try{
   const button=name=>page.getByRole('button',{name,exact:true});
   const workspace=page.getByLabel('工作区');
   await button('历史验证').waitFor();
-  await page.getByText('所选日尚无分钟行情',{exact:true}).waitFor();
-  await button('使用 2026-12-23（81 只）').click();
-  await page.getByText('所选日收录 81 只',{exact:true}).waitFor();
-  await button('刷新主库').click();
-  await button('历史验证').click({trial:true});
-  assert.equal(await page.locator('input[type=date]').inputValue(),'2026-12-23');
+  await page.getByText(/自动联网 · 腾讯财经优先/).waitFor();
+  assert.equal(await page.getByRole('checkbox').count(),0);
+  assert.doesNotMatch(await page.locator('.gr-page').innerText(),/主库|备用库|补取/);
   assert.equal(await workspace.locator('option').count(),2);
   await button('历史验证').click();
   const rows=page.locator('.gr-item');
@@ -75,7 +75,7 @@ try{
   await page.locator('input[type=date]').fill('2026-12-22');
   await button('识别风险').click();
   await rows.first().waitFor();
-  assert.match(await rows.first().innerText(),/33.9%/);
+  assert.match(await rows.first().innerText(),/KLineAPI 联网/);
   await page.screenshot({path:join(out,'score.png')});
   await page.emulateMedia({colorScheme:'dark'});
   await page.setViewportSize({width:390,height:1020});

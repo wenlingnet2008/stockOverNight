@@ -13,7 +13,11 @@ def matrix(rows, names):
 
 
 def transform(x, state):
-    filled = np.where(np.isnan(x), state['median'], x)
+    if state.get('training')=='daily-only':
+        require(np.isfinite(x).all(), 'M2历史不足，禁止填补或打分')
+        filled = x
+    else:
+        filled = np.where(np.isnan(x), state['median'], x)
     return np.column_stack([np.ones(len(x)), (filled-state['mean'])/state['scale']])
 
 

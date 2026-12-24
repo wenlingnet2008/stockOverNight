@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync,existsSync,mkdirSync,mkdtempSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync,mkdirSync,mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
-import {gzipSync} from 'node:zlib';
-import {assess,dates,grid,modelsFor,codes,replay,tail,validation,history} from '../lib/score.js';
-import {run,sessionPaths} from '../lib/service.js';
+import {gunzipSync} from 'node:zlib';
+import {assess,dates,grid,modelsFor,codes,replay,tail,tencentTail,validation,history} from '../lib/score.js';
+import {run} from '../lib/service.js';
 import {parseMinutes,parseDaily,request} from '../lib/kline.js';
 import {previousTradingDays} from '../lib/calendar.js';
 
@@ -64,16 +64,22 @@ test('both monthly models reproduce the Python probabilities and levels', {skip:
 test('recalculate every frozen case directly from local KLineAPI and daily SQLite', {
   skip:!existsSync(join(state,'klineapi-1m-2026H2/minute.sqlite'))||!existsSync(join(state,'history/2026-12-23/daily.sqlite'))
 },async()=>{
+  // Frozen fixtures emulate the provider responses. Production run() never opens these files.
+  const minute=new DatabaseSync(join(state,'klineapi-1m-2026H2/minute.sqlite'),{readOnly:true});
+  const daily=new DatabaseSync(join(state,'history/2026-12-23/daily.sqlite'),{readOnly:true});
+  const fixture=(code,day,period)=>period==='min1'
+    ? JSON.parse(gunzipSync(minute.prepare('select content from minutes where code=? and d=?').get(code,day).content))
+    : daily.prepare('select trade_date date,o,c,ex_json is not null ex from bars where code=? and trade_date<? and volume_raw>0 order by trade_date desc limit 252').all(code,day);
   let count=0;
   for(const date of dates){
     const expected=replay(date);
     for(let i=0;i<expected.length;i+=10){
       const batch=expected.slice(i,i+10);
-      const {rows}=await run(state,{action:'score',date,codes:batch.map(r=>r.code).join(',')},now);
+      const {rows}=await run(state,{action:'score',date,codes:batch.map(r=>r.code).join(',')},now,fixture);
       assert.equal(rows.length,batch.length);
       rows.forEach((r,j)=>{
         assert.equal(r.error,undefined);
-        assert.equal(r.source,'KLineAPI 主库');
+        assert.equal(r.source,'KLineAPI 联网');
         assert.equal(r.code,batch[j].code);
         r.features.forEach((v,k)=>close(v,batch[j].features[k]));
         for(const m of ['group','strong']){
@@ -84,6 +90,7 @@ test('recalculate every frozen case directly from local KLineAPI and daily SQLit
       });
     }
   }
+  minute.close();daily.close();
   assert.equal(count,152);
 });
 
@@ -115,6 +122,52 @@ test('minute checks exclude all bars after 14:49 and catch malformed input',()=>
   assert.throws(()=>tail(bars.map(()=>[10,9,10,10,2,20])),/有误/);
 });
 
+const minutes={date:'20261224',avg_estimated:false,points:grid.map((time,i)=>({time,price:10,cum_vol:2*(i+1),avg:10}))};
+test('Tencent cumulative volume, exact times and observed VWAP produce the same model inputs',()=>{
+  assert.deepEqual(tencentTail(minutes,date).features,tail(bars));
+  const points=structuredClone(minutes.points);
+  points[213].price=9.8;
+  points[223].price=10.2;
+  points[228].avg=9.95;
+  points.push({time:'1450',price:100,cum_vol:9999,avg:100});
+  const result=tencentTail({...minutes,points},date);
+  assert.equal(result.price,10);
+  assert.deepEqual(result.features,[(10/10.2-1)*100,(10/9.8-1)*100,15/229,(10/9.95-1)*100]);
+  for(const bad of [{date:'20261223'},{source:'ths'},{avg_estimated:true},{points:points.slice(1)},
+    {points:[...points,points[0]]},{points:points.map(p=>p.time==='1434'?{...p,cum_vol:0}:p)}]){
+    assert.throws(()=>tencentTail({...minutes,...bad},date));
+  }
+});
+
+test('only network quotes, automatic Tencent priority and per-feed KLineAPI fallback',async()=>{
+  const dir=temp(),calls=[];
+  const tencent=async(c,d,p)=>{calls.push('tx:'+p);return p==='min1'?minutes:series.map(b=>({date:b.date,open:b.o/100,close:b.c/100,volume:100}));};
+  const backup=async(c,d,p)=>{calls.push('kl:'+p);return p==='min1'?bars:series;};
+  const score=async (tx=tencent,opts={})=>(await run(dir,{...manual,...opts},now,backup,tx)).rows[0];
+  for(const file of ['klineapi-1m-2026H2/minute.sqlite','history/'+date+'/daily.sqlite','overnight.sqlite','recommendations/index.json']){
+    mkdirSync(join(dir,file,'..'),{recursive:true});writeFileSync(join(dir,file),'invalid');
+  }
+  const status=await run(dir,{action:'status'},now);
+  assert.equal(status.online,true);assert.equal(status.coverage,undefined);
+  const r=await score();
+  assert.deepEqual([r.source,r.dailySource],['腾讯财经 · 联网','腾讯财经 · 不复权']);
+  assert.deepEqual(calls.splice(0),['tx:min1','tx:day']);
+  const failed=async()=>{throw Error('no provider')};
+  assert.equal((await score(failed)).source,'KLineAPI 联网');
+  assert.deepEqual(calls.splice(0),['kl:min1','kl:day']);
+  const incomplete=await score((c,d,p)=>p==='min1'?{...minutes,avg_estimated:true}:tencent(c,d,p));
+  assert.deepEqual([incomplete.source,incomplete.dailySource],['KLineAPI 联网','腾讯财经 · 不复权']);
+  assert.deepEqual(calls.splice(0),['kl:min1','tx:day']);
+  const absentDay=await score((c,d,p)=>p==='day'?[]:tencent(c,d,p));
+  assert.deepEqual([absentDay.source,absentDay.dailySource],['腾讯财经 · 联网','KLineAPI 联网']);
+  assert.deepEqual(calls.splice(0),['tx:min1','kl:day']);
+  const past=await score(tencent,{date:prior[0]});
+  assert.equal(past.source,'KLineAPI 联网');
+  assert.deepEqual(calls,['kl:min1','tx:day']);
+  const offline=await run(dir,manual,now,failed,failed);
+  assert.ok(offline.rows[0].error && !offline.rows[0].group);
+});
+
 test('preceding sessions, company actions and exact 1% boundary',()=>{
   const h=history('sh600259',date,series);
   const common=history('sh600259',date,series.map(x=>({...x,o:991})));
@@ -128,21 +181,16 @@ test('preceding sessions, company actions and exact 1% boundary',()=>{
   assert.throws(()=>parseDaily([day,day],date),/重复/);
 });
 
-test('offline by default, explicit online fallback and API errors',async()=>{
+test('KLineAPI is used automatically when Tencent is unavailable and handles API errors',async()=>{
   const dir=temp(),calls=[];
   const fake=async(c,d,p)=>{calls.push(p);return p==='min1'?bars:series;};
-  for(const online of [false,undefined,'true']){
-    const r=await run(dir,{...manual,online},now,fake);
-    assert.match(r.rows[0].error,/主库缺/);
-  }
-  assert.equal(calls.length,0);
-  const {rows:[r]}=await run(dir,{...manual,online:true},now,fake);
+  const {rows:[r]}=await run(dir,manual,now,fake);
   assert.deepEqual(calls,['min1','day']);
   assert.equal(r.source,'KLineAPI 联网');
   assert.equal(r.group.n,41097);
   assert.equal(r.imputed.length,1);
   assert.ok(r.notes.some(s=>s.includes('超出')));
-  const limited=await run(dir,{...manual,online:true,codes:'600259,300750'},now,()=>{throw Error('额度或频率受限');});
+  const limited=await run(dir,{...manual,codes:'600259,300750'},now,()=>{throw Error('额度或频率受限');});
   assert.match(limited.rows[1].error,/停止/);
   const old=process.env.KLINEAPI_KEY;
   try{
@@ -156,28 +204,6 @@ test('offline by default, explicit online fallback and API errors',async()=>{
     assert.ok(!captured.url.href.includes('test-only'));
     assert.equal(captured.opts.redirect,'error');
   }finally{if(old==null)delete process.env.KLINEAPI_KEY;else process.env.KLINEAPI_KEY=old;}
-});
-
-test('local data wins over optional network and unrelated databases',async()=>{
-  const dir=temp(),file='klineapi-1m-2026H2/minute.sqlite';
-  dbFile(dir,file,db=>{
-    db.exec('CREATE TABLE minutes(code TEXT,d TEXT,n INTEGER,content BLOB)');
-    const insert=db.prepare('INSERT INTO minutes VALUES(?,?,?,?)');
-    insert.run('sh600259',date,229,gzipSync(JSON.stringify(bars)));
-    insert.run('sz300750',date,240,gzipSync(JSON.stringify(bars)));
-  });
-  dbFile(dir,'history/'+date+'/daily.sqlite',db=>{
-    db.exec('CREATE TABLE trading_days(trade_date TEXT); CREATE TABLE bars(code TEXT,trade_date TEXT,o INTEGER,c INTEGER,ex_json TEXT,volume_raw INTEGER)');
-    db.prepare('INSERT INTO trading_days VALUES(?)').run(prior[0]);
-    const insert=db.prepare('INSERT INTO bars VALUES(?,?,?,?,NULL,1)');
-    for(const x of series)insert.run('sh600259',x.date,x.o,x.c);
-  });
-  const status=await run(dir,{action:'status'},now);
-  assert.equal(status.latest,date);
-  const result=await run(dir,{...manual,codes:'600259,300750',online:true},now,()=>assert.fail('unexpected network'));
-  assert.equal(result.rows[0].source,'KLineAPI 主库');
-  assert.equal(result.rows[0].price,10);
-  assert.match(result.rows[1].error,/记录数/);
 });
 
 test('V2 import only returns codes from the latest eligible scan',async()=>{
@@ -195,42 +221,6 @@ test('V2 import only returns codes from the latest eligible scan',async()=>{
   await assert.rejects(run(dir,{action:'candidates',date:'2026-12-23'},now),/没有可导入/);
 });
 
-test('workspace V2 records stay separate from a shared project quote database',async()=>{
-  const dir=temp(),project=join(dir,'project','.overnight-hold');
-  const roots={...sessionPaths(dir),project};
-  const file='klineapi-1m-2026H2/minute.sqlite';
-  dbFile(project,file,db=>{
-    db.exec("CREATE TABLE minutes(code TEXT,d TEXT,n INTEGER,content BLOB)");
-    db.prepare('INSERT INTO minutes VALUES(?,?,?,?)').run('sh600259',date,229,gzipSync(JSON.stringify(bars)));
-  });
-  dbFile(project,'history/'+date+'/daily.sqlite',db=>{
-    db.exec("CREATE TABLE trading_days(trade_date TEXT); CREATE TABLE bars(code TEXT,trade_date TEXT,o INTEGER,c INTEGER,ex_json TEXT,volume_raw INTEGER)");
-    db.prepare('INSERT INTO trading_days VALUES(?)').run(prior[0]);
-    const add=db.prepare('INSERT INTO bars VALUES(?,?,?,?,NULL,1)');
-    for(const x of series)add.run('sh600259',x.date,x.o,x.c);
-  });
-  for(const root of [roots.state,project])dbFile(root,'overnight.sqlite',db=>{
-    db.exec('CREATE TABLE recommendation_runs(trade_date TEXT,generated_at TEXT,payload TEXT)');
-    db.prepare('INSERT INTO recommendation_runs VALUES(?,?,?)').run(date,date+'T14:45:00+08:00',
-      JSON.stringify({scoringVersion:'v2',liveScan:true,top:[{code:root===project?'300750':'600259'}]}));
-  });
-  const status=await run(roots,{action:'status'},now);
-  assert.deepEqual([status.location,status.folder,status.latest,status.coverage[date],status.daily],
-    ['插件所在项目','project',date,1,true]);
-  const {codes}=await run(roots,{action:'candidates',date},now);
-  assert.deepEqual(codes,['600259']);
-  const score=await run(roots,{...manual,marketDir:'/invalid',stateDir:'/invalid'},now);
-  assert.equal(score.rows[0].source,'KLineAPI 主库');
-  assert.equal(score.rows[0].price,10);
-  dbFile(roots.state,file,db=>db.exec("CREATE TABLE minutes(code TEXT,d TEXT,n INTEGER,content BLOB)"));
-  const local=await run(roots,{action:'status'},now);
-  assert.deepEqual([local.location,local.minute,local.latest],['工作区数据目录',true,undefined]);
-  const pinned=sessionPaths(dir,{marketDir:project});
-  assert.equal((await run(pinned,manual,now)).rows[0].price,10);
-  assert.equal((await run(sessionPaths(dir,{stateDir:'isolated'}),{action:'status'},now)).minute,false);
-  assert.equal((await run(sessionPaths(dir,{marketDir:'absent'}),{action:'status'},now)).minute,false);
-});
-
 test('final fitted weights match Python model inference even with a missing peer rate',()=>{
   const r=assess(date,[.2,.17,null,.3,-.7,.065,1.4]);
   close(r.group.down,.6016272124597463);
@@ -240,12 +230,13 @@ test('final fitted weights match Python model inference even with a missing peer
   close(r.group.scoreRisk,r.group.deep*100);
 });
 
-test('a new year requires a complete trading calendar, no guessed holidays',async()=>{
+test('a new year uses the online benchmark calendar and never a workspace calendar',async()=>{
   const dir=temp(),next=new Date('2027-01-08T07:00:00Z');
   const req={action:'score',codes:'600259',date:'2027-01-08'};
   await assert.rejects(run(dir,req,next),/缺交易日历/);
-  dbFile(dir,'overnight.sqlite',db=>{
-    db.exec("CREATE TABLE trading_calendars(year TEXT, sessions TEXT); INSERT INTO trading_calendars VALUES('2027','[]')");
-  });
-  await assert.rejects(run(dir,req,next),/日历不完整/);
+  const days=['2027-01-04','2027-01-05','2027-01-06','2027-01-07','2027-01-08',date,...prior];
+  const tx=async(c,d,p)=>p==='calendar'?days.map(date=>({date})):p==='day'
+    ?days.map(date=>({date,open:10,close:10,volume:1})):{...minutes,date:'20270108'};
+  const {rows:[row]}=await run(dir,req,next,()=>assert.fail('unexpected fallback'),tx);
+  assert.equal(row.source,'腾讯财经 · 联网');
 });

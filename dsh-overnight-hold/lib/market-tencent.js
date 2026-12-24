@@ -193,7 +193,7 @@ async function withFallback(code, options, adjustment, primary, secondary) {
   try {
     return await primary();
   } catch (error) {
-    if (!(error instanceof MarketDataError)) throw error;
+    if (options.tencentOnly || !(error instanceof MarketDataError)) throw error;
     const log = adjustment ? options.klineFallbacks : options.minuteFallbacks;
     const kind = adjustment ? (adjustment === "raw" ? "不复权日K" : "前复权日K") : "分时";
     let attempt = 0;

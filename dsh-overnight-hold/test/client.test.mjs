@@ -109,10 +109,55 @@ await workspaceControl().props.onChange({target:{value:"/workspace-two"}});home=
 assert.equal(workspaceControl().props.value,"/workspace-two");assert.equal(data.getSnapshot().selected.screen.top[0].name,"Other workspace pick");assert.equal(data.getSnapshot().account.positions.length,0);
 nav("策略设置");nav("今日工作台");assert.equal(workspaceControl().props.value,"/workspace-two");
 await workspaceControl().props.onChange({target:{value:"/workspace-one"}});hookState.clear();home=draw();
+assert.doesNotMatch(text(home),/次日低开风险/);
+const beforeReminder=structuredClone(data.getSnapshot().selected);
+const originalEffect=React.useEffect, originalCall=ctx.connection.rpc.call;
+const screenEffects=[];
+React.useEffect=fn=>{if(hookPath.endsWith("/Screener"))screenEffects.push(fn);};
 nav("尾盘选股");assert.ok(text(home).includes("候选榜"));
+React.useEffect=originalEffect;
+const runScreenEffects=async()=>{
+  const cleanup=screenEffects.map(fn=>fn());
+  await new Promise(resolve=>setImmediate(resolve));
+  home=draw();
+  for(const dispose of cleanup)dispose?.();
+};
+await runScreenEffects();
+assert.match(text(home),/14:50 自动评估/);
+assert.match(text(home),/低开风险 · 14:50 评估/);
+assert.ok(!calls.some(c=>c.endpoint==="gapRisk/analyze"));
+const originalNow=Date.now;
+Date.now=()=>NativeDate.parse("2026-12-11T06:51:00Z");
+let gapRequest;
+ctx.connection.rpc.call=async(channel,endpoint,payload)=>{
+  gapRequest={channel,endpoint,...payload.args.request};
+  return {ok:true,value:{date:"2026-12-11",rows:[{date:"2026-12-11",code:"sz300001",source:"腾讯财经 · 联网",group:{level:"高",deep:0.339}}]}};
+};
+await runScreenEffects();
+assert.deepEqual(gapRequest,{channel:"/api",endpoint:"gapRisk/analyze",sessionId:"session-stock",action:"score",date:"2026-12-11",codes:"300001"});
+assert.match(text(home),/分时来源 · 腾讯财经 · 联网/);
+assert.match(text(home),/大幅低开 33.9% · 高风险/);
+assert.deepEqual(data.getSnapshot().selected,beforeReminder,"提醒不改变候选、评分、排名或计划");
+ctx.connection.rpc.call=async()=>({ok:true,value:{date:"2026-12-11",rows:[
+  {date:"2026-12-11",code:"sz300001",error:"KLineAPI 连接失败，请检查网络后重试"}
+]}});
+await runScreenEffects();
+assert.match(text(home),/KLineAPI 连接失败/);
+assert.doesNotMatch(text(home),/腾讯联网补取|本地行情/);
+assert.match(text(nodes(home,n=>n.type==="tr"&&text(n).includes("300001"))[0]),/低开风险 · 未评估/);
+assert.doesNotMatch(text(home),/33.9%/);
+ctx.connection.rpc.call=async()=>({ok:false,error:{message:"service unavailable"}});
+await runScreenEffects();
+assert.match(text(home),/未评估 1 只/);
+assert.doesNotMatch(text(home),/33.9%/);
+assert.deepEqual(data.getSnapshot().selected,beforeReminder);
+assert.equal(data.getSnapshot().error,null);
+ctx.connection.rpc.call=originalCall;
+Date.now=originalNow;
 nodes(home,(n)=>n.props.id==="wb-candidate-search")[0].props.onChange({target:{value:"missing"}});home=draw();assert.ok(text(home).includes("没有匹配的候选"));
 nodes(home,(n)=>n.props.id==="wb-candidate-search")[0].props.onChange({target:{value:"300001"}});home=draw();assert.ok(text(home).includes("Today pick"));
 nav("建仓计划");assert.ok(text(home).includes("策略测算计划"));assert.ok(text(home).includes("实际可执行状态"));
+assert.doesNotMatch(text(home),/次日低开风险/);
 nav("复盘与历史");assert.ok(text(home).includes("2026-12-10"));
 await data.select(older.recommendationId);hookState.clear();home=draw();assert.ok(text(home).includes("历史记录"));assert.ok(text(home).includes("Sample"));
 assert.ok(nodes(home,(n)=>n.type==="button"&&text(n)==="准备模拟买入").every((b)=>b.props.disabled));
@@ -280,7 +325,6 @@ withDatabase(dir,(db)=>{const position=db.positions()[0];for(const [time,equity,
 await data.refresh();hookState.clear();home=draw();nav("复盘与历史");button(home,"估值历史").props.onClick();home=draw();const tables=nodes(home,(n)=>n.type==="table");assert.equal(nodes(tables[0],(n)=>n.type==="tbody")[0].children.length,2);assert.ok(text(home).includes("21.00"));
 const expired=withDatabase(dir,(db)=>{const p=db.prepareOrder({side:"sell",code:"300001",shares:100},config,{code:"300001",name:"Today pick",price:20,prev_close:19.2,volume:10000,tradeDate:"2026-12-14",quoteTime:"20261214094000"},"2026-12-14T01:40:00.000Z");db.expireOrders("2026-12-14T01:50:00.000Z");return p.order;});
 await data.refresh();hookState.clear();home=draw();nav("持仓与订单");nodes(home,(n)=>n.props.role==="tab"&&text(n).startsWith("模拟订单"))[0].props.onClick();home=draw();button(home,"重新报价 / 复核").props.onClick();home=draw();await button(home,"取消该订单").props.onClick();assert.equal(withDatabase(dir,(db)=>db.getOrder(expired.id).status),"cancelled");
-const originalCall=ctx.connection.rpc.call;
 ctx.connection.rpc.call=async()=>{throw Error('transport failure for /api/overnightTrading/stockDetails: HTTP 404');};
 await assert.rejects(()=>data.stockDetails({code:'300001',recommendationId:newer.recommendationId}),error=>error.code==='overnight/backend-outdated'&&error.message.includes('重启'));
 ctx.connection.rpc.call=async()=>({ok:false,error:{code:'provider/missing',message:'行情接口 HTTP 404'}});

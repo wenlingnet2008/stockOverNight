@@ -100,9 +100,32 @@ export function history(code,date,series,calendar={}){
   const rates=hits.map((v,i)=>(v+20*priors[i])/(n[i]+20));
   return {rates,counts:n,previous:prev.c,peer:stats.peers[date]??null,frozenPrior:!stats.priors[date]};
 }
-export function scoreBars({code,name,date,raw,series,calendar,source,notes=[]}){
-  const t=tail(raw),h=history(code,date,series,calendar);
-  const price=raw[228][3],pct=100*(Math.round(price*100)/h.previous-1);
+// 腾讯分时给出累计手数和成交均价，直接计算四项特征，避免反推分钟 OHLC。
+export function tencentTail(minutes,date){
+  ensure(minutes?.date===date.replaceAll('-','') && Array.isArray(minutes.points),'腾讯分时日期不符');
+  ensure(!minutes.source || minutes.source==='tencent','分时并非腾讯行情');
+  ensure(minutes.avg_estimated===false,'腾讯分时缺真实成交均价');
+  const points=new Map();
+  for(const p of minutes.points){
+    if(p.time<'0931'||p.time>'1449')continue;
+    ensure(!points.has(p.time),'腾讯分时存在重复时点');
+    points.set(p.time,p);
+  }
+  let volume=0;
+  for(const time of grid){
+    const p=points.get(time);
+    ensure(Number.isFinite(p?.price)&&p.price>0&&Number.isFinite(p.cum_vol)&&p.cum_vol>=volume,
+      '腾讯分时 '+time+' 缺失或价量异常');
+    volume=p.cum_vol;
+  }
+  const {price,avg}=points.get('1449'),start=points.get('1434');
+  ensure(volume>0 && Number.isFinite(avg) && avg>0 && avg>price*0.5 && avg<price*1.5,'腾讯分时成交均价异常');
+  return {price,features:[100*(price/points.get('1444').price-1),100*(price/start.price-1),
+    (volume-start.cum_vol)/volume,100*(price/avg-1)]};
+}
+export function scoreBars({code,name,date,raw,tencent,series,calendar,source,notes=[]}){
+  const t=tencent?.features??tail(raw),h=history(code,date,series,calendar);
+  const price=tencent?.price??raw[228][3],pct=100*(Math.round(price*100)/h.previous-1);
   if(h.frozenPrior)notes.push('板块平滑基准冻结至 2026-12-23');
   if(pct<2-1e-8||pct>8+1e-8)notes.push('涨幅超出强势股模型的 2%–8% 范围，仅供对照');
   if(!h.counts[1])notes.push('无相似日，使用板块基准');
