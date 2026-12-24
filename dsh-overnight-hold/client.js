@@ -91,7 +91,7 @@ window.__ModuleLoader__.load({
   "boardMain": "沪深主板",
   "boardAll": "创业板+沪深主板",
   "boardScb": "科创板",
-  "scoreHint": "V2 基础分满分 93 分。①5分 · ②10分 · ③10分 · ④仅过滤 · ⑤–⑦各15分 · ⑧8分 · 外内比5分 · 收盘强度与尾盘质量10分。V1 保留百分制。",
+  "scoreHint": "V2 基础分满分 100 分。①5分 · ②10分 · ③10分 · ④仅过滤 · ⑤–⑧各15分 · 外内比5分 · 收盘强度与尾盘质量10分。V1 保留百分制。",
   "sourceHint": "当前行情源：板块快照 → 日K与分时 → 八步评分。候选榜数量与实际持股数量独立设置。",
   "invalid": "参数无效：请检查数值范围及上下限。",
   "workspace": "策略工作台",
@@ -114,7 +114,7 @@ window.__ModuleLoader__.load({
   "filtersTitle": "尾盘筛选",
   "filterTag": "快照 · ①–④",
   "deepTitle": "深度校验",
-  "deepDesc": "V2 第⑤至⑦步各 15 分，第⑧步 8 分。",
+  "deepDesc": "V2 第⑤至⑧步各 15 分。",
   "deepTag": "评分 · ⑤–⑧",
   "sizingDesc": "候选榜数量与实际持股数量独立设置。",
   "planDesc": "按时间执行，不因浮亏延长持有。",
@@ -286,7 +286,7 @@ window.__ModuleLoader__.load({
   "closePanel": "收起面板",
   "candidatePoolSub": "候选池",
   "candidateUnit": "只",
-  "scoreMaxSub": "V2 满分 93 分，V1 满分 100 分",
+  "scoreMaxSub": "V2 和 V1 基础分满分均为 100 分",
   "archiveSub": "SQLite 留档",
   "deployPctSub": "计划仓位",
   "scoringVersion": "评分引擎版本",
@@ -381,7 +381,7 @@ window.__ModuleLoader__.load({
   "boardMain": "Main boards",
   "boardAll": "ChiNext + main boards",
   "boardScb": "STAR Market",
-  "scoreHint": "V2 has 93 base points, including 8 for the late-session high. V1 retains 100 points. Optional deep checks affect scores; required checks reject failures and missing data.",
+  "scoreHint": "V2 has 100 base points, including 15 for the late-session high. V1 retains 100 points. Optional deep checks affect scores; required checks reject failures and missing data.",
   "sourceHint": "Selected provider: quotes → daily bars and intraday → eight-step scoring. Candidates and positions have separate counts.",
   "invalid": "Invalid parameters: check bounds and lower/upper ranges.",
   "workspace": "STRATEGY WORKSPACE",
@@ -404,7 +404,7 @@ window.__ModuleLoader__.load({
   "filtersTitle": "Late-session screen",
   "filterTag": "Snapshot · ①–④",
   "deepTitle": "Deep checks",
-  "deepDesc": "V2 awards 15 points each for steps 5–7 and 8 points for step 8.",
+  "deepDesc": "V2 awards 15 points each for steps 5–8.",
   "deepTag": "Scoring · ⑤–⑧",
   "sizingDesc": "Candidate count and position count are independent.",
   "planDesc": "Follow the exit schedule regardless of unrealized losses.",
@@ -576,7 +576,7 @@ window.__ModuleLoader__.load({
   "closePanel": "Close panel",
   "candidatePoolSub": "Pool",
   "candidateUnit": "names",
-  "scoreMaxSub": "V2 / 93 · V1 / 100",
+  "scoreMaxSub": "V2 / 100 · V1 / 100",
   "archiveSub": "SQLite archive",
   "deployPctSub": "Deployed",
   "scoringVersion": "Scoring engine",
@@ -884,7 +884,7 @@ window.__ModuleLoader__.load({
 };
 
     // BEGIN STITCH FACTORS
-    const DEFAULT_CONFIG = {"risk":{"research":false,"quoteSeconds":30,"singlePct":0.5,"portfolioPct":1.2,"normalGap":3,"elevatedGap":5,"highGap":6,"slippageBps":5,"redistribute":false,"tailFilter":false,"minPosition":0.75,"maxPullback":1.5,"highFilter":true,"maxBias5":0,"maxBias20":12,"weakFilter":false,"weakScore":85},"market":{"provider":"tencent","requestIntervalMs":150},"params":{"limit_up_enabled":true,"limit_up_days":20,"limit_up_bonus":5,"limit_up_required":false,"ifind_enabled":false,"ifind_bonus":5,"ifind_required":false,"watch_enabled":false,"watch_turnover_min":2.5,"watch_pct_max":7,"board":"all","pct_min":2.5,"pct_max":6,"vr_min":1.5,"turnover_min":3,"turnover_max":10,"mv_min":50,"mv_max":200,"amp_min":3,"amp_max":9,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","toi_enabled":true,"min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":false},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20};
+    const DEFAULT_CONFIG = {"risk":{"research":false,"quoteSeconds":30,"singlePct":0.5,"portfolioPct":1.2,"normalGap":3,"elevatedGap":5,"highGap":6,"slippageBps":5,"redistribute":false,"tailFilter":false,"minPosition":0.75,"maxPullback":1.5,"highFilter":true,"maxBias5":0,"maxBias20":12,"weakFilter":false,"weakScore":85},"market":{"provider":"tencent","requestIntervalMs":150},"params":{"limit_up_enabled":true,"limit_up_days":20,"limit_up_bonus":5,"limit_up_required":false,"ifind_enabled":false,"ifind_bonus":5,"ifind_required":false,"watch_enabled":false,"watch_turnover_min":2.5,"watch_pct_max":7,"board":"all","pct_min":3,"pct_max":6,"vr_min":2,"turnover_min":3,"turnover_max":8,"mv_min":80,"mv_max":200,"amp_min":3,"amp_max":7,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","toi_enabled":true,"min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":false},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20};
     const RISK_FIELDS = {"research":[false,"研究模式（独立账本）"],"quoteSeconds":[30,"报价有效秒数",1,120],"singlePct":[0.5,"单票压力损失上限（净资产 %）",0.01,100],"portfolioPct":[1.2,"组合压力损失上限（净资产 %）",0.01,100],"normalGap":[3,"常规压力跌幅 %",0.1,100],"elevatedGap":[5,"偏高压力跌幅 %",0.1,100],"highGap":[6,"高风险压力跌幅 %",0.1,100],"slippageBps":[5,"单边滑点（基点）",0,500],"redistribute":[false,"允许剩余标的使用空余名额预算"],"tailFilter":[false,"尾盘质量过滤"],"minPosition":[0.75,"最低日内位置（0–1）",0,1],"maxPullback":[1.5,"最大高点回落（%）",0,100],"highFilter":[true,"高位追涨过滤"],"maxBias5":[0,"MA5 乖离上限（%，0 关闭）",0,100],"maxBias20":[12,"MA20 乖离上限（%，0 关闭）",0,100],"weakFilter":[false,"弱势市场过滤"],"weakScore":[85,"弱市最低基础分",0,100]};
     const FACTORS = [
   {
@@ -1401,7 +1401,7 @@ window.__ModuleLoader__.load({
           id: "oh-sec-2",
           short: "深度校验",
           title: "深度校验",
-          subtitle: draft["params.scoring_version"] === "v1" ? "V1 满分 100 分 · ⑤–⑧各 15 分" : "V2 满分 93 分 · ⑤–⑦各 15 分 · ⑧尾盘创新高 8 分",
+          subtitle: draft["params.scoring_version"] === "v1" ? "V1 满分 100 分 · ⑤–⑧各 15 分" : "V2 满分 100 分 · ⑤–⑧各 15 分",
           items: ["params.s5_required","params.s6_required","params.s7_required","params.s8_required","params.s7_ratio"].map(field),
           hint: "开启「必须满足」后，未通过或缺少数据的候选将被排除。关闭时仍参与评分。",
         },
@@ -1428,9 +1428,7 @@ window.__ModuleLoader__.load({
             field("params.max_corr"),
             field("params.regime_control"),
           ],
-          hint: draft["params.scoring_version"] !== "v1" && (Number(draft["params.min_score"]) > 93 || (draft["risk.weakFilter"] && Number(draft["risk.weakScore"]) > 93))
-            ? "V2 基础分满分 93 分。超过 93 分的门槛会使对应市场条件下无法建仓。"
-            : "「评分用」参数参与 V2 评分和深度校验。要直接排除不达标的候选，请切换到「建仓过滤」。",
+          hint: "「评分用」参数参与 V2 评分和深度校验。要直接排除不达标的候选，请切换到「建仓过滤」。",
         },
         {
           id:"oh-risk",short:"账户风控",title:"V2.1 · 账户风控",

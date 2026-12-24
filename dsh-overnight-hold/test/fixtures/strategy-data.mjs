@@ -7,7 +7,7 @@ export const indexes = { sz399006: { code: "sz399006", name: "创业板指", pre
 export const stock = { full_code: "sz300001", code: "300001", name: "Sample", price: 20, prev_close: 19.2, open: 19.5, high: 20.1, low: 19.3,
   pct: 4, turnover: 6, vol_ratio: 2, volume: 10000, amount_wan: 20000, float_mv: 100e8, amplitude: 5, buy_ratio: 1.6, limit_up: 23.04, quote_time: "20261210143300", kline, minutes };
 export const candidates = [stock, { ...stock, full_code: "sz300002", code: "300002", pct: 5.6 },
-  { ...stock, full_code: "sz300003", code: "300003", vol_ratio: 2.8, turnover: 9 },
+  { ...stock, full_code: "sz300003", code: "300003", vol_ratio: 2.8, turnover: 8 },
   { ...stock, full_code: "sz300004", code: "300004", name: "ST Test" },
   { ...stock, full_code: "sz300005", code: "300005", float_mv: 49e8 },
   { ...stock, full_code: "sz300006", code: "300006", amplitude: 10 },

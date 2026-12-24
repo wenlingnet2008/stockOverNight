@@ -11,13 +11,26 @@ import {nextSession} from "../lib/audit.js";
 import {review} from "../lib/review.js";
 import {coverage,storePrice} from "../lib/study-store.js";
 import {collectStudy,marketReader} from "../lib/study-collect.js";
-import {dualRanks,inspectBatch,lastBefore} from "../lib/study-selection.js";
+import {dualRanks,inspectBatch,lastBefore,replayEightPointTail} from "../lib/study-selection.js";
 import {StudyScheduler} from "../lib/study-scheduler.js";
 const temp=()=>mkdtempSync(join(tmpdir(),"overnight-v22-"));
 const get=(dir,now=morning,c=config)=>coverage(dir,c,range,now).days[0];
 const count=(db,table)=>db.db.prepare("SELECT count(*) n FROM "+table).get().n;
 const due=day+"T06:50:00.000Z",late=day+"T06:50:00.001Z";
 const bOnly="300010";
+{
+  // Historical 93-point evidence must still reproduce its original ranking.
+  const dir=temp(),r=batch(),pool=r.evidence.study.pool;
+  const old=replayEightPointTail(pool);
+  assert.ok(pool.every(p=>p.steps.s8.max===15&&p.score_max===100));
+  assert.ok(old.every(p=>p.steps.s8.max===8&&p.score_max===93));
+  assert.equal(old[0].score,pool[0].score-7);
+  r.evidence.study.pool=old;
+  r.top=old.slice(0,r.top.length).map((p,i)=>({...p,rank:i+1}));
+  const saved=capture(dir,r,config,true);
+  const check=inspectBatch(dir,saved,"14:50",{withPicks:true});
+  assert.deepEqual(check.picks.a.map(p=>[p.code,p.score]),r.top.map(p=>[p.code,p.score]));
+}
 {
   const dir=join(temp(),"none");
   assert.equal(get(dir).state,"missing");

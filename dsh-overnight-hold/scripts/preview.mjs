@@ -63,12 +63,12 @@ function createPicks(day=today, indexPct=1.15){
  const samples=names.map((name,i)=>{
   const price=20+i*2;
   // 按排名微调核心参数：300001(#1)、300002(#2)、300004(#3 与#1强相关→去重)、300003(#4 自动递补进计划)
-  const pctMap=[4.2,4.4,3.7,4.1,3.3,5.1,2.9,5.4,3.1,4.8];
-  const turnMap=[6.4,6.1,5.6,6.3,4.8,7.9,3.9,8.6,4.2,7.2];
+  const pctMap=[4.2,4.4,3.7,4.1,3.3,5.1,3.0,5.4,3.1,4.8];
+  const turnMap=[6.4,6.1,5.6,6.3,4.8,7.9,3.9,8.0,4.2,7.2];
   const highFactor=[1.004,1.005,1.006,1.005,1.008,1.018,1.010,1.022,1.009,1.012];
   const pct=pctMap[i]??4.0;
   const sample={...structuredClone(stock),code:String(300001+i),full_code:'sz'+String(300001+i),name,price,pct,
-   turnover:turnMap[i]??6.0,vol_ratio:i===6||i===8?1.65:2.25-i*0.04,
+   turnover:turnMap[i]??6.0,vol_ratio:i===6||i===8?2:2.25-i*0.025,
    prev_close:price/(1+pct/100),open:price*.975,high:price*(highFactor[i]??1.005),low:price*.95,limit_up:price*1.2,
    volume:38000,amount:price*38000*100,quote_time:day.replaceAll('-','')+'144000'};
   if (params.params.ifind_enabled && i !== 9) {

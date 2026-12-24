@@ -11,6 +11,7 @@ const releaseConfig={...DEFAULT_PARAMS,capital:100000,topN:3,maxPositionPct:35,c
 const releasePicks=["A","B","C"].map(code=>({code,price:10,score:80,amplitude:5,bias20:3,tail:{pullback:1}}));
 const releasePlan=buildPlan({picks:releasePicks,params:releaseConfig,capital:100000,tradeDate,marketRegime:{level:"avoid",budgetScale:0}});
 assert.equal(releasePlan.regimeScale,1);
+assert.equal(releasePlan.presetApplied,true);
 assert.equal(releasePlan.budget,80000);
 assert.equal(releasePlan.singleLimit,500);
 assert.equal(releasePlan.portfolioLimit,1200);
@@ -20,10 +21,11 @@ assert.ok(releasePlan.stressLoss<=1200);
 assert.ok(releasePlan.allocation[2].shares<releasePlan.allocation[0].shares,"第三只还受组合剩余风险约束");
 assert.equal(buildPlan({picks:[{...releasePicks[0],bias20:13}],params:releaseConfig,capital:100000,tradeDate}).allocation.length,0);
 const params = { ...DEFAULT_PARAMS, risk: { ...DEFAULT_PARAMS.risk, highFilter:false }, params: { ...DEFAULT_PARAMS.params, board:"cyb", watch_enabled:true, regime_control:true }, topN: 3, capital: 200000, maxPositionPct: 35, cashBufferPct: 20 };
-const paramsV1 = { ...params, params: { ...params.params, scoring_version: "v1" } };
+// The archived Python fixtures include the original 2.5% and 9% edge cases.
+const paramsV1 = { ...params, params: { ...params.params, scoring_version: "v1", pct_min:2.5, turnover_max:10 } };
 assert.deepEqual(params.params, {
-  board: "cyb", pct_min: 2.5, pct_max: 6, vr_min: 1.5, turnover_min: 3, turnover_max: 10,
-  mv_min: 50, mv_max: 200, amp_min: 3, amp_max: 9, buy_ratio_min: 1.1, exclude_st: true,
+  board: "cyb", pct_min: 3, pct_max: 6, vr_min: 2, turnover_min: 3, turnover_max: 8,
+  mv_min: 80, mv_max: 200, amp_min: 3, amp_max: 7, buy_ratio_min: 1.1, exclude_st: true,
   s5_required: false, s6_required: false, s7_required: false, s8_required: false, s7_ratio: 80, top_n: 10,
   scoring_version: "v2", toi_enabled: true, min_score: 72, min_amount_wan: 5000, min_list_bars: 20,
   max_bias_ma5: 10, max_bias_ma20: 22, max_tail_pullback: 1.0, min_close_pos: 0.72,
@@ -36,31 +38,34 @@ const normalized = normalizeCandidate({ 代码: "300001", 名称: "样例", 现�
 assert.equal(normalized.full_code, "sz300001"); assert.equal(normalized.pct, 4); assert.equal(normalized.float_mv, 100e8);
 const result = screenCandidates(candidates, params, { tradeDate, indexData: indexes });
 assert.equal(result.total, 10); assert.equal(result.stats.stage1, 3); assert.equal(result.accepted, 3); assert.equal(result.rejected.length, 7);
-assert.equal(result.top[0].score, 93); assert.equal(result.top[0].quant_score, 93); assert.equal(result.top[0].passed_count, 8);
-assert.equal(result.top[0].score_max, 93);
+assert.equal(result.top[0].score, 100); assert.equal(result.top[0].quant_score, 100); assert.equal(result.top[0].passed_count, 8);
+assert.equal(result.top[0].score_max, 100);
 const v1 = screenCandidates([stock], paramsV1, { tradeDate, indexData: indexes }).top[0];
 assert.equal(v1.score_max, 100);
 assert.equal(v1.steps.s8.score, 15);
 const tailScore = (high, price, avg = 9) => step8TailHigh({high, low: 9, price}, {points: [
   {time:"1429", price:10}, {time:"1430", price:high}, {time:"1450", price, avg},
 ]});
-assert.equal(tailScore(10.1, 10.1).score, 8);
-assert.equal(tailScore(10.2, 10).score, 3.2);
-assert.equal(tailScore(10.1, 10.1, 10.2).score, 2.67);
-assert.equal(tailScore(9.99, 9.99).score, 2.67);
+assert.equal(tailScore(10.1, 10.1).score, 15);
+assert.equal(tailScore(10.2, 10).score, 6);
+assert.equal(tailScore(10.1, 10.1, 10.2).score, 5);
+assert.equal(tailScore(9.99, 9.99).score, 5);
 assert.equal(tailScore(9.8, 9.8).score, 0);
 assert.equal(result.top[0].factors.limit_up_gene.pass, null);
 assert.equal(result.top[0].steps.s4.max, 0); assert.equal(result.top[1].code, "300002");
 for (const item of result.rejected) assert.ok(item.reasons.length);
 for (const p of result.top) assert.equal(p.score, Object.values(p.steps).reduce((n, step) => n + step.score, 0));
 // 参数边界与缺数据不能绕过硬过滤。
-for (const patch of [{ pct: 2.5 }, { pct: 6 }, { turnover: 3 }, { turnover: 10 }, { float_mv: 50e8 }, { float_mv: 200e8 }, { amplitude: 3 }, { amplitude: 9 }, { buy_ratio: 1.1 }]) assert.equal(screenCandidates([{ ...stock, ...patch }], params, { tradeDate }).accepted, 1);
+for (const patch of [{ pct: 3 }, { pct: 6 }, { vol_ratio: 2 }, { turnover: 3 }, { turnover: 8 }, { float_mv: 80e8 }, { float_mv: 200e8 }, { amplitude: 3 }, { amplitude: 7 }, { buy_ratio: 1.1 }]) assert.equal(screenCandidates([{ ...stock, ...patch }], params, { tradeDate }).accepted, 1);
+for (const patch of [{ pct: 2.99 }, { vol_ratio: 1.99 }, { turnover: 8.01 }, { float_mv: 80e8 - 1 }, { amplitude: 7.01 }]) {
+  assert.equal(screenCandidates([{ ...stock, ...patch }], DEFAULT_PARAMS, { tradeDate }).accepted, 0, JSON.stringify(patch));
+}
 assert.equal(screenCandidates([{ ...stock, vol_ratio: null }], params, { tradeDate }).accepted, 0);
 assert.equal(screenCandidates([{ ...stock, full_code: "sz300750", code: "300750", price: 19.8, pct: 10 }], { ...params, params: { ...params.params, pct_max: 12 } }, { tradeDate }).accepted, 1, "创业板10%不是涨停");
 const partial = { ...stock, kline: [], minutes: { date: "20261210", points: [] } };
 const partialResult = screenCandidates([partial], params, { tradeDate }); assert.equal(partialResult.accepted, 1); assert.ok(partialResult.dataGaps.length >= 4);
-assert.equal(partialResult.top[0].steps.s8.max, 8);
-assert.equal(partialResult.top[0].score_max, 93);
+assert.equal(partialResult.top[0].steps.s8.max, 15);
+assert.equal(partialResult.top[0].score_max, 100);
 for (const key of ["s5", "s6", "s7", "s8"]) assert.equal(screenCandidates([partial], { ...params, params: { ...params.params, [`${key}_required`]: true } }, { tradeDate }).accepted, 0);
 assert.equal(screenCandidates([stock], { ...params, params: { ...params.params, s7_required: true } }, { tradeDate }).accepted, 0, "缺指数不能通过强于大盘的必选条件");
 const stale = { ...stock, minutes: { ...stock.minutes, date: "20261209" } };

@@ -47,6 +47,18 @@ export function dualRanks(pool,n) {
   return {a,b,targets:[...targets.values()]};
 }
 
+// 仅用于历史 V2 归档和同日对照。旧版先将第⑧步单独折算到 8 分，再计入基础分。
+export function replayEightPointTail(pool) {
+  return pool.map(s=>{
+    const tail=s.steps.s8;
+    if(s.scoring_version!=="v2" || tail.max!==15)throw Error("尾盘分值版本不匹配");
+    const part=round(tail.score*8/15), delta=part-tail.score;
+    const score=round(s.score+delta);
+    return {...s,steps:{...s.steps,s8:{...tail,max:8,score:part}},
+      ...(s.raw_score==null?{}:{raw_score:round(s.raw_score+delta)}),
+      score,score_max:s.score_max-7,quant_score:score,rank_score:round(score+s.factor_bonus)};
+  }).sort(compareV2);
+}
 const fingerprint=rows=>JSON.stringify(rows.map(s=>[s.code,s.price,s.score,s.rank_score,s.factor_bonus,
   s.factors?.limit_up_gene?.pass,s.factors?.limit_up_gene?.checkedDays,s.factors?.limit_up_gene?.awarded,
   s.quote_time,s.minute_summary?.last_time,s.risk?.gap,s.toi]));
@@ -96,7 +108,8 @@ export function inspectBatch(dir,run,decision,{solo=false,withPicks=false}={}){
   // 未保存开关的旧批次沿用原评分。
   const originalSetup={...setup,params:{toi_enabled:false,...setup.params}};
   const screen=screenCandidates(e.stocks,originalSetup,{tradeDate:date,topN:80,deepData:e.deepData,indexData:e.indexes,history});
-  const pool=screen.top.filter(s=>e.provider!=="klineapi"||byCode.get(s.full_code)?.quote_time);
+  const ranked=run.top[0]?.steps?.s8?.max===8 ? replayEightPointTail(screen.top) : screen.top;
+  const pool=ranked.filter(s=>e.provider!=="klineapi"||byCode.get(s.full_code)?.quote_time);
   if(!equal(screen.paramsSnapshot.params,strategyParams({params:{toi_enabled:false,...p}})) ||
      !equal(screen.paramsSnapshot.factors,run.paramsSnapshot.factors) ||
      !equal(screen.market.regime,run.market.regime) || screen.market.quote_time!==run.market.quote_time ||

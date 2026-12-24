@@ -51,9 +51,9 @@ const result=await screenLive(cfg,{...opts,codes:['300001'],tradeDate});
   assert.equal(delayed.top[0].score,result.top[0].score);
  }finally{globalThis.Date=NativeDate;}
 }
-assert.equal(result.evidence.study.pool[0].score,93);
+assert.equal(result.evidence.study.pool[0].score,100);
 assert.equal(result.evidence.study.topN,10);
-assert.equal(result.source,'KLineAPI');assert.equal(result.top[0].score,93);assert.equal(result.top[0].quote_time,'20261210143300');assert.equal(result.top[0].missingFactors.length,0);
+assert.equal(result.source,'KLineAPI');assert.equal(result.top[0].score,100);assert.equal(result.top[0].quote_time,'20261210143300');assert.equal(result.top[0].missingFactors.length,0);
 assert.ok(result.warnings.some(w=>w.includes('复权')));assert.ok(calls.every(u=>!u.host.includes('gtimg')));
 // 先从分时确认日期。历史快照即使没有显式 tradeDate 也不能请求今天的财报。
 const NativeDate=Date;
@@ -82,4 +82,4 @@ for(const status of [401,403]){
 const partial=await fetchStocks(['300001','300002'],{...opts,batchSize:1,fetch:async(url)=>new URL(url).searchParams.get('codes')==='300002'?{ok:false,status:503,json:async()=>({code:503})}:fetch(url)});assert.equal(partial.diagnostics.partial,true);assert.equal(partial.stocks.length,1);
 const noDate=await fetchStocks(['300001'],{...opts,fetch:async(url)=>new URL(url).pathname==='/v1/intraday'?{ok:true,json:async()=>({code:0,data:{points:[]},timestamp:'2099-01-01'})}:fetch(url)});assert.equal(noDate.stocks[0].quote_time,'');assert.equal(noDate.diagnostics.partial,true);
 const invalidDate={quote_clock:'143300'};resolveQuoteDate(invalidDate,[],{date:'20261399'});assert.equal(invalidDate.quote_time,undefined);
-console.log('klineapi.test.mjs: 双行情契约、整板范围、日期/单位、93分评分、权限/重试及密钥脱敏通过');
+console.log('klineapi.test.mjs: 双行情契约、整板范围、日期/单位、100分评分、权限/重试及密钥脱敏通过');

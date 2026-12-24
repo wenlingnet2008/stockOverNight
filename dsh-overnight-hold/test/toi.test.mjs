@@ -40,7 +40,7 @@ assert.ok(changeVolume(i=>500-i*100).value>0.99);
 assert.equal(changeVolume(i=>500-i*100).penalty,0);
 
 const params = {...DEFAULT_PARAMS, capital:100000, topN:3, maxPositionPct:35, cashBufferPct:20,
-  params:{...DEFAULT_PARAMS.params,min_score:90},risk:{...DEFAULT_PARAMS.risk,highFilter:false}};
+  params:{...DEFAULT_PARAMS.params,min_score:97},risk:{...DEFAULT_PARAMS.risk,highFilter:false}};
 const off = {...params,params:{...params.params,toi_enabled:false}};
 const v1 = {...params,params:{...params.params,scoring_version:"v1"}};
 assert.notEqual(settingsKey(params),settingsKey(off));
@@ -59,22 +59,22 @@ const options={tradeDate,indexData:indexes,history:{provider:"tencent",closes:ne
 const sample={...stock,toiHistory:history};
 const run = config => screenCandidates([sample],config,options).top[0];
 const a=run(params), b=run(off);
-assert.equal(a.raw_score,93);
-assert.equal(a.score,88);
+assert.equal(a.raw_score,100);
+assert.equal(a.score,95);
 assert.equal(a.quant_score,a.score);
 assert.equal(a.factor_bonus,5);
-assert.equal(a.rank_score,93);
-assert.equal(b.score,93);
+assert.equal(a.rank_score,100);
+assert.equal(b.score,100);
 assert.equal(b.toi,undefined);
 assert.equal(run(v1).toi,undefined);
 assert.equal(a.toiHistory,undefined);
 const plan=(picks,config)=>buildPlan({picks,params:config,capital:100000,tradeDate});
-assert.match(plan([a],params).skipped[0].reason,/低 TOI 扣 5 分.*88 分低于.*90 分/);
+assert.match(plan([a],params).skipped[0].reason,/低 TOI 扣 5 分.*95 分低于.*97 分/);
 assert.equal(plan([b],off).allocation.length,1);
 const other={...stock,code:"300002",full_code:"sz300002",toi:-1};
 const ranked=screenCandidates([sample,other],params,{tradeDate,indexData:indexes});
 assert.equal(ranked.top[0].code,other.code);
-assert.equal(ranked.top[0].score,93);
+assert.equal(ranked.top[0].score,100);
 assert.deepEqual(ranked.stats.toi,{total:2,evaluated:1,penalized:1,unknown:1});
 
 // 真实请求路径的合成日线和 241 个分钟点。非事件日无分钟数据，选股日不归档。
@@ -115,5 +115,5 @@ assert.match((await screenLive(params,live)).top[0].toi.reason,/量价不符/);
 data=null;
 const unavailable=await screenLive(params,live);
 assert.match(unavailable.top[0].toi.reason,/获取失败/);
-assert.equal(unavailable.top[0].score,93);
+assert.equal(unavailable.top[0].score,100);
 console.log("toi.test.mjs: TOI 事件、阈值、前收、缺失、基础分、建仓、预取及回放通过");

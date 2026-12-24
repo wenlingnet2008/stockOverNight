@@ -26,6 +26,8 @@ try{
    assert.equal(result.ok,true);return result.value;
  };
  const initial=await api('configuration',{});
+ for (const [key,value] of Object.entries({pct_min:3,vr_min:2,turnover_max:8,mv_min:80,amp_max:7,min_score:72}))
+   assert.equal(initial.value.params[key],value,key);
  assert.equal((await api('configure',{revision:initial.revision,ops:[
    {op:'set',path:['params','watch_enabled'],value:true},
    {op:'set',path:['risk','highFilter'],value:false},
@@ -519,7 +521,7 @@ try{
  };
  await nav('策略设置');
  await section('oh-sec-1');
- await page.locator('[id="oh-params.pct_min"]').fill('2.5');
+ await page.locator('[id="oh-params.pct_min"]').fill(String(initial.value.params.pct_min));
  await section('oh-factor-ifind_fundamentals');
  await ifind('enabled').click();
  await ifind('bonus').fill('7');

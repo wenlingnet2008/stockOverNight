@@ -114,7 +114,7 @@ export function apply(ctx, config) {
           { stage: "execute", tool: "overnight_journal", output: "成交回报" },
           { stage: "review", tool: "overnight_journal", output: "胜率、均收益、盈亏比" },
         ],
-        scoring: { version: params.params.scoring_version, maxScore: params.params.scoring_version === "v1" ? 100 : 93, steps: STEP_NAMES, rubric: params.params.scoring_version === "v1" ? "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" : `v2: s1=5 s2=10 s3=10(连续健康带) s4=0 s5/s6/s7=15 each s8=8(天量/乖离/回落风控) x1=5 x2=10，${params.params.toi_enabled ? "前20个交易日至少4次事件且TOI低于−0.5时扣5个基础分，未评估不扣，" : ""}排名分为基础分加已命中的扩展因子分，建仓门槛和仓位使用基础分`, factors: activeFactors(params.params) },
+        scoring: { version: params.params.scoring_version, maxScore: 100, steps: STEP_NAMES, rubric: params.params.scoring_version === "v1" ? "s1=5 s2=10 s3=10 s4=0 s5/s6/s7/s8=15 each x1=10 x2=5" : `v2: s1=5 s2=10 s3=10(连续健康带) s4=0 s5/s6/s7=15 each s8=15(天量/乖离/回落风控) x1=5 x2=10，${params.params.toi_enabled ? "前20个交易日至少4次事件且TOI低于−0.5时扣5个基础分，未评估不扣，" : ""}排名分为基础分加已命中的扩展因子分，建仓门槛和仓位使用基础分`, factors: activeFactors(params.params) },
         boards: BOARD_CONFIG,
         boardPresets: BOARD_PRESETS,
         extensions: ["V2.1 · 风险预算、分阶段归因、分钟回放、独立研究账本"],

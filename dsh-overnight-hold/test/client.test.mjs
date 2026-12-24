@@ -205,6 +205,10 @@ button(home,"放弃修改").props.onClick();home=draw();const configPage=expand(
   await click("保存设置");
   assert.deepEqual(writes.at(-1).ops.find(o=>o.path[1]==="minPosition"),{op:"set",path:["risk","minPosition"],value:0.75});
   await click("恢复默认值");
+  for (const [key,value] of Object.entries({pct_min:3,pct_max:6,vr_min:2,turnover_min:3,turnover_max:8,
+    mv_min:80,mv_max:200,amp_min:3,amp_max:7,min_score:72})) {
+    assert.equal(props("params."+key).value,String(value),key);
+  }
   assert.equal(props("params.board").value,"all");
   assert.equal(props("params.buy_ratio_min").value,"1.1");
   assert.equal(props("params.watch_enabled").checked,false);

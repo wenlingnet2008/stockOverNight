@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>尾盘创新高 15 分 · 隔夜选股同日回测</title>
+<style>
+:root{--ink:#102943;--muted:#526b80;--bg:#eef3f6;--line:#dbe5ec;--teal:#007566;--red:#b73927;--blue:#2258b9;--soft:#eff7f9;--yellow:#f3c576}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{background:var(--bg);color:var(--ink);margin:0;font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#112d46;color:#fff}main,header>div{max-width:1230px;margin:auto;padding:0 28px}header>div{padding-top:28px;padding-bottom:28px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,3vw,36px);line-height:1.35;font-weight:650;letter-spacing:.01em}h2{font-size:19px;letter-spacing:.015em}h3{font-size:15px}p{color:var(--muted)}header p{color:#cee1ec;margin-top:7px}small,.small{font-size:12px;color:var(--muted)}
+.kicker{display:flex;align-items:center;gap:9px;font-weight:600;font-size:12px;color:#afdfdc;letter-spacing:.12em;margin-bottom:11px}
+.kicker:before{content:"";width:20px;height:4px;background:#42c3ae;border-radius:4px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+a{color:inherit;text-decoration:none}nav a{color:#cee1ec;border:1px solid #ffffff40;padding:4px 13px;border-radius:5px;font-size:13px}nav a:hover{background:#ffffff20}
+select,button,input{font:inherit;color:var(--ink);background:white;border:1px solid #ccdce5;border-radius:7px;padding:6px 12px;min-height:35px;max-width:100%}select,button,summary{cursor:pointer}select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #22a1cb}
+button.active{color:white;background:#174764;border-color:#174764}.seg{display:flex;flex-wrap:wrap;gap:5px}.seg button{font-size:13px}
+section{background:white;border-radius:14px;margin:16px 0;padding:23px;box-shadow:0 2px 5px #0b304307;border:1px solid var(--line);scroll-margin:15px}
+#controls{margin:20px 0 10px}.grid{display:grid;grid-template-columns:1.65fr 1fr;gap:25px}.grid>*{min-width:0}
+.price{font-size:clamp(23px,3vw,34px);letter-spacing:-.025em;font-weight:660;line-height:1.5}
+.up{color:var(--teal)}.down{color:var(--red)}.quiet{color:var(--muted)}.tile{min-width:0}
+#metrics,#bench,#facts{display:grid;gap:18px 12px;grid-template-columns:repeat(6,minmax(0,1fr))}#metrics{border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:19px}#bench{grid-template-columns:repeat(4,1fr);margin-top:12px;padding:13px 15px;background:#f4f8fb;border-radius:8px}
+.tile b{display:block;font-size:19px;font-weight:630}.tile .caption{color:var(--muted);font-size:13px}.tile .price{display:block}
+#curve svg,#drawdown svg{display:block;width:100%;overflow:visible}#curve{position:relative;touch-action:pan-y}
+#hover{position:absolute;top:5px;display:none;background:#102943ed;color:white;border-radius:8px;padding:9px 14px;pointer-events:none;font-size:12px}
+.side{border-left:1px solid var(--line);padding-left:23px}.note{font-size:13px;line-height:1.75;color:var(--muted);margin-top:10px}
+.note strong{color:var(--ink)}.callout{background:#eff7f7;border-left:3px solid var(--teal);padding:12px 16px;margin-top:16px;font-size:14px;border-radius:0 6px 6px 0;line-height:1.8}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}.key{font-size:13px;display:flex;gap:13px;align-items:center;flex-wrap:wrap}
+#facts{grid-template-columns:repeat(3,1fr);gap:17px 10px;margin:19px 0}
+.scroll{overflow-x:auto;max-width:100%;margin-top:13px;border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px;text-align:right}
+td,th{padding:9px 12px;border-bottom:1px solid #e8eef3;font-weight:450}th{color:#456177;background:#f2f6fa;font-weight:570}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:white;z-index:1}th:first-child{background:#f2f6fa}tr:last-child td{border-bottom:0}
+tr.mark td{background:#e9f5f1;font-weight:650}tr:hover td{background:#eff5fa}
+.block{border-top:1px solid var(--line);margin-top:20px;padding-top:17px}
+#water{margin-top:12px}.contribution{display:grid;grid-template-columns:70px 1fr 94px;gap:9px;align-items:center;margin-top:8px}
+.contribution strong{font-weight:590;text-align:right}.track{height:11px;background:#edf2f6;position:relative;border-radius:2px}
+.track:after{content:"";position:absolute;top:-3px;height:17px;left:50%;border-right:1px solid #869bab}.bar{position:absolute;height:100%;border-radius:2px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:15px}.duo>div{min-width:0}
+.num{color:#5e7d92;margin-right:9px;font-weight:500;font-size:14px}
+.hint{font-size:12px;background:#edf3fa;color:#305b80;border-radius:4px;padding:4px 9px}
+#scorefacts{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin:16px 0}
+#bins .track{width:100%;height:12px}#bins td:nth-child(4){width:37%}#bins td{padding:10px 12px}
+#threshold td:nth-child(3){width:34%}.matrix td:not(:first-child){border-inline:2px solid white}
+details{margin:13px 0}summary{font-weight:600}ul{padding-left:20px;color:#425c71}li{margin:6px 0}footer{padding:4px 0 28px;color:var(--muted);font-size:12px}
+#daydetail{margin:13px 0}#daydetail ul{font-size:13px}#trades .scroll{max-height:386px}#trades thead th{position:sticky;top:0;z-index:2}#trades thead th:first-child{z-index:3}
+@media(max-width:955px){.grid,.duo{grid-template-columns:1fr}.side{border-left:none;border-top:1px solid var(--line);padding:18px 0 0}.side #facts{grid-template-columns:repeat(5,1fr)}#metrics{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:610px){main,header>div{padding-left:12px;padding-right:12px}header>div{padding:21px 16px}section{padding:15px 12px;margin:12px 0}.seg button{padding:5px 9px;font-size:12px}#controls{margin:12px 0}#metrics{gap:14px 6px}.tile .caption{font-size:12px}.tile b{font-size:16px}#bench{grid-template-columns:repeat(2,1fr);gap:9px}.side #facts{grid-template-columns:repeat(3,1fr)}.price{font-size:21px}.note{font-size:12px}nav{gap:6px}nav a{font-size:12px;padding:4px 8px}h2{font-size:17px}#scorefacts{gap:6px}.callout{padding:10px 12px;font-size:13px}td,th,#bins td{font-size:12px;padding:8px 9px}#bins td:nth-child(4){width:25%}#bins td:nth-child(2){display:none}#bins th:nth-child(2){display:none}.row{gap:9px}#period{display:grid;grid-template-columns:repeat(4,auto);width:100%}#period button{padding:4px 3px}.contribution{font-size:13px}.grid,.duo{gap:17px}#params select{width:100%}}
+.headrow{margin-bottom:12px}#changed td:nth-last-child(2){width:18%}#compare .duo td{padding:7px 10px}#compare td:last-child{font-weight:600}#compare .track{min-width:75px}.key label{display:inline-flex;align-items:center}#compare .mark td{font-weight:650}#paired tbody tr:nth-child(1),#flows tbody tr:nth-child(6){background:#f2f8f8}#compare .block summary{color:#264861}#readout{margin-top:0}#compare details[open] summary{margin-bottom:8px}@media(max-width:610px){#compare .duo td,#compare .duo th{font-size:12px;padding:7px 6px}.tile .price{font-size:19px}.key{gap:9px}.key select{max-width:142px}#compare table{font-size:12px}.tile .small{font-size:11px}}
+@media print{body{background:white}nav,button{display:none}main{padding:0}section{break-inside:avoid;box-shadow:none}header{color:var(--ink);background:white}header p{color:var(--ink)}.scroll{overflow:visible}}
+</style></head>
+<body>
+<header><div>
+<div class="kicker">隔夜选股研究　/　V2　·　股票 1 分钟　/　固定本金 10 万</div>
+<h1>尾盘创新高 · 8 分与 15 分对照</h1>
+<p id="scope"></p>
+<nav><a href="#overview">组合表现</a><a href="#compare">分值对照</a><a href="#scores">72 分门槛</a><a href="#weights">分值分配</a><a href="#params">参数对照</a><a href="#trades">交易明细</a><a href="#sources">数据说明</a></nav>
+</div></header>
+<main>
+<div id="controls" class="row"><div class="seg" id="period"></div><span id="range" class="small"></span></div>
+<section id="overview">
+<div class="row headrow"><h2>15 分版表现</h2><span class="small">下方小字为同日 8 分版</span></div><div id="metrics"></div><div id="readout" class="callout" style="margin:0 0 19px"></div>
+<div class="grid"><div>
+<div class="row"><h2>累计收益</h2><div class="key"><span><i class="dot" style="background:#007566"></i>15 分版</span><span><i class="dot" style="background:#bf711e"></i>8 分版</span><label><i class="dot" style="background:#5675b7"></i><select id="index" aria-label="对比基准"></select></label></div></div>
+<div id="curve"><div id="hover"></div></div>
+<h3>组合回撤 <small>实线为 15 分版，虚线为 8 分版</small></h3><div id="drawdown"></div>
+<div id="bench"></div><p class="note">两条策略曲线均按 72 分建仓。虚线为旧版。可选择叠加基准，三条指数按收盘到次日收盘计算。候选等权按参考交易净收益计算，不受组合资金限制。</p>
+</div><div class="side">
+<div class="row"><h2>15 分版成交与成本</h2><span class="hint" id="capital"></span></div>
+<div id="facts"></div>
+<div class="block"><div class="row"><h3>三段盈亏</h3><span class="small">人民币元</span></div><div id="water"></div></div>
+<p class="note" id="method"></p></div></div>
+<div class="block"><div class="row"><h3>按信号月拆分 · 15 分版</h3><span class="small">收益按固定本金累加</span></div><div id="months"></div></div>
+</section>
+<section id="compare">
+<div class="row"><h2>调高尾盘分值后，哪些交易改变了？</h2><span class="hint" id="impact"></span></div>
+<p class="note">第⑧步由 0 / 2.67 / 3.2 / 8 分恢复为 0 / 5 / 6 / 15 分，保留其余权重、过滤条件和 72 分建仓线。外内比计 0 分，可得上限由 88 分升至 95 分。V2 完整评分满分为 100 分。</p>
+<div class="duo">
+<div><h3>组合表现</h3><div id="paired"></div></div>
+<div><h3>盈亏变化 · 元</h3><div id="flows"></div><p class="note" id="confidence"></p></div>
+</div>
+<div class="block"><div class="row"><h3>新增、移除与股数调整</h3><span class="small">净差 = 15 分版净利润 − 8 分版净利润</span></div>
+<div id="which" class="callout"></div>
+<div id="changed"></div></div>
+<details class="block"><summary>复核早期宽筛选结果</summary>
+<p class="note">早期条件为涨幅 2.5%–6%、量比 ≥1.5、换手 3%–10%、市值 50–200 亿、振幅 3%–9%。此处在这套筛选内比较尾盘分值，独立于上方的当前筛选。</p>
+<div id="wide"></div><p class="note" id="widenote"></p></details>
+</section>
+<section id="scores">
+<div class="row"><h2><span class="num">01</span>分数越高，次晨收益越好吗？</h2><span id="nscore" class="hint"></span></div>
+<div id="scorefacts"></div><div id="insight" class="callout"></div>
+<div class="duo"><div><h3>候选股按基础分分组</h3><div id="bins"></div>
+<p class="note">不设 72 分门槛和组合仓位限制。每股按约 1 万元、至少一手独立模拟，按实际投入计算净收益。区间包含左端点。</p></div>
+<div><h3>改变建仓门槛后的组合</h3><div id="threshold"></div>
+<p class="note">每档重新执行持股上限、相关性、压力损失与费用规则。小样本的高收益容易受少数交易影响。</p></div></div>
+<div class="block"><h3>按时间复核 · 各时段单独计算</h3><div id="phase"></div><p class="note">后段历史已用于研究，仅作时间复核。秩相关衡量同一天候选的分数排名与净收益排名是否一致。</p></div>
+</section>
+<section id="weights"><div class="row"><h2><span class="num">02</span>每项基础分的作用</h2><span class="hint">8 项可用 · 可得 95 分</span></div>
+<p class="note">下表另做固定总分测试。调整列为相对同日 15 分版的收益差，单位为百分点。每次只动一项，再按比例还原至 95 分。移除分值时保留硬条件和同分规则。</p>
+<div class="matrix" id="matrix"></div><p class="note" id="weightnote"></p>
+<div class="block"><div class="row"><h3>单项分值的跨期表现</h3><select id="factor" aria-label="查看分值项"></select></div><div id="factorDetail"></div>
+<p class="note">正数表示比同日 15 分版收益高。全期区间按 5 个交易日连续分块重抽 3,000 次，未校正多重比较。换股日指买入股票集合不同的天数。</p></div>
+</section>
+<section id="params"><div class="row"><h2><span class="num">03</span>参数对照</h2><select id="param" aria-label="比较参数"></select></div>
+<div id="grid"></div><p class="note" id="paramsnote"></p><div id="slippage" class="callout"></div>
+</section>
+<section id="trades"><div class="row"><h2><span class="num">04</span>逐日与逐笔核对</h2><div class="seg"><select id="status" aria-label="按盈亏筛选"><option value="all">所有日期</option><option value="positive">盈利日</option><option value="negative">亏损日</option><option value="flat">空仓日</option><option value="missing">未结算</option></select><select id="date" aria-label="查看交易日"></select></div></div>
+<div id="daydetail"></div><div class="row block"><h3 id="tradeTitle">逐笔成交</h3><input id="search" type="search" placeholder="输入股票代码或简称" aria-label="查找股票"></div><div id="orders"></div>
+</section>
+<section id="sources"><h2>数据与回测口径</h2><ul id="limits"></ul></section>
+<footer>历史模拟 · 仅用于策略研究　/　金额按分核算，显示值有四舍五入　/　调整不写入交易账户</footer>
+</main><script>
+const R=/*PAYLOAD*/;
+const $=id=>document.getElementById(id), set=(id,html)=>$(id).innerHTML=html;
+const safe=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const num=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
+const pc=(v,d=2)=>Number.isFinite(v)?num(100*v,d)+'%':'—',delta=v=>Number.isFinite(v)?(v>0?'+':'')+num(v*100):'—';
+const color=v=>v>0?'up':v<0?'down':'quiet', signed=(v,txt=pc(v))=>'<span class="'+color(v)+'">'+txt+'</span>';
+const pp=v=>signed(v,delta(v)),ci=v=>v?delta(v[0])+' 至 '+delta(v[1]):'—';
+const fact=(key,v,extra='',main=false)=>'<div class="tile"><div class="caption">'+key+'</div>'+(main?'<span class="price">'+v+'</span>':'<b>'+v+'</b>')+(extra?'<div class="small">'+extra+'</div>':'')+'</div>';
+const option=(k,v)=>'<option value="'+safe(k)+'">'+safe(v)+'</option>';
+function table(headers,rows,mark=-1){
+ return '<div class="scroll"><table><thead><tr>'+headers.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr'+(i===mark?' class="mark"':'')+'>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+function bar(v,m){
+ const w=v==null||!m?0:Math.abs(v)/m*50;
+ return '<div class="track"><div class="bar" style="left:'+(v>=0?50:50-w)+'%;width:'+w+'%;background:'+(v>=0?'#158670':'#d26e58')+'"></div></div>';
+}
+const find=id=>R.tests.find(t=>t.id===id),stat=(id,i=period)=>find(id).stats[i];
+const names=Object.keys(R.factors),q=R.cover,indices=Object.keys(R.stages[0].bench);
+let period=0;
+const current=()=>R.stages[period],inRange=x=>!period||x.d.slice(5,7)<='09'&&period===1||x.d.slice(5,7)==='10'&&period===2||x.d.slice(5,7)>='11'&&period===3;
+const dayRows=()=>R.daily.filter(inRange);
+function graph(){
+ const s=current(),series=s.trend,ref=$('index').value;
+ function draw(id,keys,height){
+  const w=$(id).clientWidth||620,ml=48,mr=13,mt=16,h=height-41,gw=w-ml-mr;
+  const a=[{d:'期初',ret:0,dd:0,old:0,oldDD:0,[ref]:0},...series],n=a.length-1;
+  const ys=a.flatMap(r=>keys.map(k=>r[k])).filter(Number.isFinite);
+  let lo=Math.min(...ys,0),hi=Math.max(...ys,0);
+  if(hi===lo){lo=-.01;if(id==='curve')hi=.01}
+  const x=i=>ml+gw*i/Math.max(1,n),y=v=>mt+h*(hi-v)/(hi-lo);
+  let svg='<svg role="img" aria-label="'+(id==='curve'?'15 分版与基准累计收益曲线':'15 分版回撤')+'" viewBox="0 0 '+w+' '+height+'">';
+  const tick=id==='curve'?4:2;
+  for(let i=0;i<=tick;i++){
+   const v=lo+(hi-lo)*i/tick;
+   svg+='<path d="M'+ml+' '+y(v)+'H'+(w-mr)+'" stroke="#e2ebf0"/><text x="'+(ml-7)+'" y="'+(y(v)+4)+'" fill="#587185" font-size="11" text-anchor="end">'+pc(v,1)+'</text>';
+  }
+  svg+='<path d="M'+ml+' '+y(0)+'H'+(w-mr)+'" stroke="#9cafbf" stroke-dasharray="3 3"/>';
+  const steps=Math.min(w<480?4:6,n);
+  if(steps)for(let i=0;i<=steps;i++){
+   const j=Math.round(n*i/steps);
+   svg+='<text x="'+x(j)+'" y="'+(height-5)+'" text-anchor="'+(i===steps?'end':i?'middle':'start')+'" fill="#587185" font-size="11">'+(j?a[j].d.slice(5):'期初')+'</text>';
+  }
+  keys.forEach(k=>{
+   const pts=a.map((r,i)=>[x(i),r[k]]).filter(p=>Number.isFinite(p[1]));
+   const d=pts.map(([u,v],i)=>(i?'L':'M')+u.toFixed(2)+' '+y(v).toFixed(2)).join('');
+   const legacy=k==='old'||k==='oldDD',col=legacy?'#bf711e':k==='dd'?'#bb5139':k==='ret'?'#007566':'#5675b7';
+   if(k==='dd')svg+='<path d="'+d+' L'+x(n)+' '+y(0)+' L'+x(0)+' '+y(0)+'Z" fill="#fae8e4"/>';
+   svg+='<path d="'+d+'" fill="none" stroke="'+col+'" stroke-linejoin="round" '+(legacy?'stroke-dasharray="6 4"':'')+' stroke-width="'+(k==='ret'?2.7:1.7)+'"/>';
+   if(Number.isFinite(a[n][k]))svg+='<circle cx="'+x(n)+'" cy="'+y(a[n][k])+'" r="3.5" fill="'+col+'"/>';
+  });
+  set(id,svg+'<line id="v'+id+'" y1="'+mt+'" y2="'+(mt+h)+'" stroke="#668195" visibility="hidden"/></svg>'+(id==='curve'?'<div id="hover"></div>':''));
+  return {ml,gw,n,x};
+ }
+ const c=draw('curve',[...(ref?[ref]:[]),'old','ret'],265);draw('drawdown',['dd','oldDD'],113);
+ const move=e=>{
+  if(!c.n)return;
+  const i=Math.max(1,Math.min(c.n,Math.round((e.clientX-$('curve').getBoundingClientRect().left-c.ml)/c.gw*c.n)));
+  const p=series[i-1];
+  for(const k of ['vcurve','vdrawdown']){const line=$(k);line.setAttribute('x1',c.x(i));line.setAttribute('x2',c.x(i));line.setAttribute('visibility','visible')}
+  const h=$('hover');h.innerHTML=p.d+'<br>15 分版　'+pc(p.ret)+'<br>8 分版　'+pc(p.old)+(ref?'<br>'+safe(ref)+'　'+pc(p[ref]):'')+'<br>15 分回撤　'+pc(p.dd)+'<br>8 分回撤　'+pc(p.oldDD);
+  h.style.display='block';h.style.left=Math.max(0,Math.min(c.x(i)+9,$('curve').clientWidth-h.offsetWidth))+'px';
+ };
+ $('curve').onpointermove=move;$('curve').onpointerdown=move;
+ $('curve').onpointerleave=()=>{$('hover').style.display='none';for(const k of ['vcurve','vdrawdown'])$(k).setAttribute('visibility','hidden')};
+}
+const signNum=(v,d=2)=>Number.isFinite(v)?(v>0?'+':'')+num(v,d):'—';
+const money=v=>signed(v,signNum(v));
+function contrast(){
+ const {pair,wide}=current(),{old,now}=pair;
+ const rows=R.changes.filter(inRange),added=rows.filter(r=>!r.before),removed=rows.filter(r=>!r.after);
+ const sized=rows.filter(r=>r.before&&r.after);
+ const full=added.filter(r=>r.tail===15),partial=added.filter(r=>r.tail<15);
+ const totals=arr=>money(arr.reduce((a,x)=>a+Math.round(x.delta*100),0)/100);
+ set('impact',pair.changed+' 天净利改变 · 新增 '+added.length+' 笔 · 移除 '+removed.length+' 笔 · 调仓 '+sized.length+' 笔');
+ const fields=[['达标股日','above'],['成交笔数','n'],['盈利笔数','wins'],['亏损笔数','losses'],['交易日胜率','dayWin',pc],['盈亏比','payoff',num],['收益率','total',pc],['最大回撤','dd',pc]];
+ set('paired',table(['指标','8 分','15 分','变化'],fields.map(([k,f,fmt])=>{
+   const format=fmt??(x=>num(x,0)),diff=now[f]-old[f];
+   return [k,format(old[f]),format(now[f]),!Number.isFinite(old[f])||!Number.isFinite(now[f])?'—':fmt===pc?signNum(diff*100)+' 个百分点':signNum(diff,fmt?2:0)];
+ })));
+ const legs=[['买入至收盘','tail'],['收盘至次开','overnight'],['次开至卖出','morning'],['毛利润','gross'],['税费','fees',-1],['滑点','slip',-1],['净利润','net']];
+ set('flows',table(['项目','8 分','15 分','净差'],legs.map(([k,f,dir=1])=>[k,num(old[f]*dir),num(now[f]*dir),money((now[f]-old[f])*dir)]),6));
+ set('confidence',pair.ci?'同日净差的 95% 分块抽样区间为 '+pair.ci.map(x=>num(x)).join(' 至 ')+' 元。'+(pair.ci[0]<=0&&pair.ci[1]>=0?'区间包含零，尚不能确认哪一版更好。':'样本内差异仍需新数据复核。'):'本段可配对日期不足，未计算区间。');
+ const lines=[];
+ if(added.length)lines.push('新增交易合计 '+totals(added)+' 元，其中尾盘满分 '+full.length+' 笔合计 '+totals(full)+' 元，未满分 '+partial.length+' 笔合计 '+totals(partial)+' 元。');
+ if(sized.length)lines.push('原持仓调整股数贡献 '+totals(sized)+' 元。');
+ if(removed.length)lines.push('移除交易贡献 '+totals(removed)+' 元。');
+ set('which',lines.join(' ')||'该时段持仓没有变化。');
+ const mx=Math.max(0,...rows.map(r=>Math.abs(r.delta)));
+ set('changed',rows.length?table(['信号日','股票','变化','尾盘分','基础分','股数','原净利','新净利','影响','净差 / 元'],rows.map(r=>[
+   r.d.slice(5),safe(r.code+' '+r.name),!r.before?'新增':!r.after?'移除':'调仓',r.oldTail+' → '+r.tail,r.oldScore+' → '+r.score,
+   r.before+' → '+r.after,num(r.oldNet),num(r.net),bar(r.delta,mx),money(r.delta)
+ ])):'');
+ set('wide',table(['尾盘满分','共同日','成交','尾盘元','隔夜元','次晨元','税费及滑点元','净利元','最大回撤'],[wide.old,wide.now].map((v,i)=>[i?15:8,v.days,v.n,num(v.tail),num(v.overnight),num(v.morning),num(v.fees+v.slip),num(v.net),pc(v.dd)])));
+ set('widenote',wide.excluded.length?'宽筛选另外排除 '+wide.excluded.join('、')+'。15 分版入选的 300277 次日除息，沿用原策略的缺口处理。'+(!period&&!R.pilot?'上次 8 分宽筛选共 116 天，隔夜 −11,119 元。其中 9 月 18 日贡献 −64 元，上表同步剔除。':''):'本阶段两套宽筛选采用相同的有效日期。');
+}
+function overview(){
+ const s=current(),t=R.trades.filter(inRange),m=R.months.filter(x=>inRange({d:x.label}));
+ set('range',s.days+' 个有效日　·　持仓 '+s.act+' 天　·　空仓 '+s.flat+' 天');
+ const {old,now}=s.pair;
+ set('metrics',[['策略收益','total',pc],['折算年化','annual',pc],['最大回撤','dd',pc],['夏普比率','sharpe',num],['索提诺比率','sortino',num],['交易胜率','win',pc]].map(([k,f,fmt])=>fact(k,fmt===pc?signed(s[f]):fmt(s[f]),'旧版 '+fmt(old[f]),true)).join(''));
+ const costs=v=>v.fees+v.slip;
+ set('readout','<strong>同日净利润　'+num(old.net)+' → '+num(now.net)+' 元</strong>　净差 '+money(now.net-old.net)+' 元。成交由 '+old.n+' 笔变为 '+now.n+' 笔。毛利变化 '+money(now.gross-old.gross)+' 元，税费与滑点支出变化 '+signNum(costs(now)-costs(old))+' 元。');
+ set('capital','固定本金 '+num(R.setup.capital/10000,0)+' 万');
+ set('facts',[['净盈亏 / 元',signed(s.net,num(s.net))],['成交笔数',s.n],['有交易日胜率',pc(s.dayWin,1)],['盈利次数',s.wins],['亏损次数',s.losses],['盈亏比',num(s.payoff)],['盈利因子',num(s.profitFactor)],['日均资金使用',pc(s.util,1)],['平均每笔 / 元',num(s.avgTrade)]].map(([k,v])=>fact(k,v)).join(''));
+ const seg=[['尾盘','tail'],['隔夜','overnight'],['次晨','morning'],['交易税费','fees'],['滑点','slippage'],['净盈亏','net']].map(([k,f])=>[k,t.reduce((v,x)=>v+x[f+'Cents'],0)/100*(['fees','slippage'].includes(f)?-1:1)]);
+ const mx=Math.max(...seg.map(v=>Math.abs(v[1])));
+ set('water',seg.map(([k,v])=>'<div class="contribution">'+k+bar(v,mx)+'<strong>'+signed(v,num(v))+'</strong></div>').join(''));
+ set('method','盈利日 '+s.profitDays+' 天，占全部有效日 '+pc(s.allWin,1)+'。日胜率只统计有交易的日期。'+(s.end?'最大回撤从 '+(s.start?.slice(5)??'期初')+' 到 '+s.end.slice(5)+'。':''));
+ set('bench',indices.map(k=>fact(k,signed(s.bench[k]))).join(''));
+ set('months',table(['信号月','有效日','交易笔数','收益率','沪深300','最大回撤','笔胜率','盈亏比','资金使用率'],m.map(x=>[x.label,x.days,x.n,signed(x.total),signed(x.bench['沪深300']),pc(x.dd),pc(x.win,1),num(x.payoff),pc(x.util,1)])));
+ graph();
+}
+function scores(){
+ const s=current(),a=s.score,ic=a.profiles.score,g=a.groups;
+ set('nscore',a.settled+' / '+a.n+' 个候选可结算');
+ set('scorefacts',fact('≥72 平均收益',signed(a.hi),a.above+' 个股日')+fact('<72 平均收益',signed(a.lo),(a.settled-a.above)+' 个股日')+fact('日均秩相关',num(ic.avg,3),ic.n+' 个有效日'));
+ const headline=a.ci?(a.ci[0]>0?'这一段高分组占优。':a.ci[1]<0?'这一段高分组偏弱。':'区间跨过零，高分组优势尚不明确。'):'可配对日期有限。';
+ set('insight','<strong>'+headline+'</strong>　在同时有高低分候选的 '+a.paired+' 天，先逐日比较两组均值，再按天平均，高分减低分为 '+pp(a.gap)+' 个百分点。95% 区间为 '+ci(a.ci)+' 个百分点。');
+ const max=Math.max(...g.map(b=>Math.abs(b.avg||0)));
+ set('bins',table(['基础分','可结算','胜率','平均净收益','均值'],g.map(b=>[b.label.replaceAll('<','&lt;'),b.settled,pc(b.win,1),bar(b.avg,max),signed(b.avg)])));
+ const arr=[0,60,65,68,70,72,74,76,78,80].map(n=>[n,stat(n===72?'base':'min'+n)]);
+ const lim=Math.max(...arr.map(x=>Math.abs(x[1].total||0)));
+ set('threshold',table(['门槛','笔数','组合收益','收益率','回撤'],arr.map(([n,v])=>[n||'不限',v.n??'—',bar(v.total,lim),signed(v.total),pc(v.dd)]),5));
+ set('phase',table(['时间段','有效日','交易笔数','组合收益','回撤','平均秩相关','高分减低分 / 百分点','配对日'],R.stages.map((v,i)=>[v.label,v.days,v.n??'—',signed(v.total),pc(v.dd),num(v.score.profiles.score.avg,3),pp(v.score.gap),v.score.paired]),period));
+}
+const scales=[0,50,80,120,150],tags=['移除','−50%','−20%','+20%','+50%'];
+function weights(){
+ const s=current(),z=s.score.profiles;
+ const mm=Math.max(.00001,...names.flatMap(k=>scales.map(n=>Math.abs(stat(k+'-'+n).delta||0))));
+ function item(v){
+  if(!Number.isFinite(v))return '—';
+  const tone=v>0?'0,125,105':'197,73,48';
+  return '<span style="display:block;margin:-8px -11px;padding:8px 11px;background:rgba('+tone+','+(Math.abs(v)/mm*.23)+')">'+pp(v)+'</span>';
+ }
+ set('matrix',table(['分项','满分','均分','秩相关',...tags],names.map(k=>[R.factors[k],R.maxima[k],num(z[k].value,1),num(z[k].avg,3),...scales.map(n=>item(stat(k+'-'+n).delta))])));
+ const eq=stat('equal'),gene=stat('gene0');
+ set('weightnote','各项等权后收益差 '+pp(eq.delta)+' 个百分点。取消额外的涨停排名加分后，有 '+gene.swaps+' 天持股发生变化，收益差 '+pp(gene.delta)+' 个百分点。流通市值只参与筛选。');
+ const k=$('factor').value;
+ set('factorDetail',table(['相对分值','全期差','7–9 月差','10 月差','11–12 月差','全期 95% 区间','全期换股日'],scales.map((n,i)=>{
+   const all=find(k+'-'+n).stats;
+   return [tags[i],...all.map(v=>pp(v.delta)),ci(all[0].ci),all[0].swaps??'—'];
+ })));
+}
+function params(){
+ const group=$('param').value;
+ const shown=R.tests.filter(t=>t.group===group);
+ const tests=group==='指数频率'?shown:[find('base'),...shown];
+ set('grid',table(['设置','配对日','笔数','收益','同日 15 分版','差值 / 百分点','回撤','胜率','盈亏比','换股日'],tests.map(t=>{
+  const b=t.stats[period];return [t.label,b.days,b.n??'—',signed(b.total),pc(b.baseline),pp(b.delta),pc(b.dd),pc(b.win,1),num(b.payoff),b.swaps??'—'];
+ }),group==='指数频率'?-1:0));
+ set('paramsnote','每行仅使用双方均有完整结算的日期。差值按原始精度计算。当前设置为涨幅 3%–6%、量比 ≥2、换手 3%–8%、流通市值 80–200 亿、振幅 3%–7%，前 10 名中至多买 3 只，MA20 乖离上限 12%。');
+ const v=stat('slip10'),b=stat('idx');
+ set('slippage','单边滑点由 5 bp 提至 10 bp，策略收益变为 <strong>'+signed(v.total)+'</strong>，相差 '+pp(v.delta)+' 个百分点。'+(b.days?'另有 '+b.days+' 个交易日可使用 1 分钟指数交叉复核，持股改变 '+b.swaps+' 天，收益差 '+pp(b.delta)+' 个百分点。':'本时段没有覆盖完整的 1 分钟指数对照。'));
+}
+const time=t=>t.slice(0,2)+':'+t.slice(2);
+function orders(){
+ const q=$('search').value.trim(),ds=new Set([...$('date').options].map(o=>o.value));
+ const t=R.trades.filter(r=>ds.has(r.d)&&(!q||r.code.includes(q)||r.name.includes(q))).reverse();
+ set('tradeTitle','逐笔成交 · '+t.length+' 笔');
+ set('orders',t.length?table(['信号日','股票','基础分','排名加分','买入','卖出','股数','净盈亏 / 元','净收益','卖出原因'],t.map(v=>[v.d.slice(5),safe(v.code+' '+v.name),v.score,v.bonus,time(v.buyTime)+' · '+num(v.entryCents/100),time(v.sellTime)+' · '+num(v.exitCents/100),v.shares,signed(v.netCents,num(v.netCents/100)),signed(v.returnPct/100),safe(v.reason)])):'<p class="note">当前条件下没有成交记录。</p>');
+}
+function day(){
+ const r=R.daily.find(x=>x.d===$('date').value);
+ if(!r)return set('daydetail','<p>当前时段没有符合条件的日期。</p>');
+ const t=R.trades.filter(x=>x.d===r.d);
+ const lines=t.map(x=>'<li>'+safe(x.name)+' '+x.code+'　'+x.score+' 分　尾盘 '+num(x.tailCents/100)+'　隔夜 '+num(x.overnightCents/100)+'　次晨 '+num(x.morningCents/100)+'　成本 '+num((x.feesCents+x.slippageCents)/100)+'　净利 '+signed(x.netCents,num(x.netCents/100))+' 元</li>');
+ set('daydetail','<div class="callout">'+r.d+' → '+r.next+'　'+(r.issues?'未结算 · '+(r.d==='2026-10-09'?'分时与日 K 核验未通过，明细见缺失与核验表':safe(r.issues.join('，'))):'原始粗筛 '+r.pool+' 只，评分 '+r.eligible+' 只，达 72 分 '+r.above+' 只，买入 '+r.count+' 只，净盈亏 '+signed(r.net,num(r.net))+' 元。')+'</div><ul>'+lines.join('')+'</ul>'+
+ (r.skipped?.length?'<details><summary>查看榜内未买入原因</summary><ul>'+r.skipped.map(x=>'<li>'+safe(x.code+'　'+x.reason)+'</li>').join('')+'</ul></details>':''));
+}
+function days(){
+ const v=$('status').value;
+ const rows=dayRows().filter(x=>v==='all'||(v==='positive'&&x.net>0)||(v==='negative'&&x.net<0)||(v==='flat'&&x.count===0)||(v==='missing'&&x.issues)).reverse();
+ set('date',rows.map(x=>option(x.d,x.d+'　'+(x.issues?'未结算':!x.count?'空仓':num(x.net)))).join(''));
+ day();orders();
+}
+function refresh(){
+ set('period',R.stages.map((s,i)=>'<button data-i="'+i+'" class="'+(i===period?'active':'')+'" aria-pressed="'+(i===period)+'" '+(s.days?'':'disabled')+'>'+s.label+'</button>').join(''));
+ overview();contrast();scores();weights();params();days();
+}
+set('scope',(R.pilot?'局部试跑　·　':'')+q.from+' 至 '+q.to+'　/　结算至 '+q.end+'　/　可结算 '+q.matched+' 天，共 '+q.days+' 天　/　建仓线 72 分　/　外内比与 TOI 关闭');
+set('index',option('','不叠加指数')+indices.map(x=>option(x,x)).join(''));
+set('factor',names.map(x=>option(x,R.factors[x])).join(''));$('factor').value='s8';
+set('param',[...new Set(R.tests.map(x=>x.group))].filter(g=>!['原方案','分值分配'].includes(g)).map(x=>option(x,x)).join(''));
+$('period').onclick=e=>{if(e.target.dataset.i!=null){period=+e.target.dataset.i;refresh()}};
+$('index').onchange=graph;$('param').onchange=params;$('factor').onchange=weights;$('date').onchange=day;$('status').onchange=days;$('search').oninput=orders;
+set('limits',[
+ '未纳入组合业绩的日期为 '+R.daily.filter(d=>d.issues).map(d=>d.d).join('、')+'。详见逐日收益及缺失与核验表。',
+ ...(R.daily.some(d=>d.d==='2026-10-09'&&d.issues)?['10 月 9 日多只股票开盘或成交量额异常，影响 10 月 8 日的退出与 10 月 9 日的信号。8 月 25 日早期宽筛选中的 002274 缺少次日开盘依据，为与上次研究对齐，当前筛选也剔除该日。']:[]),
+ '使用沪深主板及创业板，共 '+num(q.baseline,0)+' 个粗筛股日，其中送转口径补入 '+q.corrected+' 个，额外 '+q.extra+' 个用于放宽涨幅和振幅。'+num(q.checked,0)+' 个通过日 K 与分钟 K 核对，'+q.excluded+' 个由同花顺存档确认不符合条件。'+q.daysOver80+' 天超过深度评估上限，仅保留快照预评分前 80 名。缺数据不按空仓计入。',
+ '以 2026-12-23 证券快照过滤 ST 和退市简称，存在历史名单偏差。按过去 5 日成交量与换手率估算流通股本。除权、停牌和特殊涨跌停可能影响结果。',
+ '个股采用 KLineAPI 1 分钟，指数强弱比较取腾讯 5 分钟的 45 个共同点。'+q.idxDays+' 天另有同花顺 1 分钟指数，替换后 '+q.idxN+' 个候选中 '+q.idxDiff+' 个改分。股票自身指标始终用 229 个完整分钟。',
+ '信号截至 14:49，14:50 决策，14:51 至 14:54 寻找成交。次日以日 K 开盘价判断跳空，最早 09:31 卖出。09:40 起观察均价线下新低，通常 10:00 清仓。以分钟收盘价模拟，无法还原排队和盘口深度。',
+ '历史外内比缺失，关闭门槛并记 0 分。TOI 关闭。涨停排名加 5 分不计入 72 分建仓门槛。15 分版单票及组合压力上限分别为 0.5% 和 1.2%，预留现金 20%。',
+ '佣金万 2.5，单边最低 5 元，过户费万 0.1，卖出印花税万 5，单边滑点 5 bp。盈亏比为平均盈利额除以平均亏损绝对值。盈利因子按总额计算。',
+ '固定本金，按结算净值计算回撤。年化按 242 天几何折算，夏普与索提诺使用含空仓日的本金收益率，无风险利率和目标收益均为零。短样本年化不能作为未来回报预测。'
+].map(v=>'<li>'+v+'</li>').join(''));
+window.addEventListener('resize',graph);refresh();
+</script></body></html>

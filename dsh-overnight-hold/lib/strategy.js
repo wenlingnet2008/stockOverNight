@@ -2,12 +2,15 @@ import { evaluateToi, toiEnabled } from "./toi.js";
 import { tailMetrics, assessRisk, riskConfig } from "./risk.js";
 import { previousTradingDays } from "./trading-calendar.js";
 import { activeFactors, evaluateFactors, factorDefaults, validateFactors } from "./factors.js";
+const defaultFilters = Object.freeze({
+  pct_min: 3, pct_max: 6, vr_min: 2, turnover_min: 3, turnover_max: 8,
+  mv_min: 80, mv_max: 200, amp_min: 3, amp_max: 7,
+});
 /** 尾盘八步法：支持 v1（原 Python 基准）与 v2（增强风控与市场择时），纯计算层。 */
 export const DEFAULT_STRATEGY_PARAMS = Object.freeze({
   ...factorDefaults,
   watch_enabled: false, watch_turnover_min: 2.5, watch_pct_max: 7,
-  board: "all", pct_min: 2.5, pct_max: 6, vr_min: 1.5, turnover_min: 3, turnover_max: 10,
-  mv_min: 50, mv_max: 200, amp_min: 3, amp_max: 9, buy_ratio_min: 1.1, exclude_st: true,
+  board: "all", ...defaultFilters, buy_ratio_min: 1.1, exclude_st: true,
   s5_required: false, s6_required: false, s7_required: false, s8_required: false, s7_ratio: 80, top_n: 10,
   scoring_version: "v2", toi_enabled: true, min_score: 72, min_amount_wan: 5000, min_list_bars: 20,
   max_bias_ma5: 10, max_bias_ma20: 22, max_tail_pullback: 1.0, min_close_pos: 0.72,
@@ -23,7 +26,7 @@ export const BOARD_PRESETS = Object.freeze({
   cyb: { pct_min: 2.5, pct_max: 6.5, turnover_min: 3, turnover_max: 12, amp_min: 3, amp_max: 10, takeProfitGapPct: 4.0, stopLossGapPct: 2.5 },
   scb: { pct_min: 2.5, pct_max: 6.5, turnover_min: 3, turnover_max: 12, amp_min: 3, amp_max: 10, takeProfitGapPct: 4.0, stopLossGapPct: 2.5 },
   main: { pct_min: 2.0, pct_max: 5.0, turnover_min: 2.5, turnover_max: 8, amp_min: 2.5, amp_max: 7, takeProfitGapPct: 2.5, stopLossGapPct: 1.8 },
-  all: { pct_min: 2.5, pct_max: 6.0, turnover_min: 3, turnover_max: 10, amp_min: 3, amp_max: 9, takeProfitGapPct: 3.0, stopLossGapPct: 2.0 },
+  all: { ...defaultFilters, takeProfitGapPct: 3.0, stopLossGapPct: 2.0 },
 });
 export const INDEX_NAMES = { sh000001: "上证指数", sz399001: "深证成指", sz399006: "创业板指", sh000688: "科创50" };
 export const MAX_DEEP_CHECK = 80;
@@ -332,7 +335,7 @@ export function step7Intraday(s, minutes, indexInfo, threshold) {
 }
 export function step8TailHigh(s, minutes, p = DEFAULT_STRATEGY_PARAMS) {
   const pts = minutes.points ?? [], before = pts.filter((pt) => pt.time < "1430"), after = pts.filter((pt) => pt.time >= "1430");
-  const max = p.scoring_version === "v2" ? 8 : 15;
+  const max = 15;
   if (!before.length || !after.length) return missing("s8", "未到 14:30 或缺少尾盘前后分时，第8步暂不评估", max);
   const hb = Math.max(...before.map((pt) => pt.price)), ha = Math.max(...after.map((pt) => pt.price)), last = pts.at(-1);
   const newHigh = ha >= hb, hold = last.avg > 0 && last.price >= last.avg * 0.998;
@@ -345,9 +348,7 @@ export function step8TailHigh(s, minutes, p = DEFAULT_STRATEGY_PARAMS) {
   const cp = closePosition(s);
   const noFade = pullbackPct <= p.max_tail_pullback && (cp === null || cp >= p.min_close_pos);
   const passed = newHigh && hold && noFade;
-  // V2 按原档位等比例缩减，其他步骤和建仓门槛保持原值。
-  const original = passed ? 15 : newHigh && hold ? 6 : newHigh || (ha >= hb * 0.99 && noFade) ? 5 : 0;
-  const sc = round(original * max / 15);
+  const sc = passed ? max : newHigh && hold ? 6 : newHigh || (ha >= hb * 0.99 && noFade) ? 5 : 0;
   const valText = passed ? "创新高且企稳" : newHigh && !noFade ? `回落 ${pullbackPct.toFixed(1)}%` : newHigh ? "破均价线" : "未创新高";
   return step("s8", passed, sc, max, valText,
     `14:30 前最高 ${hb.toFixed(2)}，之后 ${ha.toFixed(2)}；距高点回落 ${pullbackPct.toFixed(2)}%${cp !== null ? `，收盘位 ${Math.round(cp * 100)}%` : ""}；最新价${hold ? "站稳" : "跌破或缺少"}均价线${!noFade ? "（上影/回落超限）" : ""}`);
