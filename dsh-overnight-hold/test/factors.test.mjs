@@ -19,7 +19,7 @@ assert.deepEqual(previousTradingDays("2026-02-24", 1), ["2026-02-13"]);
 const row = (date, close = 12) => ({ code, date, close, limit_up: 12 });
 const records = days.slice(0,20).map(d => row(d, 11.99));
 const input = records => ({ provider, records });
-const screen = (rows, p = {}, stocks = [stock]) => screenCandidates(stocks, {params:p}, {
+const screen = (rows, p = {}, stocks = [stock],risk) => screenCandidates(stocks, {params:p,risk}, {
   tradeDate, indexData:indexes, history: parseClosingData(input(rows),provider),
 });
 const at = (i, p) => screen(records.map((r,j) => i.includes(j) ? row(r.date) : r),p).top[0];
@@ -69,13 +69,14 @@ assert.deepEqual(screen([row(days[1],11.99)],{limit_up_required:true}).stats.lim
 assert.deepEqual(screen([row(days[1])]).stats.limitUp,{days:20,total:1,complete:0,hits:1,unknown:0});
 const adjusted = {...stock,kline:stock.kline.map(b=>({...b,open:b.open+1.5,close:b.close+1.5,high:b.high+1.5,low:b.low+1.5}))};
 for(const change of [{},{limit_up_enabled:false},{limit_up_days:1},{scoring_version:"v1"}]){
-  const pair=screen(records.map((r,i)=>[2,3].includes(i)?row(r.date):r),change,[adjusted]).top[0];
+  const risk={...params.risk,tieredGap:true};
+  const pair=screen(records.map((r,i)=>[2,3].includes(i)?row(r.date):r),change,[adjusted],risk).top[0];
   assert.deepEqual(pair.tail.limitUpDays,[days[2],days[3]]);
   assert.equal(pair.tail.consecutive,true);
   assert.equal(pair.tail.limitUpCoverage,5);
   assert.deepEqual(pair.risk.notes,["近5日有连板"]);
   assert.equal(pair.risk.gap,5);
-  const estimate=buildPlan({picks:[pair],params:{...params,params:strategyParams({regime_control:true,...change})},capital:100000,tradeDate,marketRegime:{level:"weak",budgetScale:0.35}});
+  const estimate=buildPlan({picks:[pair],params:{...params,risk,params:strategyParams({regime_control:true,...change})},capital:100000,tradeDate,marketRegime:{level:"weak",budgetScale:0.35}});
   assert.equal(estimate.allocation[0].shares,200);
   assert.equal(estimate.allocation[0].stressGap,5);
 }

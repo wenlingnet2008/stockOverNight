@@ -884,8 +884,8 @@ window.__ModuleLoader__.load({
 };
 
     // BEGIN STITCH FACTORS
-    const DEFAULT_CONFIG = {"risk":{"research":false,"quoteSeconds":30,"singlePct":0.5,"portfolioPct":1.2,"normalGap":3,"elevatedGap":5,"highGap":6,"slippageBps":5,"redistribute":false,"tailFilter":false,"minPosition":0.75,"maxPullback":1.5,"highFilter":true,"maxBias5":0,"maxBias20":12,"weakFilter":false,"weakScore":85},"market":{"provider":"tencent","requestIntervalMs":150},"params":{"limit_up_enabled":true,"limit_up_days":20,"limit_up_bonus":5,"limit_up_required":false,"ifind_enabled":false,"ifind_bonus":5,"ifind_required":false,"watch_enabled":false,"watch_turnover_min":2.5,"watch_pct_max":7,"board":"all","pct_min":3,"pct_max":6,"vr_min":2,"turnover_min":3,"turnover_max":8,"mv_min":80,"mv_max":200,"amp_min":3,"amp_max":7,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","toi_enabled":true,"min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":false},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20};
-    const RISK_FIELDS = {"research":[false,"研究模式（独立账本）"],"quoteSeconds":[30,"报价有效秒数",1,120],"singlePct":[0.5,"单票压力损失上限（净资产 %）",0.01,100],"portfolioPct":[1.2,"组合压力损失上限（净资产 %）",0.01,100],"normalGap":[3,"常规压力跌幅 %",0.1,100],"elevatedGap":[5,"偏高压力跌幅 %",0.1,100],"highGap":[6,"高风险压力跌幅 %",0.1,100],"slippageBps":[5,"单边滑点（基点）",0,500],"redistribute":[false,"允许剩余标的使用空余名额预算"],"tailFilter":[false,"尾盘质量过滤"],"minPosition":[0.75,"最低日内位置（0–1）",0,1],"maxPullback":[1.5,"最大高点回落（%）",0,100],"highFilter":[true,"高位追涨过滤"],"maxBias5":[0,"MA5 乖离上限（%，0 关闭）",0,100],"maxBias20":[12,"MA20 乖离上限（%，0 关闭）",0,100],"weakFilter":[false,"弱势市场过滤"],"weakScore":[85,"弱市最低基础分",0,100]};
+    const DEFAULT_CONFIG = {"risk":{"research":false,"quoteSeconds":30,"singlePct":0.5,"portfolioPct":1.2,"tieredGap":false,"fixedGap":3,"normalGap":3,"elevatedGap":5,"highGap":6,"slippageBps":5,"redistribute":false,"tailFilter":false,"minPosition":0.75,"maxPullback":1.5,"highFilter":true,"maxBias5":0,"maxBias20":12,"weakFilter":false,"weakScore":85},"market":{"provider":"tencent","requestIntervalMs":150},"params":{"limit_up_enabled":true,"limit_up_days":20,"limit_up_bonus":5,"limit_up_required":false,"ifind_enabled":false,"ifind_bonus":5,"ifind_required":false,"watch_enabled":false,"watch_turnover_min":2.5,"watch_pct_max":7,"board":"all","pct_min":3,"pct_max":6,"vr_min":2,"turnover_min":3,"turnover_max":8,"mv_min":80,"mv_max":200,"amp_min":3,"amp_max":7,"buy_ratio_min":1.1,"exclude_st":true,"s5_required":false,"s6_required":false,"s7_required":false,"s8_required":false,"s7_ratio":80,"top_n":10,"scoring_version":"v2","toi_enabled":true,"min_score":72,"min_amount_wan":5000,"min_list_bars":20,"max_bias_ma5":10,"max_bias_ma20":22,"max_tail_pullback":1,"min_close_pos":0.72,"max_vol_expand":8,"max_corr":0.75,"regime_control":false},"plan":{"entryWindow":"14:30-14:55","exitWindow":"09:30-10:00","forceExitTime":"10:00","takeProfitGapPct":3,"stopLossGapPct":2,"maxHoldDays":1},"fees":{"commissionRate":0.00025,"minCommission":5,"stampDutyRate":0.0005,"transferFeeRate":0.00001},"capital":100000,"topN":3,"maxPositionPct":35,"cashBufferPct":20};
+    const RISK_FIELDS = {"research":[false,"研究模式（独立账本）"],"quoteSeconds":[30,"报价有效秒数",1,120],"singlePct":[0.5,"单票压力损失上限（净资产 %）",0.01,100],"portfolioPct":[1.2,"组合压力损失上限（净资产 %）",0.01,100],"tieredGap":[false,"启用压力跌幅分档"],"fixedGap":[3,"统一压力跌幅 %",0.1,100],"normalGap":[3,"常规压力跌幅 %",0.1,100],"elevatedGap":[5,"偏高压力跌幅 %",0.1,100],"highGap":[6,"高风险压力跌幅 %",0.1,100],"slippageBps":[5,"单边滑点（基点）",0,500],"redistribute":[false,"允许剩余标的使用空余名额预算"],"tailFilter":[false,"尾盘质量过滤"],"minPosition":[0.75,"最低日内位置（0–1）",0,1],"maxPullback":[1.5,"最大高点回落（%）",0,100],"highFilter":[true,"高位追涨过滤"],"maxBias5":[0,"MA5 乖离上限（%，0 关闭）",0,100],"maxBias20":[12,"MA20 乖离上限（%，0 关闭）",0,100],"weakFilter":[false,"弱势市场过滤"],"weakScore":[85,"弱市最低基础分",0,100]};
     const FACTORS = [
   {
     "id": "limit_up_gene",
@@ -1079,7 +1079,7 @@ window.__ModuleLoader__.load({
 
     const UNITS = {
       "params.watch_turnover_min":"%", "params.watch_pct_max":"%",
-      "risk.singlePct":"%", "risk.portfolioPct":"%", "risk.normalGap":"%", "risk.elevatedGap":"%", "risk.highGap":"%",
+      "risk.singlePct":"%", "risk.portfolioPct":"%", "risk.fixedGap":"%", "risk.normalGap":"%", "risk.elevatedGap":"%", "risk.highGap":"%",
       "risk.quoteSeconds":"秒", "risk.slippageBps":"%", "params.limit_up_days":"日", "params.limit_up_bonus":"分", "params.ifind_bonus":"分",
       "capital": "元", "maxPositionPct": "%", "cashBufferPct": "%", "params.pct_min": "%", "params.pct_max": "%",
       "params.turnover_min": "%", "params.turnover_max": "%", "params.mv_min": "亿", "params.mv_max": "亿",
@@ -1260,7 +1260,9 @@ window.__ModuleLoader__.load({
 
       const collectOps = () => {
         const ops = [];
+        const inactive = draft["risk.tieredGap"] ? ["risk.fixedGap"] : ["risk.normalGap","risk.elevatedGap","risk.highGap"];
         for (const field of ALL_FIELDS) {
+          if (inactive.includes(field)) continue;
           const meta = FIELD_META[field];
           const raw = draft[field];
           let current = getPath(snapshot.value, field.split("."));
@@ -1286,7 +1288,7 @@ window.__ModuleLoader__.load({
             return { error: prefix, fields: ["params." + prefix + "_min", "params." + prefix + "_max"], label: RANGE_LABELS[prefix] };
           }
         }
-        if(+draft["risk.normalGap"]>+draft["risk.elevatedGap"] || +draft["risk.elevatedGap"]>+draft["risk.highGap"])
+        if(draft["risk.tieredGap"] && (+draft["risk.normalGap"]>+draft["risk.elevatedGap"] || +draft["risk.elevatedGap"]>+draft["risk.highGap"]))
           return {error:"risk.highGap",label:"压力跌幅需按常规、偏高、高风险依次递增"};
         const validTime=(v)=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
         for(const id of ["plan.entryWindow","plan.exitWindow"]){const pair=String(draft[id]).split("-");if(pair.length!==2||!pair.every(validTime)||pair[0]>=pair[1])return {error:id};}
@@ -1442,7 +1444,7 @@ window.__ModuleLoader__.load({
           subtitle: "已开启 " + ENTRY_GROUPS.filter(g => draft[g.id]).length + " / 3 组 · 候选须通过所有已启用的条件，原始评分保持不变。",
           action: h(WorkbenchUI.Button, { sm: true, disabled: !writable || busy, onClick: applyEntryPreset }, "套用三组过滤预设"),
           content: h(EntryFilters, { draft, disabled: !writable || busy, update, t, isInvalid }),
-          hint: "缺少已启用条件所需的数据时，该股不入计划。保存后重新选股生效，可在「建仓计划」查看未通过原因。过滤阈值不改变压力跌幅分档。"
+          hint: "缺少已启用条件所需的数据时，该股不入计划。保存后重新选股生效，可在「建仓计划」查看未通过原因。过滤阈值不改变压力跌幅。"
         },
         ...FACTORS.map(factor => ({
           id: "oh-factor-" + factor.id,
@@ -1660,7 +1662,11 @@ function pressureCents(priceCents, shares, gap, fees, bps=0) {
 const riskLimit = (equityCents,pct)=>Math.floor(equityCents*pct/100);
 const totalBudget = (capital,buffer,scale)=>Math.floor(capital*(100-buffer)*scale/100);
 
+function tierForCount(count) {
+  return count >= 2 ? "高" : count ? "偏高" : "常规";
+}
 function gapForTier(tier, risk) {
+  if (!risk.tieredGap) return risk.fixedGap;
   return tier === "常规" ? risk.normalGap : tier === "偏高" ? risk.elevatedGap : risk.highGap;
 }
 
@@ -1701,7 +1707,7 @@ function sizeLots(price, targetBudget, gap, fees, bps, lossLimit) {
   return { originalShares, shares, loss:stress(shares) };
 }
 
-return { budgetLimits, sizeLots, pressureCents, gapForTier }; })();
+return { budgetLimits, sizeLots, pressureCents, gapForTier, tierForCount }; })();
     const formatStudy = (() => {
 /** 纯序列化函数，由工作台与对话工具共用。只接受研究报告，不重新读取归档。 */
 const fields = [
@@ -1905,12 +1911,14 @@ function IfindSettings(props) {
 
 function riskScenario(draft, state) {
   const number = id => Number(draft[id]);
+  const tieredGap = draft["risk.tieredGap"];
+  const gaps = tieredGap ? ["normalGap","elevatedGap","highGap"] : ["fixedGap"];
   const fields = ["capital","topN","maxPositionPct","cashBufferPct","risk.singlePct","risk.portfolioPct",
-    "risk.normalGap","risk.elevatedGap","risk.highGap","risk.slippageBps",
+    ...gaps.map(k=>"risk."+k),"risk.slippageBps",
     "fees.commissionRate","fees.minCommission","fees.stampDutyRate","fees.transferFeeRate"];
   if (!fields.every(id=>validNumber(id,draft[id]))) return null;
-  const risk = Object.fromEntries(["singlePct","portfolioPct","normalGap","elevatedGap","highGap"].map(k=>[k,number("risk."+k)]));
-  if (risk.normalGap > risk.elevatedGap || risk.elevatedGap > risk.highGap) return null;
+  const risk = {tieredGap,...Object.fromEntries(["singlePct","portfolioPct",...gaps].map(k=>[k,number("risk."+k)]))};
+  if (tieredGap && (risk.normalGap > risk.elevatedGap || risk.elevatedGap > risk.highGap)) return null;
   const fees = Object.fromEntries(fields.filter(k=>k.startsWith("fees.")).map(k=>[k.slice(5),number(k)]));
   const bps = Number((number("risk.slippageBps") / FIELD_META["risk.slippageBps"].scale).toPrecision(15));
   const params = {cashBufferPct:number("cashBufferPct"),maxPositionPct:number("maxPositionPct")};
@@ -1922,8 +1930,10 @@ function riskScenario(draft, state) {
   const sameMode = ["ready","loading"].includes(state?.status) && state.account && !!state.account.research === draft["risk.research"];
   const usable = sameMode && Number.isFinite(exp?.equity) && exp.exposures?.every(x=>x.tier && x.priceCents>0 && x.shares>0);
   // Revalue existing holdings and pending buys with the edited gaps, fees and slippage.
-  const account = usable ? {...exp, riskCents:exp.exposures.reduce((sum,x)=>sum+Sizing.pressureCents(
-    x.priceCents,x.shares,Sizing.gapForTier(x.tier,risk),fees,bps),0)} : null;
+  const account = usable ? {...exp, riskCents:exp.exposures.reduce((sum,x)=>{
+    const tier = tieredGap && x.noteCount != null ? Sizing.tierForCount(x.noteCount) : x.tier;
+    return sum + Sizing.pressureCents(x.priceCents,x.shares,Sizing.gapForTier(tier,risk),fees,bps);
+  },0)} : null;
   const limits = Sizing.budgetLimits(params,capital,account,scale,risk);
   return {risk, fees, bps, account, limits, equity:account?.equity ?? capital, scale, regime:control ? regime : null};
 }
@@ -1935,7 +1945,8 @@ function LotTrial({draft, scenario, screen}) {
   const [override, setOverride] = React.useState("");
   const pick = picks.find(p=>p.code===source);
   const price = pick ? pick.price : Number(manual);
-  const tier = override || pick?.risk?.tier || "常规";
+  const tiered = draft["risk.tieredGap"];
+  const tier = override || (pick?.risk?.tier === "统一" ? Sizing.tierForCount(pick.risk.notes.length) : pick?.risk?.tier) || "常规";
   const changeSource = value => { setSource(value); setOverride(""); };
   let result = null;
   if (scenario && price>0 && Number.isSafeInteger(Math.round(price*100)) && Math.abs(price*100-Math.round(price*100))<1e-6) {
@@ -1964,17 +1975,18 @@ function LotTrial({draft, scenario, screen}) {
         [["","自定义价格"],...picks.map(p=>[p.code,p.name+" · "+p.code])],changeSource),
       h("div",{className:"oh-field"},h("label",{htmlFor:"oh-trial-price"}, "每股价格（元）"),
         h("div",{className:"oh-control"},h("input",{id:"oh-trial-price",type:"number",min:0.01,step:0.01,value:pick ? price : manual,disabled:!!pick,onChange:e=>setManual(e.target.value)}))),
-      localSelect("oh-trial-tier","压力档位",tier,[["常规","常规"],["偏高","偏高"],["高","高风险"]],setOverride)),
-    pick ? settingHelp("批次档位 · " + (pick.risk?.tier ?? "未记录，默认试算常规") + "　" +
+      tiered ? localSelect("oh-trial-tier","压力档位",tier,[["常规","常规"],["偏高","偏高"],["高","高风险"]],setOverride) : null),
+    pick && tiered ? settingHelp("批次档位 · " + (pick.risk?.tier ?? "未记录，默认试算常规") + "　" +
       (pick.risk?.notes?.join("、") || "已评估项未触发预警") +
       (pick.tail?.limitUpCoverage == null ? " · 旧批次未记录独立连板覆盖" : pick.tail.consecutive === null ? " · 连板未评估" : "")) : null,
-    result ?? settingHelp("请检查价格（精确到分）、资金、压力档位与费用设置。"),
-    settingHelp((pick ? "采用批次快照价格，档位可切换。" : "") + "实际计划还会检查建仓资格、相关性、多票权重和过滤前预算。"));
+    result ?? settingHelp("请检查价格（精确到分）、资金、压力跌幅与费用设置。"),
+    settingHelp((pick ? "采用批次快照价格。" : "") + "实际计划还会检查建仓资格、相关性、多票权重和过滤前预算。"));
 }
 
 function RiskSettings(props) {
   const {draft,state} = props;
   const research = draft["risk.research"];
+  const tiered = draft["risk.tieredGap"];
   const scenario = riskScenario(draft,state);
   const limits = scenario?.limits, occupied = scenario?.account?.riskCents ?? 0;
   const screen = state?.selected?.screen;
@@ -1992,16 +2004,19 @@ function RiskSettings(props) {
         settingHelp("实时模式从行情时间起计，限制选股快照和交易报价。研究订单从创建或重新报价起 120 秒内确认。")),
       section("隔夜风险预算",
         scenario ? settingRule((scenario.account ? (research ? "研究账户" : "实时模拟账户") + "净资产 " : "示例 · 未读取同模式账户，按策略本金 ") + exactMoney(scenario.equity*100))
-          : settingHelp("请检查资金、费用与压力跌幅，常规 ≤ 偏高 ≤ 高风险。"),
+          : settingHelp("请检查资金、费用与压力跌幅。" + (tiered ? "常规 ≤ 偏高 ≤ 高风险。" : "")),
         row(input("singlePct","单票上限 · 净资产占比"),input("portfolioPct","组合上限 · 净资产占比")),
         limits ? settingStats([["单票上限",exactMoney(limits.single)],["组合上限",exactMoney(limits.portfolio)],
           ["已占用压力",exactMoney(occupied)], ["组合剩余风险",exactMoney(limits.remainingRisk)]]) : null,
         limits && occupied > limits.portfolio ? h("p",{className:"wb-notice error"},"组合压力已超额 ",exactMoney(occupied-limits.portfolio)) : null,
         settingHelp("占用含持仓和待确认买入，按草稿重估。单票还受组合剩余风险限制。")),
-      section("压力跌幅分档",
-        row(input("normalGap","常规 · 0 项"),input("elevatedGap","偏高 · 1 项"),input("highGap","高风险 · ≥2 项")),
-        settingHelp("每满足一条计一项。振幅 ≥ 7%、MA20 正乖离 > 12%、选股日前 5 个交易日中相邻两日收盘封板、高点回落 > 1.5%、最近 5 分钟下跌且成交量 ≥ 前 5 分钟的 1.5 倍。"),
-        settingHelp("判定条件固定，独立于建仓过滤和涨停加分。压力跌幅用于估算，实际亏损可能更大。")),
+      section("压力跌幅",
+        input("tieredGap","启用压力跌幅分档"),
+        tiered ? row(input("normalGap","常规 · 0 项"),input("elevatedGap","偏高 · 1 项"),input("highGap","高风险 · ≥2 项"))
+          : input("fixedGap","统一压力跌幅"),
+        settingHelp(tiered ? "每满足一条计一项。振幅 ≥ 7%、MA20 正乖离 > 12%、选股日前 5 个交易日中相邻两日收盘封板、高点回落 > 1.5%、最近 5 分钟下跌且成交量 ≥ 前 5 分钟的 1.5 倍。"
+          : "所有股票采用同一跌幅估算压力损失，风险提示不调整跌幅。"),
+        settingHelp("保存后重新选股生效。实际亏损可能超过估算值。")),
       section("仓位分配与成本",
         input("redistribute","允许使用空余名额预算"),
         settingHelp(draft["risk.redistribute"] ? "可重分配空余名额预算，仍受单票市值、现金和压力上限约束。"
@@ -2392,7 +2407,7 @@ function createWorkbench(React, services) {
       entryRules ? h('p', { className: 'wb-small wb-muted' }, entryRules) : null,
       research?h(Scenario,{key:pick.code,busy,data,pick}):null,
       pick.risk ? h('div',{className:'wb-estimate wb-small'},
-        h(Badge,{tone:pick.risk.tier==='高'?'danger':'neutral'},pick.risk.tier+'风险 · 压力跌幅 '+pick.risk.gap+'%'),
+        h(Badge,{tone:pick.risk.tier==='高'?'danger':'neutral'},(pick.risk.tier==='统一'?'统一':pick.risk.tier+'风险 · ')+'压力跌幅 '+pick.risk.gap+'%'),
         h('span',null,pick.risk.notes.join(' · ') || '已评估项未触发预警'),
         h('span',null,streakEvidence(pick)),
         h('span',null,'距高点回落 ',pct(pick.risk.pullback),' · 尾盘5分钟 ',pct(pick.tail?.return5),' · 15分钟 ',pct(pick.tail?.return15),' · 均价线上 ',pct(pick.tail?.abovePct))) : null,

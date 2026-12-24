@@ -11,6 +11,15 @@ export function settingsKey(config) {
   // 旧批次可能没有独立的连板检查结果，升级后重新扫描才能用于实时建仓。
   const normalized = {riskEvidenceVersion:2,...config.params,...config.plan,...config.fees,...riskConfig(config.risk),
     provider:config.market.provider,capital:config.capital,topN:config.topN,maxPositionPct:config.maxPositionPct,cashBufferPct:config.cashBufferPct};
+  // 仅计入生效的跌幅设置，分档模式沿用旧批次的摘要。
+  if (normalized.tieredGap) {
+    delete normalized.tieredGap;
+    delete normalized.fixedGap;
+  } else {
+    delete normalized.normalGap;
+    delete normalized.elevatedGap;
+    delete normalized.highGap;
+  }
   // 关闭扣分时兼容尚无该开关的历史批次。
   if (!normalized.toi_enabled || normalized.scoring_version === "v1") delete normalized.toi_enabled;
   // 观察池独立于交易规则，仅调整观察范围不影响原计划的有效性。
@@ -34,11 +43,12 @@ export function exposure(db, config, day, now, except="") {
   const origin=db.db.prepare("SELECT o.run_id,l.price_cents FROM simulation_lots l JOIN simulation_fills f ON f.id=l.buy_fill_id JOIN simulation_orders o ON o.id=f.order_id WHERE l.code=? AND l.shares_remaining>0 LIMIT 1");
   function include(code,id,qty,price,amount){
     const pick=JSON.parse(stock.get(id??null,code)?.payload??"{}");
-    const tier = pick.code ? assessRisk(pick,risk).tier : "高";
+    const assessment = pick.code ? assessRisk(pick,risk) : null;
+    const tier = assessment?.tier ?? (risk.tieredGap ? "高" : "统一");
     const gap = gapForTier(tier,risk);
     riskCents+=pressureCents(price,qty,gap,config.fees,risk.slippageBps);
     occupiedCents+=amount;
-    exposures.push({code,name:pick.name,tier,priceCents:price,shares:qty,returns_20d:pick.returns_20d,return_dates:pick.return_dates});
+    exposures.push({code,name:pick.name,tier,noteCount:assessment?.notes.length,priceCents:price,shares:qty,returns_20d:pick.returns_20d,return_dates:pick.return_dates});
   }
   for(const p of positions){
     equity+=cents(p.marketValue);

@@ -62,13 +62,18 @@ export function replayEightPointTail(pool) {
 const fingerprint=rows=>JSON.stringify(rows.map(s=>[s.code,s.price,s.score,s.rank_score,s.factor_bonus,
   s.factors?.limit_up_gene?.pass,s.factors?.limit_up_gene?.checkedDays,s.factors?.limit_up_gene?.awarded,
   s.quote_time,s.minute_summary?.last_time,s.risk?.gap,s.toi]));
+// 旧批次未记录开关，当时一律分档。只在复核归档时补全。
+export function archivedSetup(setup) {
+  return setup?.risk && setup.risk.tieredGap === undefined
+    ? {...setup,risk:{...setup.risk,tieredGap:true}} : setup;
+}
 export function inspectBatch(dir,run,decision,{solo=false,withPicks=false}={}){
   const date=run.tradeDate, setup=run.paramsForPlan, p=run.paramsSnapshot?.params,n=run.paramsSnapshot?.topN;
   if(run.liveScan!==true || !run.archive || !setup || !p || run.scoringVersion!=="v2")throw Error("旧批次或缺少完整 V2 归档");
   if(!solo && (!p.limit_up_enabled || p.limit_up_required || p.limit_up_days!==20 || p.limit_up_bonus!==5))
     throw Error("非标准对照配置，需启用 20 日涨停加 5 分且非必选");
   if(!inWindow(decision,setup.plan.entryWindow))throw Error("决策时间超出当时买入窗口");
-  const block=screenBlock(run,setup);
+  const block=screenBlock(run,archivedSetup(setup));
   if(block)throw Error(block.includes("配置已更新")?"当时的配置或风控版本无法复核":block);
   let e;
   try {e=evidenceFor(dir,run);} catch {throw Error("批次文件缺失或损坏");}
@@ -106,7 +111,7 @@ export function inspectBatch(dir,run,decision,{solo=false,withPicks=false}={}){
     throw Error("评分交易日历与归档不符");
   const history={provider:e.provider,calendars,closes:new Map((e.closes??[]).map(([c,x])=>[c,new Map(x)]))};
   // 未保存开关的旧批次沿用原评分。
-  const originalSetup={...setup,params:{toi_enabled:false,...setup.params}};
+  const originalSetup={...archivedSetup(setup),params:{toi_enabled:false,...setup.params}};
   const screen=screenCandidates(e.stocks,originalSetup,{tradeDate:date,topN:80,deepData:e.deepData,indexData:e.indexes,history});
   const ranked=run.top[0]?.steps?.s8?.max===8 ? replayEightPointTail(screen.top) : screen.top;
   const pool=ranked.filter(s=>e.provider!=="klineapi"||byCode.get(s.full_code)?.quote_time);

@@ -2,7 +2,7 @@
 import manifest from "../package.json" with {type:"json"};
 import {DEFAULT_PARAMS} from "./engine.js";
 import {scanStudy} from "./study-store.js";
-import {studyRange} from "./study-selection.js";
+import {archivedSetup,studyRange} from "./study-selection.js";
 import {isoDay} from "./trading-calendar.js";
 import {amountFields,cents,prepareEntries,settleBook} from "./study-attribution.js";
 import {groupStatistics} from "./study-statistics.js";
@@ -50,7 +50,7 @@ function replaySettings(setup){
 }
 
 function replayOne({row,run,picks,read,range},view){
-  const setup=run.paramsForPlan,regime=run.market.regime;
+  const setup=archivedSetup(run.paramsForPlan),regime=run.market.regime;
   const capitalCents=cents(setup.capital);
   if(!(capitalCents>0 && Number.isSafeInteger(capitalCents) && setup.risk && setup.fees))
     throw Error("缺少批次本金、风险或费用配置");
@@ -91,7 +91,7 @@ export function studyReport(dir,config,options={},now=new Date().toISOString()){
   const keys=views[view],daily=[],setups=new Map();
   const source=scanStudy(dir,config,options,now,{solo:view!=="limit_up_ab",visit:ctx=>{
     const result=replayOne(ctx,view);
-    if(!setups.has(result.group))setups.set(result.group,replaySettings(ctx.run.paramsForPlan));
+    if(!setups.has(result.group))setups.set(result.group,replaySettings(archivedSetup(ctx.run.paramsForPlan)));
     daily.push(result);
   }});
   // 缺批次、错版本、未到期一并列出，分块抽样使用完整日历序号。

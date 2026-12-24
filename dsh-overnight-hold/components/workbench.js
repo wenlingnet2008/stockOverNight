@@ -378,7 +378,7 @@ export function createWorkbench(React, services) {
       entryRules ? h('p', { className: 'wb-small wb-muted' }, entryRules) : null,
       research?h(Scenario,{key:pick.code,busy,data,pick}):null,
       pick.risk ? h('div',{className:'wb-estimate wb-small'},
-        h(Badge,{tone:pick.risk.tier==='高'?'danger':'neutral'},pick.risk.tier+'风险 · 压力跌幅 '+pick.risk.gap+'%'),
+        h(Badge,{tone:pick.risk.tier==='高'?'danger':'neutral'},(pick.risk.tier==='统一'?'统一':pick.risk.tier+'风险 · ')+'压力跌幅 '+pick.risk.gap+'%'),
         h('span',null,pick.risk.notes.join(' · ') || '已评估项未触发预警'),
         h('span',null,streakEvidence(pick)),
         h('span',null,'距高点回落 ',pct(pick.risk.pullback),' · 尾盘5分钟 ',pct(pick.tail?.return5),' · 15分钟 ',pct(pick.tail?.return15),' · 均价线上 ',pct(pick.tail?.abovePct))) : null,

@@ -20,7 +20,7 @@ const component=readFileSync(new URL('components/workbench.js',root),'utf8').rep
 const reportExport=readFileSync(new URL('lib/study-export.js',root),'utf8').replace(/^export /gm,'');
 const sizing=readFileSync(new URL('lib/sizing.js',root),'utf8').replace(/^export /gm,'');
 const settings=readFileSync(new URL('components/strategy-settings.js',root),'utf8');
-const shared='    const Sizing = (() => {\n'+sizing+'\nreturn { budgetLimits, sizeLots, pressureCents, gapForTier }; })();\n';
+const shared='    const Sizing = (() => {\n'+sizing+'\nreturn { budgetLimits, sizeLots, pressureCents, gapForTier, tierForCount }; })();\n';
 const blocks={
  FACTORS:'    const DEFAULT_CONFIG = '+JSON.stringify({...DEFAULT_PARAMS,capital:100000,topN:3,maxPositionPct:35,cashBufferPct:20})+';\n    const RISK_FIELDS = '+JSON.stringify(riskFields)+';\n    const FACTORS = '+JSON.stringify(factorDefinitions,null,2)+';\n',
  STYLES:'    const CSS = '+JSON.stringify(stylesheet)+';\n',

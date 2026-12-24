@@ -1,5 +1,5 @@
 /** V2.1 约束与成本。仓位决策、账户校验、回放使用同一套计算。 */
-import { gapForTier } from "./sizing.js";
+import { gapForTier, tierForCount } from "./sizing.js";
 import { isTradingDay, isoDay } from "./trading-calendar.js";
 
 export const riskFields = {
@@ -7,6 +7,8 @@ export const riskFields = {
   quoteSeconds: [30, "报价有效秒数", 1, 120],
   singlePct: [0.5, "单票压力损失上限（净资产 %）", 0.01, 100],
   portfolioPct: [1.2, "组合压力损失上限（净资产 %）", 0.01, 100],
+  tieredGap: [false, "启用压力跌幅分档"],
+  fixedGap: [3, "统一压力跌幅 %", 0.1, 100],
   normalGap: [3, "常规压力跌幅 %", 0.1, 100],
   elevatedGap: [5, "偏高压力跌幅 %", 0.1, 100],
   highGap: [6, "高风险压力跌幅 %", 0.1, 100],
@@ -30,7 +32,7 @@ export function riskConfig(value = {}) {
     if (typeof v === "boolean" ? typeof x !== "boolean" : !Number.isFinite(x) || x < min || x > max) throw Error(name + "设置无效");
     r[k] = x;
   }
-  if (!(r.normalGap <= r.elevatedGap && r.elevatedGap <= r.highGap)) throw Error("压力跌幅应按常规、偏高、高风险递增");
+  if (r.tieredGap && !(r.normalGap <= r.elevatedGap && r.elevatedGap <= r.highGap)) throw Error("压力跌幅应按常规、偏高、高风险递增");
   return r;
 }
 export const localTime = now => new Date(new Date(now).getTime()+28800000).toISOString().slice(0,19);
@@ -91,7 +93,7 @@ export function assessRisk(pick, risk=DEFAULT_RISK) {
   if (t.consecutive) notes.push("近5日有连板");
   if (pullback>1.5) notes.push("高点回落超1.5%");
   if (t.selling) notes.push("尾盘放量下跌");
-  const tier=notes.length>=2 ? "高" : notes.length ? "偏高" : "常规";
+  const tier=risk.tieredGap ? tierForCount(notes.length) : "统一";
   const gap = gapForTier(tier,risk);
   const reasons=[];
   if (risk.tailFilter) {

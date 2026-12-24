@@ -11,7 +11,11 @@ export function pressureCents(priceCents, shares, gap, fees, bps=0) {
 export const riskLimit = (equityCents,pct)=>Math.floor(equityCents*pct/100);
 export const totalBudget = (capital,buffer,scale)=>Math.floor(capital*(100-buffer)*scale/100);
 
+export function tierForCount(count) {
+  return count >= 2 ? "高" : count ? "偏高" : "常规";
+}
 export function gapForTier(tier, risk) {
+  if (!risk.tieredGap) return risk.fixedGap;
   return tier === "常规" ? risk.normalGap : tier === "偏高" ? risk.elevatedGap : risk.highGap;
 }
 

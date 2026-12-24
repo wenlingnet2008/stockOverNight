@@ -4,7 +4,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {TradingDatabase,withDatabase} from "../lib/database.js";
 import {DEFAULT_PARAMS,buildPlan,screenCandidates,pairCorrelation} from "../lib/engine.js";
-import {exposure,planFor,screenBlock} from "../lib/execution.js";
+import {exposure,planFor,screenBlock,settingsKey} from "../lib/execution.js";
+import {archivedSetup} from "../lib/study-selection.js";
 import {budgetLimits,sizeLots} from "../lib/sizing.js";
 import {assessRisk,pressureCents,checkClock,tailMetrics} from "../lib/risk.js";
 import {review} from "../lib/review.js";
@@ -86,11 +87,47 @@ assert.throws(()=>checkClock("buy",day,"20261211145500",config,"2026-12-11T06:55
 assert.throws(()=>checkClock("sell","2026-12-12","20261212093500",config,"2026-12-12T01:35:00Z"),/交易日/);
 assert.throws(()=>checkClock("sell",day,"20261211123000",config,"2026-12-11T04:30:00Z"),/时段/);
 const high={...rec.top[0],price:4.02,amplitude:8,bias20:19,close_pos:0.55,high:4.12};
-assert.equal(assessRisk(high).gap,6);
+assert.equal(assessRisk(high).gap,3);
 const weak={level:"weak",budgetScale:0.35};
 const plan=(params=config,picks=[high])=>buildPlan({picks,params,capital:100000,tradeDate:day,strict:true,marketRegime:weak});
 assert.equal(plan().budget,28000);
-assert.equal(plan().allocation[0].shares,1100);
+{
+  const tiered=testConfig({tieredGap:true});
+  const picks=[rec.top[0],{...rec.top[0],amplitude:8},{...rec.top[0],amplitude:8,tail:{selling:true}}];
+  assert.deepEqual(picks.map(p=>assessRisk(p,tiered.risk).gap),[3,5,6]);
+  const allocations=picks.map(p=>plan(config,[p]).allocation[0]);
+  for (const a of allocations) {
+    assert.equal(a.tier,"统一");
+    assert.equal(a.stressGap,3);
+    assert.equal(a.shares,allocations[0].shares);
+    assert.equal(a.stressLoss,pressureCents(2000,a.shares,3,config.fees,5)/100);
+  }
+  assert.equal(plan(tiered).allocation[0].shares,1100);
+  assert.ok(plan().allocation[0].shares>1100);
+  assert.equal(settingsKey(config),settingsKey(testConfig({highGap:9})));
+  assert.equal(settingsKey(tiered),settingsKey(testConfig({tieredGap:true,fixedGap:4})));
+  assert.notEqual(settingsKey(config),settingsKey(testConfig({fixedGap:4})));
+  assert.match(screenBlock(rec,tiered),/配置已更新/);
+  const legacy=structuredClone(config);
+  delete legacy.risk.fixedGap;
+  delete legacy.risk.tieredGap;
+  assert.equal(settingsKey(archivedSetup(legacy)),settingsKey(tiered));
+  assert.equal(settingsKey(legacy),settingsKey(config));
+  const db=new TradingDatabase(folder());
+  try {
+    const run=setupRun(db,config,{top:[picks[2]]});
+    const id=run.recommendationId;
+    const shares=db.getPlan(id).allocation[0].shares;
+    const order=db.prepareOrder({...input,shares,recommendationId:id},config,quote,now);
+    assert.equal(order.order.check.stressGap,3);
+    const expected=gap=>pressureCents(2000,shares,gap,config.fees,5);
+    assert.equal(exposure(db,config,day,now).riskCents,expected(3));
+    assert.equal(exposure(db,tiered,day,now).riskCents,expected(6));
+    db.confirmOrder(order.order.id,order.confirmationToken,config,now);
+    assert.equal(exposure(db,config,day,now).riskCents,expected(3));
+    assert.equal(exposure(db,testConfig({fixedGap:4}),day,now).riskCents,expected(4));
+  } finally { db.close(); }
+}
 assert.ok(pressureCents(402,1100,6,config.fees,5)<=30000 && pressureCents(402,1200,6,config.fees,5)>30000);
 assert.equal(plan(testConfig({tailFilter:true})).allocation.length,0);
 assert.equal(plan(testConfig({highFilter:true})).allocation.length,0);
