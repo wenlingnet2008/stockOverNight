@@ -1,0 +1,111 @@
+import weights from '../models/weights.json' with {type:'json'};
+import cases from '../models/replay.json' with {type:'json'};
+import stats from '../models/history.json' with {type:'json'};
+import {isoDay,previousTradingDays} from './calendar.js';
+
+export const dates=[...new Set(cases.map(x=>x.date))].sort().reverse();
+export const grid=Array.from({length:229},(_,i)=>{
+  const n=571+i+(i>=120?90:0);
+  return String(Math.floor(n/60)*100+n%60).padStart(4,'0');
+});
+export const historyDay='2026-12-24';
+export function ensure(ok,reason){if(!ok)throw new Error(reason);}
+export function norm(input){
+  const code=String(input).trim().toLowerCase();
+  ensure(/^(?:(?:sh)?60[0135]\d{3}|(?:sz)?(?:00[0123]|30[01])\d{3})$/.test(code),
+    '仅支持沪深主板及创业板六位代码，如 600519、300750');
+  return code.length===8?code:(code[0]==='6'?'sh':'sz')+code;
+}
+export function codes(input){
+  const list=[...new Set(String(input??'').trim().split(/[,，、；;\s]+/).filter(Boolean).map(norm))];
+  ensure(list.length>0&&list.length<=10,'请填写 1 至 10 个不同的股票代码');
+  return list;
+}
+export function modelsFor(date){
+  ensure(isoDay(date)===date,'日期格式应为 YYYY-MM-DD');
+  const models=date>weights.final.group.lastOpen?weights.final:weights[date.slice(0,7)];
+  ensure(models && Object.values(models).every(m=>m.lastOpen<date&&(!m.first||m.first<=date)),'此日期没有可用的事前模型，请选择 2026 年 10 月 8 日起的交易日');
+  return models;
+}
+export function predict(model,x){
+  ensure(x.length===model.features.length && x.slice(3).every(Number.isFinite),'缺少尾盘量价特征');
+  const z=x.map((v,i)=>((v??model.median[i])-model.mean[i])/model.scale[i]);
+  const logits=[0,...model.joint[0]];
+  z.forEach((v,i)=>{for(let j=1;j<=2;j++)logits[j]+=v*model.joint[i+1][j-1];});
+  const max=Math.max(...logits),ex=logits.map(v=>Math.exp(v-max)),sum=ex.reduce((a,b)=>a+b);
+  const deep=ex[2]/sum,down=Math.min(1,(ex[1]+ex[2])/sum);
+  ensure(deep>=0&&deep<=down&&down<=1,'概率计算异常');
+  const [low,high]=model.thresholds.map(p=>p[1]);
+  return {deep,down,scoreRisk:100*deep,level:deep>=high?'高':deep<=low?'低':'中',low,high,n:model.n,lastOpen:model.lastOpen};
+}
+export function assess(date,features){
+  const models=modelsFor(date);
+  return {features,group:predict(models.group,features),strong:predict(models.strong,features),
+    imputed:models.group.features.filter((_,i)=>features[i]==null)};
+}
+export function replay(date=dates[0]){
+  const matches=cases.filter(r=>r.date===date);
+  ensure(matches.length,'该日没有验证候选');
+  return matches.map(({code,name,features,gap,next})=>({code,name,date,next,gap,source:'KLineAPI · 冻结样本',
+    ...assess(date,features),notes:gap==null?['开盘证据冲突，未计入验证']:[]}));
+}
+
+// Count outcomes only after inference. Unknown labels never enter the denominator.
+export function validation(){
+  const rows=dates.flatMap(d=>replay(d));
+  const valid=rows.filter(r=>r.gap!=null);
+  const groups=['低','中','高'].map(level=>{
+    const bucket=valid.filter(r=>r.group.level===level);
+    return {level,n:bucket.length,deep:bucket.filter(r=>r.gap<=-.01).length};
+  });
+  return {total:rows.length,n:valid.length,groups,
+    counts:Object.fromEntries(dates.map(d=>[d,rows.filter(r=>r.date===d).length]))};
+}
+
+export function tail(raw){
+  ensure(Array.isArray(raw)&&raw.length>=229,'缺少截至 14:49 的 229 根分钟线');
+  const bars=raw.slice(0,229);
+  let vol=0,amount=0,recent=0;
+  for(let i=0;i<229;i++){
+    const b=bars[i];
+    ensure(Array.isArray(b)&&b.length===6&&b.every(Number.isFinite)&&b[2]>0&&b[2]<=Math.min(b[0],b[3])
+      &&b[1]>=Math.max(b[0],b[3])&&b[4]>=0&&b[5]>=0&&(!b[4]||b[5]>0),grid[i]+' 分钟价量缺失或有误');
+    vol+=b[4];amount+=b[5];if(i>=214)recent+=b[4];
+  }
+  ensure(vol>0&&amount>0,'盘中无成交，无法评估');
+  const price=bars[228][3],avg=amount/(vol*100);
+  ensure(avg>=Math.min(...bars.map(b=>b[2]))-.05&&avg<=Math.max(...bars.map(b=>b[1]))+.05,'价量单位不符，无法估计均价');
+  return [100*(price/bars[223][3]-1),100*(price/bars[213][3]-1),recent/vol,100*(price/avg-1)];
+}
+
+// Session offsets matter for halts. Never substitute the next available bar for a missing session.
+export function history(code,date,series,calendar={}){
+  const days=previousTradingDays(date,252,calendar).reverse();
+  ensure(days.length===252,'交易日历不足 252 日');
+  const board=code.startsWith('sh')?'沪市主板':code.startsWith('sz30')?'创业板':'深市主板';
+  const base=stats.priors[date]??(date>historyDay?stats.priors[historyDay]:null);
+  ensure(base,'缺该日事前板块基准');
+  const priors=base[board];
+  const n=[0,0],hits=[0,0],byDay=new Map(series.filter(b=>b.date<date).map(b=>[b.date,b]));
+  const prev=byDay.get(days.at(-1));
+  ensure(prev?.c>0,'缺前一交易日的有效日线，无法评估');
+  for(let i=2;i<252;i++){
+    const a=byDay.get(days[i-2]),b=byDay.get(days[i-1]),c=byDay.get(days[i]);
+    if(!(b?.c>0&&c?.o>0)||c.ex)continue;
+    const deep=Number(c.o*100<=b.c*99);
+    if(i>=192){n[0]++;hits[0]+=deep;}
+    if(a?.c>0&&!b.ex&&b.c*100>=a.c*103&&b.c*100<=a.c*106){n[1]++;hits[1]+=deep;}
+  }
+  ensure(n[0]>0,'近 60 日没有可用的开盘记录');
+  const rates=hits.map((v,i)=>(v+20*priors[i])/(n[i]+20));
+  return {rates,counts:n,previous:prev.c,peer:stats.peers[date]??null,frozenPrior:!stats.priors[date]};
+}
+export function scoreBars({code,name,date,raw,series,calendar,source,notes=[]}){
+  const t=tail(raw),h=history(code,date,series,calendar);
+  const price=raw[228][3],pct=100*(Math.round(price*100)/h.previous-1);
+  if(h.frozenPrior)notes.push('板块平滑基准冻结至 2026-12-23');
+  if(pct<2-1e-8||pct>8+1e-8)notes.push('涨幅超出强势股模型的 2%–8% 范围，仅供对照');
+  if(!h.counts[1])notes.push('无相似日，使用板块基准');
+  return {code,name,date,source,price,pct,counts:h.counts,notes,
+    ...assess(date,[...h.rates,h.peer,...t])};
+}
