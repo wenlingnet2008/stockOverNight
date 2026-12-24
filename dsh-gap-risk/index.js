@@ -2,12 +2,13 @@ import {defineTool} from '@deepseek-ai/dsh-tools';
 import Schema from '@deepseek-ai/schemastery';
 import {TypertRemoteService,Remote} from '@deepseek-ai/dsh-typert-protocol';
 // Harness 重启插件时可能保留上版的 ESM 依赖，行情服务与特征计算一起更新。
-import {run,sessionPaths} from './lib/service.js?v=1.0.3';
+import {run,sessionPaths} from './lib/service.js?v=1.0.5';
 
 export const name='gap-risk';
 export const inject=['tools','systemPrompt'];
 function analyze(ctx,root,request){
-  const tencent=ctx.serial ? (...args)=>ctx.serial('overnight-hold/tencent-quote',...args) : undefined;
+  const tencent=request?.provider!=='klineapi' && ctx.serial
+    ? (...args)=>ctx.serial('overnight-hold/tencent-quote',...args) : undefined;
   return run(root,request,new Date(),undefined,tencent);
 }
 export const Config=Schema.object({
@@ -36,11 +37,12 @@ for(const f of initializers)f.call(declaration);
 export function apply(ctx,config={}){
   ctx.inject(['sessions','workingDirectory','typert'],child=>{new GapRisk(child,config);});
   ctx.systemPrompt.section({name:'gap-risk:method',order:6120,
-    text:'用户询问 A 股次日低开风险时使用 gap_risk。风险识别自动联网，腾讯优先，KLineAPI 备用，可能消耗额度。以收盘到下一交易日开盘为口径，down 含所有低开，deep 为低开至少 1%，数值为 0–1。scoreRisk 是 deep 乘 100。group 按 V2 候选假设估计，strong 适用于 14:49 涨幅 2% 至 8% 的股票。先说明信号日及来源。历史回放是研究数据，不能称实时。说明缺失项与填补，不得按分数自动交易。'});
+    text:'用户询问 A 股次日低开风险时使用 gap_risk。默认自动联网，腾讯优先，KLineAPI 备用，可能消耗额度。用户指定行情源时设置 provider，不跨源补取。以收盘到下一交易日开盘为口径，down 含所有低开，deep 为低开至少 1%，数值为 0–1。scoreRisk 是 deep 乘 100。group 按 V2 候选假设估计，strong 适用于 14:49 涨幅 2% 至 8% 的股票。先说明信号日及来源。同类股近 5 日数据来自内置 V2 候选统计，缺失时按模型中位数填补，见 peerRate。历史回放是研究数据，不能称实时。说明缺失项与填补，不得按分数自动交易。'});
   ctx.tools.register(defineTool({
-    name:'gap_risk',description:'低开风险识别。自动联网获取腾讯行情，KLineAPI 备用。返回分组和强势股两套模型的概率、研究分组和训练截止日。仅观察，不下单。',
+    name:'gap_risk',description:'低开风险识别。可选自动、腾讯财经或 KLineAPI。返回分组和强势股两套模型的概率、研究分组和训练截止日。仅观察，不下单。',
     parameters:{
       action:{type:'string',enum:['status','score','replay','candidates'],description:'status 状态，score 识别，replay 历史验证，candidates 只读当日 V2 推荐代码'},
+      provider:{type:'string',enum:['auto','tencent','klineapi'],description:'仅 score 生效。默认 auto 腾讯优先、KLineAPI 备用。tencent 仅腾讯财经当日行情，klineapi 仅 KLineAPI，指定单一来源时不回退。'},
       codes:{type:'string',description:'score 必填，最多十只六位代码，逗号分隔，按 V2 候选假设评估'},
       date:{type:'string',description:'上海信号日 YYYY-MM-DD，默认为当日。replay 默认最近验证日'},
     },

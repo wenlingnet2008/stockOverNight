@@ -9,6 +9,7 @@ export const grid=Array.from({length:229},(_,i)=>{
   return String(Math.floor(n/60)*100+n%60).padStart(4,'0');
 });
 export const historyDay='2026-12-24';
+const peerThrough=Object.keys(stats.peers).sort().at(-1);
 export function ensure(ok,reason){if(!ok)throw new Error(reason);}
 export function norm(input){
   const code=String(input).trim().toLowerCase();
@@ -41,6 +42,8 @@ export function predict(model,x){
 export function assess(date,features){
   const models=modelsFor(date);
   return {features,group:predict(models.group,features),strong:predict(models.strong,features),
+    peerRate:{source:features[2]==null?'训练中位数':'内置 V2 候选统计',through:peerThrough,
+      group:features[2]??models.group.median[2],strong:features[2]??models.strong.median[2]},
     imputed:models.group.features.filter((_,i)=>features[i]==null)};
 }
 export function replay(date=dates[0]){

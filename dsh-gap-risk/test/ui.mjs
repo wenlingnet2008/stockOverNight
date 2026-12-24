@@ -1,5 +1,7 @@
 // Optional development acceptance test using React 18, Playwright and an isolated host adapter.
 import {run} from '../lib/service.js';
+import {grid} from '../lib/score.js';
+import {previousTradingDays} from '../lib/calendar.js';
 import {fileURLToPath} from 'node:url';
 import {mkdirSync,mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -12,7 +14,8 @@ mkdirSync(out,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE_PATH});
 try{
   const page=await browser.newPage({viewport:{width:1200,height:1010},locale:'zh-CN'});
-  const errors=[];
+  const errors=[],calls=[];
+  let stale=false,wrongFeed=false;
   page.setDefaultTimeout(8000);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -22,10 +25,25 @@ try{
     assert.equal(request.online,undefined);
     try{
       const root=request.sessionId==='a'?fileURLToPath(new URL('../../.overnight-hold',import.meta.url)):null;
-      const fake=async(_code,_date,period)=>period==='min1'
-        ?Array.from({length:229},()=>[10,10,10,10,2,2000])
-        :Array.from({length:380},(_,i)=>({date:new Date(Date.parse('2026-12-21')-86400000*i).toISOString().slice(0,10),o:1000,c:1000}));
-      return {ok:true,value:await run(root,request,new Date('2026-12-25T08:00:00Z'),fake)};
+      const history=['score','scoreSelected'].includes(request.action)
+        ?previousTradingDays(request.date,320,{}).map(date=>({date,o:1000,c:1000})):[];
+      const fake=async(_code,_date,period)=>{
+        calls.push('kl:'+period);
+        return period==='min1'?grid.map(()=>[10,10,10,10,2,2000]):history;
+      };
+      const tx=async(_code,_date,period)=>{
+        calls.push('tx:'+period);
+        return period==='min1'
+          ?{date:'20261224',avg_estimated:false,points:grid.map((time,i)=>({time,price:10,cum_vol:2*i+2,avg:10}))}
+          :history.map(({date})=>({date,open:10,close:10,volume:1}));
+      };
+      const value=await run(root,request,new Date('2026-12-24T08:00:00Z'),fake,tx);
+      if(request.action==='status'){
+        value.klineConfigured=true;
+        if(stale){delete value.manualProvider;delete value.serviceVersion;}
+      }
+      if(request.action==='scoreSelected'&&wrongFeed)value.rows[0].dailyProvider='tencent';
+      return {ok:true,value};
     }catch(e){return {ok:false,error:{message:e.message}};}
   });
   await page.setContent('<!doctype html><html lang="zh"><style>body,html,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div></html>');
@@ -50,13 +68,19 @@ try{
   const button=name=>page.getByRole('button',{name,exact:true});
   const workspace=page.getByLabel('工作区');
   await button('历史验证').waitFor();
-  await page.getByText(/自动联网 · 腾讯财经优先/).waitFor();
+  const provider=page.getByLabel('行情源');
+  assert.equal(await provider.inputValue(),'auto');
+  assert.equal(await provider.locator('option').count(),3);
+  await page.getByText(/腾讯财经优先，分时/).waitFor();
   assert.equal(await page.getByRole('checkbox').count(),0);
   assert.doesNotMatch(await page.locator('.gr-page').innerText(),/主库|备用库|补取/);
   assert.equal(await workspace.locator('option').count(),2);
   await button('历史验证').click();
+  assert.equal(await provider.count(),0);
   const rows=page.locator('.gr-item');
   await rows.first().waitFor();
+  await page.getByText(/此前 5 个交易日的 V2 候选/).waitFor();
+  assert.deepEqual(calls,[]);
   assert.equal(await rows.count(),9);
   await page.screenshot({path:join(out,'validation.png')});
   await rows.nth(2).click();
@@ -72,9 +96,42 @@ try{
   await page.setViewportSize({width:1200,height:960});
   await button('风险识别').click();
   await page.getByPlaceholder('600259, 300750').fill('600259');
-  await page.locator('input[type=date]').fill('2026-12-22');
+  await provider.selectOption('tencent');
   await button('识别风险').click();
   await rows.first().waitFor();
+  assert.match(await rows.first().innerText(),/腾讯财经/);
+  assert.deepEqual(calls.splice(0),['tx:min1','tx:day']);
+  await page.getByText(/分组 30.06%，强势 30.03%/).waitFor();
+  await page.screenshot({path:join(out,'tencent.png')});
+  await provider.selectOption('klineapi');
+  assert.equal(await rows.count(),0);
+  await button('识别风险').click();
+  await rows.first().waitFor();
+  assert.deepEqual(calls.splice(0),['kl:min1','kl:day']);
+  await page.getByText(/日线来自 KLineAPI/).waitFor();
+  wrongFeed=true;
+  await button('识别风险').click();
+  await page.getByText(/已丢弃本次结果/).waitFor();
+  assert.equal(await rows.count(),0);
+  assert.deepEqual(calls.splice(0),['kl:min1','kl:day']);
+  wrongFeed=false;
+  await button('识别风险').click();
+  await rows.first().waitFor();
+  assert.deepEqual(calls.splice(0),['kl:min1','kl:day']);
+  for(const width of [1050,861,768,500,390,375,320]){
+    await page.setViewportSize({width,height:960});
+    const overflow=await page.locator('.gr-page').evaluate(el=>[el,...el.querySelectorAll('.gr-card,.gr-inputs')].filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className));
+    assert.deepEqual(overflow,[],width+'px '+overflow);
+  }
+  await page.setViewportSize({width:1200,height:960});
+  await page.locator('input[type=date]').fill('2026-12-22');
+  await provider.selectOption('tencent');
+  assert.ok(await button('识别风险').isDisabled());
+  await page.getByText(/腾讯财经仅支持当日分时/).waitFor();
+  await provider.selectOption('auto');
+  await button('识别风险').click();
+  await rows.first().waitFor();
+  assert.deepEqual(calls.splice(0),['kl:min1','tx:day']);
   assert.match(await rows.first().innerText(),/KLineAPI 联网/);
   await page.screenshot({path:join(out,'score.png')});
   await page.emulateMedia({colorScheme:'dark'});
@@ -83,10 +140,21 @@ try{
   await page.getByPlaceholder('600259, 300750').fill('123');
   await button('识别风险').click();
   await page.getByRole('alert').waitFor();
+  stale=true;
   await workspace.selectOption('Other');
   await button('历史验证').waitFor();
   assert.equal(await page.getByPlaceholder('600259, 300750').inputValue(),'');
   assert.equal(await rows.count(),0);
+  await page.getByPlaceholder('600259, 300750').fill('600259');
+  await provider.selectOption('klineapi');
+  await page.getByText(/当前后台仍是旧版/).waitFor();
+  assert.ok(await button('识别风险').isDisabled());
+  assert.deepEqual(calls,[]);
+  stale=false;
+  await button('重新检测').click();
+  await page.getByText(/识别服务 1.0.5/).waitFor();
+  assert.equal(await provider.inputValue(),'klineapi');
+  assert.ok(await button('识别风险').isEnabled());
   assert.deepEqual(errors,[]);
   console.log('UI checks passed.',out);
 }finally{await browser.close();}

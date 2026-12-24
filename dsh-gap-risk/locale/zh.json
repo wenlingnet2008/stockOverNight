@@ -1,1 +1,1 @@
-{"meta":{"title":"低开风险识别","description":"14:50 评估 A 股次日低开及低开至少 1% 的概率。自动联网，腾讯优先，KLineAPI 备用。支持双模型和历史验证。","detail":"README.md"}}
+{"meta":{"title":"低开风险识别","description":"14:50 评估 A 股次日低开及低开至少 1% 的概率。行情源可选自动、腾讯财经或 KLineAPI。支持双模型和历史验证。","detail":"README.md"}}

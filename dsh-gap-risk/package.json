@@ -1,6 +1,6 @@
 {
   "name": "dsh-gap-risk",
-  "version": "1.0.3",
+  "version": "1.0.5",
   "private": true,
   "type": "module",
   "description": "A 股次日低开风险识别 · 双模型对照与分钟行情回放",

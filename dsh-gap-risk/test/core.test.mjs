@@ -168,6 +168,82 @@ test('only network quotes, automatic Tencent priority and per-feed KLineAPI fall
   assert.ok(offline.rows[0].error && !offline.rows[0].group);
 });
 
+test('manual provider applies to both feeds and never falls back on failure',async()=>{
+  const calls=[];
+  const query=(provider,tx=goodTx,kl=goodKl)=>run('unused',{...manual,provider},now,kl,tx);
+  const goodTx=async(c,d,p)=>{
+    calls.push('tx:'+p);
+    return p==='min1'?minutes:series.map(b=>({date:b.date,open:10,close:10,volume:2}));
+  };
+  const goodKl=async(c,d,p)=>{
+    calls.push('kl:'+p);
+    return p==='min1'?bars:series;
+  };
+  const tx=await query('tencent');
+  assert.equal(tx.provider,'tencent');
+  assert.equal(tx.rows[0].dailySource,'腾讯财经 · 不复权');
+  assert.deepEqual(calls.splice(0),['tx:min1','tx:day']);
+  const kl=await query('klineapi');
+  assert.equal(kl.provider,'klineapi');
+  assert.equal(kl.rows[0].dailySource,'KLineAPI 联网');
+  assert.deepEqual(calls.splice(0),['kl:min1','kl:day']);
+  assert.deepEqual(tx.rows[0].peerRate,kl.rows[0].peerRate);
+  assert.equal(tx.rows[0].peerRate.source,'训练中位数');
+  close(tx.rows[0].peerRate.group,modelsFor(date).group.median[2]);
+  close(tx.rows[0].peerRate.strong,modelsFor(date).strong.median[2]);
+  const noTx=await query('tencent',async()=>undefined);
+  assert.match(noTx.rows[0].error,/启用新版/);
+  const badMinutes=await query('tencent',async()=>({...minutes,avg_estimated:true}));
+  assert.match(badMinutes.rows[0].error,/真实成交均价/);
+  const badDay=await query('tencent',async(c,d,p)=>p==='min1'?minutes:[]);
+  assert.match(badDay.rows[0].error,/前一交易日/);
+  const noKl=await query('klineapi',goodTx,async()=>{throw Error('密钥无效');});
+  assert.match(noKl.rows[0].error,/密钥无效/);
+  await assert.rejects(query('other'),/行情源/);
+  await assert.rejects(query(null),/行情源/);
+  await assert.rejects(run('unused',{...manual,provider:'tencent',date:prior[0]},now,goodKl,goodTx),/当日分时/);
+  await assert.rejects(run('unused',{...manual,provider:'klineapi',date:'2027-01-08'},
+    new Date('2027-01-08T07:00:00Z'),goodKl,goodTx),/交易日历/);
+  assert.deepEqual(calls,[]);
+});
+
+test('manual UI requests require a provider and return both actual sources',async()=>{
+  const status=await run(null,{action:'status'},now);
+  assert.ok(status.manualProvider);
+  assert.equal(status.serviceVersion,JSON.parse(readFileSync(new URL('../package.json',import.meta.url))).version);
+  const calls=[];
+  const query=provider=>run('unused',{...manual,action:'scoreSelected',provider},now,async(c,d,p)=>{
+    calls.push(p);
+    return p==='min1'?bars:series;
+  },async()=>{calls.push('unexpected tencent');});
+  await assert.rejects(query(),/手动识别/);
+  await assert.rejects(query('auto'),/手动识别/);
+  assert.deepEqual(calls,[]);
+  const response=await query('klineapi');
+  assert.equal(response.action,'score');
+  assert.equal(response.provider,'klineapi');
+  assert.equal(response.rows[0].minuteProvider,'klineapi');
+  assert.equal(response.rows[0].dailyProvider,'klineapi');
+  assert.deepEqual(calls,['min1','day']);
+});
+
+test('the five-session peer statistic is shared, frozen, and independent of quote requests',async()=>{
+  const day='2026-12-21',calls=[];
+  const frozen=replay(day);
+  for(const r of frozen){
+    close(r.peerRate.group,0.3003370118284544);
+    close(r.peerRate.strong,r.features[2]);
+    assert.equal(r.peerRate.through,'2026-12-23');
+    assert.equal(r.peerRate.source,'内置 V2 候选统计');
+  }
+  const result=await run('unused',{...manual,date:day,provider:'klineapi'},now,async(c,d,p)=>{
+    calls.push(p);
+    return p==='min1'?bars:series;
+  });
+  assert.deepEqual(result.rows[0].peerRate,frozen[0].peerRate);
+  assert.deepEqual(calls,['min1','day']);
+});
+
 test('preceding sessions, company actions and exact 1% boundary',()=>{
   const h=history('sh600259',date,series);
   const common=history('sh600259',date,series.map(x=>({...x,o:991})));

@@ -1,7 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
-import {dates,modelsFor,replay,validation,scoreBars,tencentTail,ensure,codes,norm} from './score.js?v=1.0.3';
+import {dates,modelsFor,replay,validation,scoreBars,tencentTail,ensure,codes,norm} from './score.js?v=1.0.5';
 import {isoDay,isTradingDay,previousTradingDays} from './calendar.js';
 import {apiKey,request,parseDaily} from './kline.js';
 
@@ -60,23 +60,36 @@ export async function run(root,req={},now=new Date(),fetchBars=request,fetchTenc
     const d=req.date||dates[0];
     return {action,date:d,rows:replay(d),asOf:clock};
   }
-  if(action==='status')return {action,today,asOf:clock,dates,validation:validation(),
-    source:'腾讯财经优先，KLineAPI 备用',mode:'observe-only',online:true,klineConfigured:!!apiKey()};
+  if(action==='status')return {action,today,asOf:clock,dates,validation:validation(),serviceVersion:'1.0.5',manualProvider:true,
+    source:'默认腾讯财经优先，KLineAPI 备用，可指定单一行情源',mode:'observe-only',online:true,klineConfigured:!!apiKey()};
   ensure(root,'请先选择有工作目录的会话');
   if(action==='candidates'){
     const list=latestCodes(join(typeof root==='string'?root:root.state,'overnight.sqlite'),date);
     ensure(list.length,'该日没有可导入的 14:30–14:50 V2 扫描记录，请手动输入股票代码');
     return {action,date,codes:list};
   }
-  ensure(action==='score','不支持此操作');
+  // 独立面板手动选源使用单独的动作。旧服务会拒绝未知动作，不能按默认源取数。
+  ensure(action==='score'||action==='scoreSelected','不支持此操作');
+  const {provider='auto'}=req;
+  ensure(action!=='scoreSelected'||provider!=='auto','手动识别必须指定单一行情源');
+  ensure(['auto','tencent','klineapi'].includes(provider),'行情源必须为 auto、tencent 或 klineapi');
   const list=codes(req.codes);
   ensure(date!==today||clock.slice(11)>='14:50:00','请等待上海时间 14:50，暂不使用未完成分钟');
   modelsFor(date);
-  const calendar=await tradingCalendar(date,fetchTencent);
+  const onlyTencent=provider==='tencent';
+  if(onlyTencent){
+    ensure(date===today,'腾讯财经仅支持当日分时，往日请选择自动或 KLineAPI');
+    ensure(fetchTencent,'腾讯财经接口不可用，请启用新版「隔夜持股」插件');
+  }
+  if(provider==='klineapi'){
+    ensure(isTradingDay(date,{})!=null,'内置交易日历未覆盖该日期，请选择自动模式以通过腾讯指数核对交易日');
+  }
+  const tencentFeed=provider==='klineapi'?undefined:fetchTencent;
+  const calendar=await tradingCalendar(date,tencentFeed);
   ensure(isTradingDay(date,calendar),'所选日期为休市日');
   const days=previousTradingDays(date,252,calendar);
   let limited=false;
-  const backup=async(code,period)=>{
+  const kline=async(code,period)=>{
     ensure(!limited,'因接口受限停止后续 KLineAPI 请求');
     try{return await fetchBars(code,date,period);}
     catch(error){
@@ -89,31 +102,43 @@ export async function run(root,req={},now=new Date(),fetchBars=request,fetchTenc
     try{
       let tencent,raw,series;
       const notes=[];
-      if(date===today && fetchTencent){
-        try{tencent=tencentTail(await fetchTencent(code,date,'min1'),date);}
-        catch{notes.push('腾讯分时不可用，已切换到 KLineAPI');}
-      }
-      if(!tencent)raw=await backup(code,'min1');
-      const source=tencent?'腾讯财经 · 联网':'KLineAPI 联网';
-      let dailySource='腾讯财经 · 不复权';
-      if(fetchTencent){
+      if(date===today && tencentFeed){
         try{
-          const bars=await fetchTencent(code,date,'day');
+          const minutes=await tencentFeed(code,date,'min1');
+          ensure(minutes,'腾讯财经接口不可用，请启用新版「隔夜持股」插件');
+          tencent=tencentTail(minutes,date);
+        }catch(error){
+          if(onlyTencent)throw error;
+          notes.push('腾讯分时不可用，已切换到 KLineAPI');
+        }
+      }
+      if(!tencent)raw=await kline(code,'min1');
+      const minuteProvider=tencent?'tencent':'klineapi';
+      const source=minuteProvider==='tencent'?'腾讯财经 · 联网':'KLineAPI 联网';
+      if(tencentFeed){
+        try{
+          const bars=await tencentFeed(code,date,'day');
+          ensure(Array.isArray(bars),'腾讯日线不可用，请检查「隔夜持股」行情接口');
           const past=parseDaily(bars.map(b=>({...b,vol:b.volume})),date);
           ensure(past.some(b=>b.date===days[0]),'腾讯日线缺前一交易日');
           ensure(bars.length<320 || past.some(b=>b.date<=days.at(-1)),'腾讯日线窗口不足');
           series=past;
-        }catch{notes.push('腾讯日线不可用，已切换到 KLineAPI');}
+        }catch(error){
+          if(onlyTencent)throw error;
+          notes.push('腾讯日线不可用，已切换到 KLineAPI');
+        }
       }
+      const dailyProvider=series?'tencent':'klineapi';
       if(!series){
-        series=await backup(code,'day');
-        dailySource='KLineAPI 联网';
-        notes.push('日线由 KLineAPI 补取，除权与复权口径待核实');
+        series=await kline(code,'day');
+        notes.push('KLineAPI 日线的除权与复权口径待核实');
       }
-      rows.push({...scoreBars({code,date,raw,tencent,series,calendar,source,notes}),dailySource});
+      const dailySource=dailyProvider==='tencent'?'腾讯财经 · 不复权':'KLineAPI 联网';
+      ensure(provider==='auto'||(minuteProvider===provider&&dailyProvider===provider),'返回的行情源与指定来源不符');
+      rows.push({...scoreBars({code,date,raw,tencent,series,calendar,source,notes}),dailySource,minuteProvider,dailyProvider});
     }catch(err){
       rows.push({code,date,error:err.message??'联网识别失败'});
     }
   }
-  return {action,date,asOf:clock,assumption:'分组模型按 V2 候选估计，强势模型适用涨幅为 2% 至 8%',rows};
+  return {action:'score',date,provider,asOf:clock,assumption:'分组模型按 V2 候选估计，强势模型适用涨幅为 2% 至 8%',rows};
 }

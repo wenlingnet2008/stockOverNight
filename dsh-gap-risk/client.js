@@ -6,6 +6,7 @@ window.__ModuleLoader__.load({
     const {createElement:h, useState, useEffect, useRef} = React;
     const NS = 'gapRisk', PANEL = 'gap-risk';
     const labels = ['近 60 日大幅低开率','近 250 日相似日大幅低开率','同类股近 5 日大幅低开率','尾盘 5 分钟涨幅','尾盘 15 分钟涨幅','尾盘 15 分钟成交量占比','成交均价乖离'];
+    const providers = {auto:'自动（腾讯优先）',tencent:'仅腾讯财经',klineapi:'仅 KLineAPI'};
     const pct = (v, places=1) => (v*100).toFixed(places)+'%';
     const signed = v => (v>0?'+':'')+v.toFixed(2)+'%';
     const cls = v => v<0?'gr-fall':v>0?'gr-rise':'';
@@ -39,6 +40,7 @@ window.__ModuleLoader__.load({
         h('small',null,'训练 '+num(model.n)+' 条'));
     }
     function Details({row:r,history}) {
+      const peer=r.peerRate;
       return h('aside',{className:'gr-card gr-detail','aria-label':'个股详情'},
         h('div',{className:'gr-flex gr-title'},
           h('h2',null,(r.name?r.name+'  ':'')+r.code.toUpperCase()),h('small',null,r.source)),
@@ -55,7 +57,10 @@ window.__ModuleLoader__.load({
           const rate=[0,1,2,5].includes(i);
           return h('div',{className:'gr-flex',key:i},
             h('dt',null,labels[i],i<2&&r.counts?h('small',null,' · '+r.counts[i]+' 日'):null),
-            h('dd',{className:rate?'':cls(v)},v==null?'中位数填补':rate?pct(v,2):signed(v)));
+            h('dd',{className:rate?'':cls(v)},v==null?'中位数填补':rate?pct(v,2):signed(v)),
+            i===2&&peer&&h('small',{className:'gr-peer'},
+              v==null?'内置统计截至 '+peer.through+'。本日使用训练中位数，分组 '+pct(peer.group,2)+'，强势 '+pct(peer.strong,2)+'。':
+                '按此前 5 个交易日的 V2 候选及次日开盘结果平滑计算。同一天的股票共用这项内置统计。'));
         })),
         h('small',{className:'gr-origin'},history?'内置历史样本 · 按月冻结模型回放':'分钟来自 '+r.source+' · 日线来自 '+r.dailySource));
     }
@@ -102,6 +107,7 @@ window.__ModuleLoader__.load({
     function Workbench({ctx,sessionId}) {
       const [status,setStatus]=useState(null), [mode,setMode]=useState(sessionId?'score':'replay');
       const [day,setDay]=useState(''), [date,setDate]=useState(''), [input,setInput]=useState('');
+      const [provider,setProvider]=useState('auto');
       const [busy,setBusy]=useState(false);
       const [error,setError]=useState(''), [data,setData]=useState(null);
       const ref=useRef(null);
@@ -116,13 +122,19 @@ window.__ModuleLoader__.load({
           const response=await rpc.call('/api','gapRisk/analyze',{args:{request:{sessionId,...request}}},signal);
           if(signal.aborted)return;
           if(!response.ok)throw Error(response.error?.message||'无法访问低开识别服务');
+          if(request.action==='scoreSelected'){
+            const result=response.value;
+            if(result?.provider!==request.provider||!Array.isArray(result.rows)||
+              result.rows.some(r=>!r.error&&(r.minuteProvider!==request.provider||r.dailyProvider!==request.provider)))
+              throw Error('收到的分时或日线与所选行情源不符，已丢弃本次结果。请重启低开风险识别插件。');
+          }
           accept(response.value);
         } catch(e) {
           if(!signal.aborted)setError(e.message||'请求失败，请重试');
         } finally {if(!signal.aborted)setBusy(false);}
       }
       const load=()=>send({action:'status'},s=>{
-        setDay(s.today);
+        setDay(current=>current||s.today);
         setDate(s.dates.find(d=>s.validation.counts[d]>1)??s.dates[0]);
         setStatus(s);
       });
@@ -136,25 +148,41 @@ window.__ModuleLoader__.load({
       const showError=error&&h('div',{className:'gr-error',role:'alert'},error,
         (!status||review)&&h('button',{className:'gr-link',onClick:status?()=>send({action:'replay',date},setData):load},'重新加载'));
       if(!status)return showError||h('p',{role:'status'},'正在加载风险识别…');
+      const past=day && day<status.today;
+      const outdated=provider!=='auto'&&!status.manualProvider;
+      const blocked=outdated||(provider==='tencent'&&past);
+      const hint=provider==='tencent'
+        ?blocked?'腾讯财经仅支持当日分时，往日请选择自动或 KLineAPI。':'通过「隔夜持股」获取当日分时和日线，不调用 KLineAPI。'
+        :provider==='klineapi'?'分时和日线均使用 KLineAPI，获取失败时不切换来源。'
+        :past?'往日分时使用 KLineAPI，日线优先使用腾讯财经。':'腾讯财经优先，分时或日线不可用时切换至 KLineAPI。';
       return h(React.Fragment,null,
         h('nav',{'aria-label':'分析模式'},[['score','风险识别'],['replay','历史验证']].map(([key,label])=>
           h('button',{key,disabled:busy,'aria-pressed':mode===key,onClick:()=>open(key)},label)),
           h('small',null,review?'离线回放 · 2026 年 10–12 月':'上海时间 · 14:50 起可识别')),
         review?h(Overview,{validation:status.validation,date,setDate,dates:status.dates,busy}):
         !sessionId?h('div',{className:'gr-card gr-pad'},'请先在 Harness 创建有工作目录的会话。历史验证可直接使用。'):
-        h('form',{className:'gr-card gr-pad',onSubmit:e=>{e.preventDefault();send({action:'score',date:day,codes:input},setData);}},
+        h('form',{className:'gr-card gr-pad',onSubmit:e=>{
+          e.preventDefault();
+          if(!blocked&&!busy)send({action:provider==='auto'?'score':'scoreSelected',date:day,codes:input,provider},setData);
+        }},
           h('div',{className:'gr-inputs'},
             h('label',null,'信号日',h('input',{type:'date',required:true,min:'2026-10-08',max:status.today,value:day,
               disabled:busy,onChange:e=>{clear();setDay(e.target.value);}})),
+            h('label',null,'行情源',h('select',{value:provider,disabled:busy,onChange:e=>{clear();setProvider(e.target.value);}},
+              Object.entries(providers).map(([value,label])=>h('option',{key:value,value},label)))),
             h('label',{className:'gr-grow'},'股票代码 · 最多 10 只',
               h('input',{required:true,maxLength:160,placeholder:'600259, 300750',value:input,disabled:busy,
                 onChange:e=>{clear();setInput(e.target.value);}})),
             h('button',{type:'button',disabled:busy||!day,className:'gr-btn',
               onClick:()=>send({action:'candidates',date:day},r=>setInput(r.codes.join(', ')))},'导入 V2 推荐'),
-            h('button',{className:'gr-btn gr-primary',type:'submit',disabled:busy||!input.trim()||!day},busy?'读取中…':'识别风险')),
-          h('div',{className:'gr-flex gr-source'},
-            h('span',null,'自动联网 · 腾讯财经优先，往日分时使用 KLineAPI'),
-            h('span',null,status.klineConfigured?'KLineAPI 备用 · 可能消耗额度':'未配置 KLineAPI · 仅腾讯可用'))),
+            h('button',{className:'gr-btn gr-primary',type:'submit',disabled:busy||blocked||!input.trim()||!day},busy?'读取中…':'识别风险')),
+          h('div',{className:'gr-flex gr-source','aria-live':'polite'},
+            outdated?h('span',{className:'gr-warning',role:'alert'},
+              '当前后台仍是旧版，已阻止取数。请在插件管理中重启「低开风险识别」，必要时完全退出并重新打开 Harness。',
+              h('button',{className:'gr-link',type:'button',disabled:busy,onClick:load},'重新检测')):
+              h('span',{className:blocked?'gr-warning':''},hint),
+            provider!=='tencent'&&h('span',{className:!status.klineConfigured&&(past||provider==='klineapi')?'gr-warning':''},
+              status.klineConfigured?'KLineAPI · 可能消耗额度':'未配置 KLineAPI · 请在宿主设置密钥'))),
         showError,
         busy&&h('div',{role:'status',className:'gr-pad'},review?'正在读取验证样本…':'正在联网获取行情…'),
         !busy&&data&&h(Results,{data}),
@@ -162,7 +190,8 @@ window.__ModuleLoader__.load({
           h('div',{className:'gr-glyph'},h(Icon,{size:27})),h('h2',null,'输入代码，查看次日低开风险'),
           h('p',null,'使用 09:31 至 14:49 的 229 个时点和信号日前的日线。支持沪深主板和创业板。'),
           h('button',{className:'gr-btn',onClick:()=>open('replay')},'查看历史验证样本 →')),
-        h('footer',null,'大幅低开指次日开盘价较信号日正式收盘价下跌至少 1%，属于全部低开。分组模型按 V2 候选估计，强势模型适用于 14:49 涨幅 2% 至 8% 的股票。研究结果仅供观察。'));
+        h('footer',null,'大幅低开指次日开盘价较信号日正式收盘价下跌至少 1%，属于全部低开。分组模型按 V2 候选估计，强势模型适用于 14:49 涨幅 2% 至 8% 的股票。研究结果仅供观察。',
+          ' · 识别服务 '+(status.serviceVersion??'旧版')));
     }
 
     function Page({ctx}) {
@@ -212,7 +241,7 @@ window.__ModuleLoader__.load({
     .gr-page h2{font-size:16px;font-weight:650}
     .gr-page small,.gr-page footer,.gr-legend,.gr-bound,.gr-page nav small{font-size:12px;font-weight:400;color:var(--muted)}
     .gr-work{width:100%;max-width:1224px;margin:auto;padding:26px 28px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
-    .gr-flex,.gr-brand,.gr-inputs,.gr-stats,.gr-prob,.gr-page nav,.gr-review{display:flex;align-items:center;gap:10px}
+    .gr-flex,.gr-brand,.gr-stats,.gr-prob,.gr-page nav,.gr-review{display:flex;align-items:center;gap:10px}
     .gr-flex,.gr-prob{justify-content:space-between;flex-wrap:wrap}
     .gr-logo,.gr-glyph{display:grid;place-items:center;width:40px;height:40px;border-radius:11px;background:#0a3444;color:#82edd4}
     .gr-brand span,.gr-grade{border-radius:5px;font-size:12px;padding:2px 7px;font-weight:500;background:var(--soft);color:var(--accent);white-space:nowrap}
@@ -229,13 +258,15 @@ window.__ModuleLoader__.load({
     }
     .gr-page header select{max-width:min(100%,340px);text-overflow:ellipsis;font-size:13px;height:34px;color:var(--muted)}
     .gr-page label :is(input,select){margin-top:6px;width:100%}
-    .gr-inputs{align-items:end;flex-wrap:wrap}
-    .gr-grow{flex:1 1 210px;min-width:0}
+    .gr-inputs{display:grid;align-items:end;grid-template-columns:158px 160px minmax(0,1fr) auto auto;gap:10px}
+    .gr-inputs label{min-width:0}
     .gr-page .gr-btn{font-weight:550;color:var(--accent);padding-inline:16px}
     .gr-page .gr-btn:hover:not(:disabled),.gr-item:hover{background:var(--base)}
     .gr-page .gr-primary,.gr-page .gr-primary:hover:not(:disabled){background:#00695f;border-color:#00695f;color:white;padding-inline:21px}
     .gr-page .gr-primary:hover:not(:disabled){background:#00584e}
     .gr-source{flex-wrap:wrap;margin-top:15px;font-size:12px;color:var(--muted)}
+    .gr-warning{color:var(--warn)}
+    .gr-peer{flex-basis:100%;line-height:1.5}
     .gr-page .gr-link{font-size:12px;font-weight:600;color:var(--accent);margin-left:9px}
     .gr-page .gr-link:hover{text-decoration:underline}
     .gr-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:52px 18px}
@@ -290,6 +321,10 @@ window.__ModuleLoader__.load({
       .gr-stats strong{font-size:18px}
       .gr-review,.gr-review-body{gap:16px;padding-left:16px}
     }
+    @container(max-width:860px){
+      .gr-inputs{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .gr-grow{grid-column:1/-1}
+    }
     @container(max-width:760px){
       .gr-review{align-items:stretch;flex-direction:column}
       .gr-review-body{border:0;padding-left:0}
@@ -297,7 +332,6 @@ window.__ModuleLoader__.load({
       .gr-page .gr-review select{width:auto;margin:0}
       .gr-page header select{max-width:min(100%,250px)}
       .gr-page nav{gap:16px}
-      .gr-grow{flex-basis:50%}
     }
     @container(max-width:525px){
       .gr-work{padding:14px 10px}
@@ -307,8 +341,7 @@ window.__ModuleLoader__.load({
       .gr-page .gr-row{padding:10px;font-size:13px;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:3px}
       .gr-page .gr-heading{font-size:11px}
       .gr-item span:nth-child(2){flex-direction:column;align-items:end;gap:2px}
-      .gr-inputs label{flex:1 1 100%}
-      .gr-inputs button{flex:auto}
+      .gr-inputs .gr-btn{padding-inline:8px}
       .gr-stats{display:grid;grid-template-columns:repeat(3,1fr)}
       .gr-stats>div{flex-direction:column;gap:0}
       .gr-page .gr-detail{padding-inline:12px}
@@ -318,6 +351,9 @@ window.__ModuleLoader__.load({
       .gr-bound{font-size:11px}
       .gr-grade{font-size:11px;padding:2px 5px}
       .gr-title{padding:14px}
+    }
+    @container(max-width:380px){
+      .gr-inputs label{grid-column:1/-1}
     }`;
     return {
       inject:['slots','locale','layout','sessions','uiSession','connection'],
