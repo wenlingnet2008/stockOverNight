@@ -128,15 +128,23 @@ assert.match(text(home),/低开风险 · 14:50 评估/);
 assert.ok(!calls.some(c=>c.endpoint==="gapRisk/analyze"));
 const originalNow=Date.now;
 Date.now=()=>NativeDate.parse("2026-12-11T06:51:00Z");
-let gapRequest;
+let gapRequest, gapLevel="高";
 ctx.connection.rpc.call=async(channel,endpoint,payload)=>{
   gapRequest={channel,endpoint,...payload.args.request};
-  return {ok:true,value:{date:"2026-12-11",rows:[{date:"2026-12-11",code:"sz300001",source:"腾讯财经 · 联网",group:{level:"高",deep:0.339}}]}};
+  return {ok:true,value:{date:"2026-12-11",rows:[{date:"2026-12-11",code:"sz300001",source:"腾讯财经 · 联网",group:{level:gapLevel,deep:0.339}}]}};
 };
 await runScreenEffects();
 assert.deepEqual(gapRequest,{channel:"/api",endpoint:"gapRisk/analyze",sessionId:"session-stock",action:"score",date:"2026-12-11",codes:"300001"});
 assert.match(text(home),/分时来源 · 腾讯财经 · 联网/);
 assert.match(text(home),/大幅低开 33.9% · 高风险/);
+const reminderTone=label=>nodes(home,n=>n.type==="span"&&text(n)===label)[0]?.props.className;
+assert.equal(reminderTone("高风险 1 只"),"wb-badge gap-high");
+for (const [level,tone] of [["高","gap-high"],["中","gap-medium"],["低","gap-low"]]) {
+  gapLevel=level;
+  await runScreenEffects();
+  assert.equal(reminderTone("大幅低开 33.9% · "+level+"风险"),"wb-badge "+tone);
+  if (level !== "高") assert.equal(reminderTone("高风险 0 只"),"wb-badge neutral");
+}
 assert.deepEqual(data.getSnapshot().selected,beforeReminder,"提醒不改变候选、评分、排名或计划");
 ctx.connection.rpc.call=async()=>({ok:true,value:{date:"2026-12-11",rows:[
   {date:"2026-12-11",code:"sz300001",error:"KLineAPI 连接失败，请检查网络后重试"}
@@ -145,6 +153,7 @@ await runScreenEffects();
 assert.match(text(home),/KLineAPI 连接失败/);
 assert.doesNotMatch(text(home),/腾讯联网补取|本地行情/);
 assert.match(text(nodes(home,n=>n.type==="tr"&&text(n).includes("300001"))[0]),/低开风险 · 未评估/);
+assert.equal(reminderTone("低开风险 · 未评估"),"wb-badge neutral");
 assert.doesNotMatch(text(home),/33.9%/);
 ctx.connection.rpc.call=async()=>({ok:false,error:{message:"service unavailable"}});
 await runScreenEffects();

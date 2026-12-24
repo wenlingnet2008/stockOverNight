@@ -1,3 +1,4 @@
+import manifest from "./package.json" with {type:"json"};
 import {capture,withAccount,buildSavedPlan} from "./lib/archive.js";
 /**
  * dsh-overnight-hold：隔夜持股量化策略插件。
@@ -27,7 +28,7 @@ export const name = "overnight-hold";
 export const inject = ["tools", "systemPrompt", "userQuestions"];
 export { Config };
 
-const VERSION = "0.8.13";
+const VERSION = manifest.version;
 function checkedDate(value) {
   const date = value ?? shanghaiDate();
   const timestamp = typeof date === "string" ? Date.parse(date + "T00:00:00Z") : NaN;

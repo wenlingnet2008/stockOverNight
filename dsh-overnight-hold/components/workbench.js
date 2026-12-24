@@ -791,6 +791,7 @@ export function createWorkbench(React, services) {
   }
   // 低开提醒只存在于当前候选榜，按代码匹配，保持原始推荐和计划不变。
   const gapCode = code => String(code).replace(/^(sh|sz)/i, '');
+  const gapTone = { 高: 'gap-high', 中: 'gap-medium', 低: 'gap-low' };
   function useGapRisk(data, tradeDate, top) {
     const [result, setResult] = React.useState(null);
     const [revision, refresh] = React.useState(0);
@@ -837,11 +838,12 @@ export function createWorkbench(React, services) {
     const high = rows && [...rows.values()].filter(row => row.group.level === '高').length;
     const reasons = new Set(result?.missing?.values());
     const sources = [...new Set(Array.from(rows?.values() ?? [], r => r.source).filter(Boolean))];
-    const summary = top.length && tradeDate ? h('div', { className:'wb-notice wb-between' + (high || (rows && rows.size < top.length) ? '' : ' info') },
+    const summary = top.length && tradeDate ? h('div', { className:'wb-notice wb-between info' },
       h('div', { className:'wb-row', role:'status' },
         h('strong', null, '次日低开风险'),
         !rows ? (result?.waiting ? '上海时间 14:50 自动评估' : '正在联网获取行情…') :
-          rows.size ? h(Badge, {tone: high ? 'warning' : 'neutral'}, '已评估 ', rows.size, ' 只 · 高风险 ', high, ' 只') : null,
+          rows.size ? h('span', null, '已评估 ', rows.size, ' 只') : null,
+        rows?.size ? h(Badge, {tone: high ? gapTone.高 : 'neutral'}, '高风险 ', high, ' 只') : null,
         rows && rows.size < top.length ? h('span', null, '未评估 ', top.length - rows.size, ' 只 · ',
           result.reason || (reasons.size === 1 ? [...reasons][0] : '请检查网络、数据权限和代码支持范围')) : null,
         sources.length ? h('span', null, '分时来源 · ', sources.join(' / ')) : null,
@@ -853,7 +855,7 @@ export function createWorkbench(React, services) {
         h(Badge, {tone:'neutral'}, rows ? '低开风险 · 未评估' : result?.waiting ? '低开风险 · 14:50 评估' : '低开风险 · 读取中'));
       const {level, deep} = row.group;
       return h('div', {title: [row.source, row.dailySource, '截至 ' + tradeDate + ' 14:49', '分组模型'].filter(Boolean).join(' · ')},
-        h(Badge, {tone: level === '高' ? 'warning' : 'neutral'}, '大幅低开 ', number(deep * 100, 1), '% · ', level, '风险'),
+        h(Badge, {tone: gapTone[level]}, '大幅低开 ', number(deep * 100, 1), '% · ', level, '风险'),
         row.imputed?.length ? h('span', {className:'wb-small wb-muted', title:row.imputed.join('、')}, ' 含填补值') : null);
     };
     return {summary, badge};

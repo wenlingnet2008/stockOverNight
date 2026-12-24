@@ -1,4 +1,5 @@
 /** 八步法筛选 + 隔夜动态仓位、相关性分散与费用计算，纯函数。 */
+import manifest from "../package.json" with {type:"json"};
 import { DEFAULT_RISK, assessRisk, incomplete, feeCents, riskConfig } from "./risk.js";
 import { budgetLimits, sizeLots } from "./sizing.js";
 import { BOARD_PRESETS, DEFAULT_STRATEGY_PARAMS, pearsonCorrelation, round } from "./strategy.js";
@@ -201,7 +202,7 @@ export function buildPlan({ picks, params, capital, tradeDate, marketRegime = nu
   return {
     tradeDate,
     generatedAt: new Date().toISOString(),
-    engine: `overnight-hold/0.8.13-${isV2 ? "v2" : "v1"}`,
+    engine: `overnight-hold/${manifest.version}-${isV2 ? "v2" : "v1"}`,
     scoringVersion: isV2 ? "v2" : "v1",
     capital,
     baseBudget: round(baseBudget, 2),

@@ -2,6 +2,7 @@
  * 交易日志与复盘统计：写入、读取、按先进先出配对已平仓交易。
  * 日志是 JSONL，一行一笔成交，追加写入不重排历史。
  */
+import manifest from "../package.json" with {type:"json"};
 import { join } from "node:path";
 import { appendJsonl, ensureDir, readJsonl } from "./store.js";
 import { estimateBuyFees, estimateSellFees } from "./engine.js";
@@ -143,7 +144,7 @@ export function summarizeJournal(stateDir, params) {
     : null;
 
   return {
-    engine: "overnight-hold/0.8.13",
+    engine: `overnight-hold/${manifest.version}`,
     entries: rows.length,
     skippedLines: skipped,
     closedTrades: closed.length,

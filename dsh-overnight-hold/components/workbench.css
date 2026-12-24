@@ -234,6 +234,10 @@
 .wb-badge.account{border-radius:var(--radius-full);background:var(--t-card-subtle);border:1px solid var(--wb-border-strong);color:var(--t-on-surface-variant);padding:3px 10px}
 .wb-badge.plan{padding:1px 6px;font-size:11px;line-height:16px;background:var(--wb-mint-soft);color:var(--t-primary);border:1px solid var(--wb-mint-border)}
 .wb-badge.neutral{background:var(--t-track);color:var(--t-on-surface-variant)}
+.wb-badge.gap-high{--gap-dot:light-dark(#dc2626,#ff7474);background:light-dark(#fee2e2,#501d24);color:light-dark(#a41515,#ffb4b4)}
+.wb-badge.gap-medium{--gap-dot:light-dark(#eab308,#facc15);background:light-dark(#fef3af,#443807);color:light-dark(#725400,#ffe568)}
+.wb-badge.gap-low{--gap-dot:light-dark(#16a34a,#4ade80);background:light-dark(#dcfce7,#123b26);color:light-dark(#106534,#86efac)}
+.wb-badge:is(.gap-high,.gap-medium,.gap-low)::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gap-dot)}
 
 /* Notices */
 .wb-notice{padding:10px 14px;border:1px solid var(--wb-border);border-radius:var(--radius-md);background:var(--t-warning-container);color:var(--t-on-warning-container);font-size:var(--body-sm-size);line-height:var(--body-sm-line)}
