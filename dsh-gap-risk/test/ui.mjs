@@ -15,7 +15,7 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.BR
 try{
   const page=await browser.newPage({viewport:{width:1200,height:1010},locale:'zh-CN'});
   const errors=[],calls=[];
-  let stale=false,wrongFeed=false;
+  let stale=false,wrongFeed=false,oldModel=false;
   page.setDefaultTimeout(8000);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -40,6 +40,7 @@ try{
       const value=await run(root,request,new Date('2026-12-24T08:00:00Z'),fake,tx);
       if(request.action==='status'){
         value.klineConfigured=true;
+        if(oldModel)delete value.modelName;
         if(stale){delete value.manualProvider;delete value.serviceVersion;}
       }
       if(request.action==='scoreSelected'&&wrongFeed)value.rows[0].dailyProvider='tencent';
@@ -82,6 +83,11 @@ try{
   await page.getByText(/此前 5 个交易日的 V2 候选/).waitFor();
   assert.deepEqual(calls,[]);
   assert.equal(await rows.count(),9);
+  assert.equal(await page.locator('.gr-detail dt').count(),10);
+  await page.getByText('M1 分组模型',{exact:true}).waitFor();
+  await page.getByText('M1 强势模型',{exact:true}).waitFor();
+  await page.getByText('近 5 日动量',{exact:true}).waitFor();
+  assert.equal(await page.locator('.gr-stats').count(),2);
   await page.screenshot({path:join(out,'validation.png')});
   await rows.nth(2).click();
   assert.equal(await rows.nth(2).getAttribute('aria-pressed'),'true');
@@ -152,9 +158,16 @@ try{
   assert.deepEqual(calls,[]);
   stale=false;
   await button('重新检测').click();
-  await page.getByText(/识别服务 1.0.5/).waitFor();
+  await page.getByText(/识别服务 1.1.0/).waitFor();
   assert.equal(await provider.inputValue(),'klineapi');
   assert.ok(await button('识别风险').isEnabled());
+  oldModel=true;
+  await workspace.selectOption('stockOverNight');
+  await page.getByText(/当前后台仍是旧版/).waitFor();
+  assert.equal(await button('识别风险').count(),0);
+  oldModel=false;
+  await button('重新加载').click();
+  await button('风险识别').waitFor();
   assert.deepEqual(errors,[]);
   console.log('UI checks passed.',out);
 }finally{await browser.close();}

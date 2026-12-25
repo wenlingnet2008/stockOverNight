@@ -1,8 +1,10 @@
-import weights from '../models/weights.json' with {type:'json'};
-import cases from '../models/replay.json' with {type:'json'};
-import stats from '../models/history.json' with {type:'json'};
+import weights from '../models/weights.json?v=1.1.0' with {type:'json'};
+import cases from '../models/replay.json?v=1.1.0' with {type:'json'};
+import stats from '../models/history.json?v=1.1.0' with {type:'json'};
 import {isoDay,previousTradingDays} from './calendar.js';
 
+export const modelName=weights.final.group.name;
+const featureOrder=['60日大幅低开率','相似250日大幅低开率','同类5日大幅低开率','尾盘5分钟涨幅','尾盘15分钟涨幅','尾盘量占比','均价乖离','日波动20','缺口波动20','动量5'];
 export const dates=[...new Set(cases.map(x=>x.date))].sort().reverse();
 export const grid=Array.from({length:229},(_,i)=>{
   const n=571+i+(i>=120?90:0);
@@ -25,11 +27,15 @@ export function codes(input){
 export function modelsFor(date){
   ensure(isoDay(date)===date,'日期格式应为 YYYY-MM-DD');
   const models=date>weights.final.group.lastOpen?weights.final:weights[date.slice(0,7)];
-  ensure(models && Object.values(models).every(m=>m.lastOpen<date&&(!m.first||m.first<=date)),'此日期没有可用的事前模型，请选择 2026 年 10 月 8 日起的交易日');
+  ensure(models && Object.values(models).every(m=>m.lastOpen<date&&(!m.bandDate||m.bandDate<=date)),'此日期没有可用的事前模型，请选择 2026 年 10 月 8 日起的交易日');
+  ensure([models.group,models.strong].every(m=>m?.name==='M1'&&m.training==='klineapi-v3-m1'&&
+    m.features.length===featureOrder.length&&featureOrder.every((f,i)=>f===m.features[i])),
+    'M1 模型文件不匹配，请重新加载完整插件');
   return models;
 }
 export function predict(model,x){
-  ensure(x.length===model.features.length && x.slice(3).every(Number.isFinite),'缺少尾盘量价特征');
+  ensure(x.length===model.features.length&&x.every(v=>v===null||Number.isFinite(v)),'M1 输入特征缺失或格式错误');
+  ensure(x.slice(3,7).every(Number.isFinite),'缺少尾盘量价特征');
   const z=x.map((v,i)=>((v??model.median[i])-model.mean[i])/model.scale[i]);
   const logits=[0,...model.joint[0]];
   z.forEach((v,i)=>{for(let j=1;j<=2;j++)logits[j]+=v*model.joint[i+1][j-1];});
@@ -41,7 +47,7 @@ export function predict(model,x){
 }
 export function assess(date,features){
   const models=modelsFor(date);
-  return {features,group:predict(models.group,features),strong:predict(models.strong,features),
+  return {modelName,features,group:predict(models.group,features),strong:predict(models.strong,features),
     peerRate:{source:features[2]==null?'训练中位数':'内置 V2 候选统计',through:peerThrough,
       group:features[2]??models.group.median[2],strong:features[2]??models.strong.median[2]},
     imputed:models.group.features.filter((_,i)=>features[i]==null)};
@@ -57,11 +63,11 @@ export function replay(date=dates[0]){
 export function validation(){
   const rows=dates.flatMap(d=>replay(d));
   const valid=rows.filter(r=>r.gap!=null);
-  const groups=['低','中','高'].map(level=>{
-    const bucket=valid.filter(r=>r.group.level===level);
+  const summarize=arm=>['低','中','高'].map(level=>{
+    const bucket=valid.filter(r=>r[arm].level===level);
     return {level,n:bucket.length,deep:bucket.filter(r=>r.gap<=-.01).length};
   });
-  return {total:rows.length,n:valid.length,groups,
+  return {total:rows.length,n:valid.length,groups:summarize('group'),strongGroups:summarize('strong'),
     counts:Object.fromEntries(dates.map(d=>[d,rows.filter(r=>r.date===d).length]))};
 }
 
@@ -79,6 +85,28 @@ export function tail(raw){
   const price=bars[228][3],avg=amount/(vol*100);
   ensure(avg>=Math.min(...bars.map(b=>b[2]))-.05&&avg<=Math.max(...bars.map(b=>b[1]))+.05,'价量单位不符，无法估计均价');
   return [100*(price/bars[223][3]-1),100*(price/bars[213][3]-1),recent/vol,100*(price/avg-1)];
+}
+
+// parseDaily has already dropped sessions without volume. Keep their slots in
+// the exchange calendar so neither returns nor momentum can bridge a halt.
+function dailyFeatures(days,byDay){
+  const closes=[],gaps=[];
+  let consecutive=0;
+  const valid=b=>b?.o>0&&b.c>0&&!b.ex;
+  for(let i=days.length-20;i<days.length;i++){
+    const prev=byDay.get(days[i-1]),bar=byDay.get(days[i]);
+    if(!valid(prev)||!valid(bar)){consecutive=0;continue;}
+    closes.push(bar.c/prev.c-1);
+    gaps.push(bar.o/prev.c-1);
+    consecutive++;
+  }
+  function volatility(xs){
+    if(xs.length<10)return null;
+    const mean=xs.reduce((a,b)=>a+b,0)/xs.length;
+    return Math.sqrt(xs.reduce((a,b)=>a+(b-mean)**2,0)/xs.length);
+  }
+  const momentum=consecutive>=5?byDay.get(days.at(-1)).c/byDay.get(days.at(-6)).c-1:null;
+  return [volatility(closes),volatility(gaps),momentum];
 }
 
 // Session offsets matter for halts. Never substitute the next available bar for a missing session.
@@ -101,7 +129,7 @@ export function history(code,date,series,calendar={}){
   }
   ensure(n[0]>0,'近 60 日没有可用的开盘记录');
   const rates=hits.map((v,i)=>(v+20*priors[i])/(n[i]+20));
-  return {rates,counts:n,previous:prev.c,peer:stats.peers[date]??null,frozenPrior:!stats.priors[date]};
+  return {rates,daily:dailyFeatures(days,byDay),counts:n,previous:prev.c,peer:stats.peers[date]??null,frozenPrior:!stats.priors[date]};
 }
 // 腾讯分时给出累计手数和成交均价，直接计算四项特征，避免反推分钟 OHLC。
 export function tencentTail(minutes,date){
@@ -133,5 +161,5 @@ export function scoreBars({code,name,date,raw,tencent,series,calendar,source,not
   if(pct<2-1e-8||pct>8+1e-8)notes.push('涨幅超出强势股模型的 2%–8% 范围，仅供对照');
   if(!h.counts[1])notes.push('无相似日，使用板块基准');
   return {code,name,date,source,price,pct,counts:h.counts,notes,
-    ...assess(date,[...h.rates,h.peer,...t])};
+    ...assess(date,[...h.rates,h.peer,...t,...h.daily])};
 }

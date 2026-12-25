@@ -21,6 +21,9 @@ assert.equal(service.typertRemote.namespace,'gapRisk');
 assert.deepEqual(remoteMethods(service).map(m=>m.method),['analyze']);
 const req={action:'replay',date:'2026-12-22'};
 const toolResult=await definitions[0].execute(req,{agent:{session:{header:{cwd:root}}}});
+assert.equal(toolResult.modelName,'M1');
+assert.equal(toolResult.features.length,10);
+assert.equal(toolResult.rows[0].features.length,10);
 assert.equal(toolResult.rows[0].code,'sh600259');
 const analyze=(principal,request)=>GapRisk.prototype.analyze.call({
   config:{},ctx:{invocation:{peer:{principal:{kind:principal}}},sessions:{get:id=>id==='test'?{header:{cwd:root}}:undefined},

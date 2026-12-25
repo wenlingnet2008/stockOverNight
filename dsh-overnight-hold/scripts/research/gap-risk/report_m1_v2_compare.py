@@ -1,4 +1,4 @@
-"""Build an offline HTML comparison of the current V2 and research M1 models."""
+"""Build an offline HTML comparison of the frozen V2 and M1 models."""
 import json
 from html import escape
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 OUT = ROOT / "outputs/gap-risk/v3-m1-m2"
-PLUGIN = ROOT / "dsh-gap-risk"
+V2 = ROOT / "outputs/gap-risk/klineapi-v2/models"
 
 
 def read_csv(path):
@@ -20,7 +20,7 @@ def load(path):
 
 
 def model_summary():
-    current = load(PLUGIN / "models/weights.json")["final"]
+    current = {"group": load(V2 / "分组模型.json"), "strong": load(V2 / "强势模型.json")}
     m1 = {
         "group": load(OUT / "models/M1分组.json"),
         "strong": load(OUT / "models/M1强势.json"),
@@ -65,7 +65,7 @@ PAGE = r"""<!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>低开风险 · M1 与当前模型历史验证及参数</title>
+<title>低开风险 · M1 与 V2 历史验证及参数</title>
 <style>
 :root{color-scheme:light;--ink:#17313c;--muted:#5a737c;--line:#dce7e8;--paper:#fff;--bg:#f3f8f8;--teal:#087d71;--blue:#3d6ea8;--orange:#d87325;--red:#b94848;--soft:#e8f5f2}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
@@ -83,8 +83,8 @@ footer{color:var(--muted);font-size:12px;padding:0 5px}.pair{color:var(--muted);
 </style>
 <main>
 <header><small>次日低开风险 / 历史验证与参数对比 / 研究快照 __SNAPSHOT__</small>
-<h1>M1 与当前 V2 模型对比</h1>
-<p>同一批 2026 年 10–12 月 KLineAPI 候选上，对照当前插件 V2 分组、V2 强势和加入三项日线特征后的 M1 两个模型。报告只展示研究结果，不替换插件模型。</p></header>
+<h1>M1 与原 V2 模型对比</h1>
+<p>同一批 2026 年 10–12 月 KLineAPI 候选上，对照原插件 V2 分组、V2 强势和加入三项日线特征后的 M1 两个模型。历史回放使用当月事前冻结的权重。</p></header>
 <section>
 <div class="controls">
 <label>预测目标<select id="event"><option value="大幅低开">大幅低开（≥1%）</option><option value="低开">全部低开</option></select></label>
@@ -105,14 +105,14 @@ footer{color:var(--muted);font-size:12px;padding:0 5px}.pair{color:var(--muted);
 <div class="params"><div class="card"><div id="paramChart" class="chart"></div></div><div id="paramSide" class="param-side"></div></div>
 <div id="paramTable" class="scroll" style="margin-top:14px"></div>
 </section>
-<section><h2>4. 结论与边界</h2><div class="notice">M1 强势模型在本次开发验证期的 AUC 为 0.7240、Brier 为 0.21431，优于当前 V2 强势模型的 0.6696 和 0.22008。M1 分组模型的 AUC 为 0.7002、Brier 为 0.22150，优于当前 V2 分组模型的 0.6524 和 0.22916。两组 Brier 差值的 95% 区间都仍包含零，因此这是一项研究优势，尚不能视为已经通过前瞻验证。</div><p class="hint">原策略买入子集只有 21 笔、3 次大幅低开。10–12 月数据已用于开发观察，不能当作完全盲测。M1 模型目前仍在研究目录，正式插件继续使用 V2。</p></section>
+<section><h2>4. 结论与边界</h2><div class="notice">M1 强势模型在本次开发验证期的 AUC 为 0.7240、Brier 为 0.21431，优于原 V2 强势模型的 0.6696 和 0.22008。M1 分组模型的 AUC 为 0.7002、Brier 为 0.22150，优于原 V2 分组模型的 0.6524 和 0.22916。两组 Brier 差值的 95% 区间都仍包含零，因此这是一项研究优势，尚不能视为已经通过前瞻验证。</div><p class="hint">原策略买入子集只有 21 笔、3 次大幅低开。10–12 月数据已用于开发观察，不能当作完全盲测。插件 1.1.0 起使用 M1，历史对照保留 V2 冻结参数。</p></section>
 <footer>标签与分钟特征来自 KLineAPI 主数据库，日线特征来自腾讯不复权日线。大幅低开按整数分比较，次日开盘价恰好低于等于信号日收盘价的 99% 计入。数据快照 __SNAPSHOT__。</footer>
 </main>
 <script>
 const data=__DATA__;
 const names=['V2分组','M1分组','V2强势','M1强势'];
 const colors={'V2分组':'#3d6ea8','M1分组':'#087d71','V2强势':'#d87325','M1强势':'#b94848'};
-const labels={'V2分组':'当前 V2 分组','M1分组':'M1 分组','V2强势':'当前 V2 强势','M1强势':'M1 强势'};
+const labels={'V2分组':'原 V2 分组','M1分组':'M1 分组','V2强势':'原 V2 强势','M1强势':'M1 强势'};
 const featureNames={'日波动20':'日波动20','缺口波动20':'缺口波动20','动量5':'动量5'};
 const $=id=>document.getElementById(id),pct=x=>(100*Number(x)).toFixed(2)+'%',num=(x,n=4)=>x==null||x===''?'—':Number(x).toFixed(n),count=x=>Number(x).toLocaleString('zh-CN');
 const metric=(model,event,scope,period='合计')=>data.metrics.find(r=>r.模型===model&&r.目标===event&&r.范围===scope&&r.期间===period);
@@ -149,12 +149,13 @@ function render(){
  let ms='<svg viewBox="0 0 '+w+' '+h+'">';
  [0,.1,.2,.3].forEach(v=>{const y=top+ih*(1-v/maxMonth);ms+='<line x1="'+left+'" y1="'+y+'" x2="'+(w-right)+'" y2="'+y+'" stroke="#e5eeee"/><text x="'+(left-7)+'" y="'+(y+4)+'" text-anchor="end" fill="#80969b" font-size="10">'+v.toFixed(2)+'</text>'});
  ['2026-10','2026-11','2026-12'].forEach((m,i)=>{const x=left+(i+.5)*iw/3;names.forEach((n,j)=>{const r=monthly.find(z=>z.期间===m&&z.模型===n),v=Number(r?.Brier||0),bh=ih*v/maxMonth;ms+='<rect x="'+(x-35+j*18)+'" y="'+(top+ih-bh)+'" width="14" height="'+bh+'" rx="2" fill="'+colors[n]+'"/>'});ms+='<text x="'+x+'" y="'+(h-17)+'" text-anchor="middle" fill="#536d75" font-size="11">'+m.slice(5)+'</text>'});ms+='</svg>';$('monthChart').innerHTML=ms;
- const cal=data.calibration.filter(r=>r.模型===($('arm').value==='group'?'M1分组':'M1强势')&&r.目标===event&&r.范围===scope);
- const calV=data.calibration.filter(r=>r.模型===($('arm').value==='group'?'V2分组':'V2强势')&&r.目标===event&&r.范围===scope);
+ const cal=data.calibration.filter(r=>r.期间==='合计'&&r.模型===($('arm').value==='group'?'M1分组':'M1强势')&&r.目标===event&&r.范围===scope);
+ const calV=data.calibration.filter(r=>r.期间==='合计'&&r.模型===($('arm').value==='group'?'V2分组':'V2强势')&&r.目标===event&&r.范围===scope);
  let cs='<svg viewBox="0 0 620 220">';['低','中','高'].forEach((g,i)=>{const x=95+i*180,v=cal.find(r=>r.组别===g),b=calV.find(r=>r.组别===g);if(!v)return;cs+='<text x="'+x+'" y="20" text-anchor="middle" fill="#536d75" font-size="12">'+g+'风险</text>';[['V2',b,'#3d6ea8'],['M1',v,'#087d71']].forEach((a,j)=>{const pred=Number(a[1]?.预测均值||0),actual=Number(a[1]?.实际率||0);cs+='<text x="'+(x-55+j*94)+'" y="48" text-anchor="middle" fill="'+a[2]+'" font-size="11">'+a[0]+'</text><rect x="'+(x-82+j*94)+'" y="61" width="66" height="'+(actual*120)+'" fill="'+a[2]+'" opacity=".22"/><line x1="'+(x-49+j*94)+'" y1="181" x2="'+(x-49+j*94)+'" y2="'+(181-pred*120)+'" stroke="'+a[2]+'" stroke-width="8"/><text x="'+(x-49+j*94)+'" y="205" text-anchor="middle" fill="#536d75" font-size="10">预 '+pct(pred)+' / 实 '+pct(actual)+'</text>'})});cs+='</svg>';$('calChart').innerHTML=cs;
  renderParams();
 }
 function renderParams(){
+ const deepIndex=$('event').value==='大幅低开'?1:0;
  const arm=$('arm').value,target=$('paramTarget').value==='deep'?1:0;
  const v2=data.models[arm==='group'?'V2分组':'V2强势'],m1=data.models[arm==='group'?'M1分组':'M1强势'];
  const namesAll=[...new Set([...v2.features,...m1.features])];
@@ -162,7 +163,7 @@ function renderParams(){
  const max=Math.max(...rows.flatMap(r=>[Math.abs(r.v||0),Math.abs(r.m||0)]),.1),w=760,h=Math.max(260,rows.length*31+60),left=185,right=45,mid=left+(w-left-right)/2;
  let s='<svg viewBox="0 0 '+w+' '+h+'"><line x1="'+mid+'" y1="18" x2="'+mid+'" y2="'+(h-30)+'" stroke="#9db5b8"/>';
  rows.forEach((r,i)=>{const y=27+i*31,va=Number(r.v||0),ma=Number(r.m||0),bw=(w-left-right)/2-10;s+='<text x="'+(left-8)+'" y="'+(y+11)+'" text-anchor="end" fill="#536d75" font-size="12">'+r.f+'</text>';if(r.v!=null){const ww=(Math.abs(va)/max*bw).toFixed(1),x=va<0?(mid-ww):mid+3;s+='<rect x="'+x+'" y="'+y+'" width="'+ww+'" height="12" fill="#3d6ea8" opacity=".8"/>';}if(r.m!=null){const ww=(Math.abs(ma)/max*bw).toFixed(1),x=ma<0?(mid-ww):mid+3;s+='<rect x="'+x+'" y="'+(y+14)+'" width="'+ww+'" height="12" fill="#087d71" opacity=".86"/>';}s+='';});s+='<text x="'+(mid-4)+'" y="'+(h-8)+'" text-anchor="end" fill="#3d6ea8" font-size="11">V2</text><text x="'+(mid+4)+'" y="'+(h-8)+'" fill="#087d71" font-size="11">M1</text><text x="'+(left+4)+'" y="14" fill="#80969b" font-size="10">负系数</text><text x="'+(w-right-4)+'" y="14" text-anchor="end" fill="#80969b" font-size="10">正系数</text></svg>';$('paramChart').innerHTML=s;
- $('paramSide').innerHTML='<b>'+labels[arm==='group'?'V2分组':'V2强势']+' vs '+labels[arm==='group'?'M1分组':'M1强势']+'</b><span class="pill">目标：'+(target?'大幅低开':'低开不足1%')+'</span><ul><li>V2 训练 '+count(v2.n)+' 条，标签截至 '+v2.lastOpen+'</li><li>M1 训练 '+count(m1.n)+' 条，标签截至 '+m1.lastOpen+'</li><li>V2 低/高分界 '+pct(v2.thresholds[1][0])+' / '+pct(v2.thresholds[1][1])+'</li><li>M1 低/高分界 '+pct(m1.thresholds[1][0])+' / '+pct(m1.thresholds[1][1])+'</li></ul><span class="hint">图中系数按输入标准化后的 logit 参数绘制。日线特征只在 M1 中存在。</span>';
+ $('paramSide').innerHTML='<b>'+labels[arm==='group'?'V2分组':'V2强势']+' vs '+labels[arm==='group'?'M1分组':'M1强势']+'</b><span class="pill">目标：'+(target?'大幅低开':'低开不足1%')+'</span><ul><li>V2 训练 '+count(v2.n)+' 条，标签截至 '+v2.lastOpen+'</li><li>M1 训练 '+count(m1.n)+' 条，标签截至 '+m1.lastOpen+'</li><li>V2 '+$('event').value+'低/高分界 '+pct(v2.thresholds[0][deepIndex])+' / '+pct(v2.thresholds[1][deepIndex])+'</li><li>M1 '+$('event').value+'低/高分界 '+pct(m1.thresholds[0][deepIndex])+' / '+pct(m1.thresholds[1][deepIndex])+'</li></ul><span class="hint">图中系数按输入标准化后的 logit 参数绘制。日线特征只在 M1 中存在。</span>';
  $('paramTable').innerHTML='<table><thead><tr><th>特征</th><th>V2 系数</th><th>M1 系数</th><th>系数变化</th><th>V2 均值 / 尺度</th><th>M1 均值 / 尺度</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r.f+'</td><td>'+num(r.v,5)+'</td><td>'+num(r.m,5)+'</td><td>'+num(r.v==null||r.m==null?null:r.m-r.v,5)+'</td><td>'+(r.vm==null?'—':num(r.vm,4)+' / '+num(r.vs,4))+'</td><td>'+(r.mm==null?'—':num(r.mm,4)+' / '+num(r.ms,4))+'</td></tr>').join('')+'</tbody></table>';
 }
 ['event','scope','arm','paramTarget'].forEach(id=>$(id).addEventListener('change',render));render();

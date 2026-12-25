@@ -12,7 +12,7 @@ import {parseMinutes,parseDaily,request} from '../lib/kline.js';
 import {previousTradingDays} from '../lib/calendar.js';
 
 const state=fileURLToPath(new URL('../../.overnight-hold/',import.meta.url));
-const csv=new URL('../../outputs/gap-risk/klineapi-v2/逐股滚动预测.csv',import.meta.url);
+const csv=new URL('../../outputs/gap-risk/v3-m1-m2/候选滚动预测.csv',import.meta.url);
 const now=new Date('2026-12-24T06:50:00Z'),date='2026-12-24';
 const temp=()=>mkdtempSync(join(tmpdir(),'gap-test-'));
 const prior=previousTradingDays(date,252,{});
@@ -31,8 +31,11 @@ test('43 dates and 152 frozen cases, excluding three unconfirmed outcomes',async
   assert.equal(dates.length,43);
   const check=validation();
   assert.deepEqual([check.total,check.n],[152,149]);
-  assert.deepEqual(check.groups.map(r=>[r.n,r.deep]),[[28,5],[79,26],[42,24]]);
+  assert.deepEqual(check.groups.map(r=>[r.n,r.deep]),[[21,2],[80,26],[48,27]]);
+  assert.deepEqual(check.strongGroups.map(r=>[r.n,r.deep]),[[15,1],[84,24],[50,30]]);
   for(const row of dates.flatMap(d=>replay(d))){
+    assert.equal(row.modelName,'M1');
+    assert.equal(row.features.length,10);
     for(const model of [row.group,row.strong]){
       assert.ok(model.lastOpen<row.date);
       assert.ok(model.deep>=0&&model.deep<=model.down&&model.down<=1);
@@ -48,9 +51,9 @@ test('both monthly models reproduce the Python probabilities and levels', {skip:
   const records=readFileSync(csv,'utf8').trim().split(/\r?\n/).slice(1);
   let count=0;
   for(const line of records){
-    const [code,d,,,,,model,n,last,,down,deep,level,,valid]=line.split(',');
-    if(model!=='分组'&&model!=='强势')continue;
-    const row=rows.get(d+code),prediction=row[model==='分组'?'group':'strong'];
+    const [code,d,,,,,model,n,last,,down,deep,,level,valid]=line.split(',');
+    if(model!=='M1分组'&&model!=='M1强势')continue;
+    const row=rows.get(d+code),prediction=row[model==='M1分组'?'group':'strong'];
     assert.equal(prediction.n,+n);
     assert.equal(prediction.lastOpen,last);
     close(prediction.down,+down);close(prediction.deep,+deep);
@@ -81,7 +84,12 @@ test('recalculate every frozen case directly from local KLineAPI and daily SQLit
         assert.equal(r.error,undefined);
         assert.equal(r.source,'KLineAPI 联网');
         assert.equal(r.code,batch[j].code);
-        r.features.forEach((v,k)=>close(v,batch[j].features[k]));
+        assert.equal(r.features.length,10);
+        r.features.forEach((v,k)=>{
+          const ref=batch[j].features[k];
+          if(ref===null)assert.equal(v,null);
+          else {assert.ok(Number.isFinite(v));close(v,ref);}
+        });
         for(const m of ['group','strong']){
           close(r[m].down,batch[j][m].down);
           close(r[m].deep,batch[j][m].deep);
@@ -105,9 +113,39 @@ test('time windows, supported markets, invalid dates and caps',async()=>{
   assert.equal(modelsFor('2026-12-23').group.lastOpen,'2026-11-30');
   assert.equal(modelsFor(date).group.n,41097);
   assert.equal(modelsFor(date).strong.n,10996);
-  const x=assess(date,[.1,.2,null,0,0,.1,0]);
+  const x=assess(date,[.1,.2,null,0,0,.1,0,.04,.02,-.03]);
   assert.deepEqual(x.imputed,['同类5日大幅低开率']);
-  close(x.group.deep,assess(date,[.1,.2,modelsFor(date).group.median[2],0,0,.1,0]).group.deep);
+  close(x.group.deep,assess(date,[.1,.2,modelsFor(date).group.median[2],0,0,.1,0,.04,.02,-.03]).group.deep);
+});
+
+test('M1 uses adjacent sessions through T-1, never crossing a halt or ex-date',()=>{
+  const daily=xs=>history('sh600259',date,xs).daily;
+  const moved=series.map((b,i)=>i===0?{...b,c:1100,o:1050}:b);
+  const features=daily(moved);
+  close(features[0],.1*Math.sqrt(19)/20);
+  close(features[1],.06*Math.sqrt(19)/20);
+  close(features[2],.1);
+  assert.deepEqual(daily([{date,o:5000,c:5000},...moved]),features);
+  assert.deepEqual(daily(moved.filter((_,i)=>i!==3)),daily(moved.map((b,i)=>({...b,ex:i===3}))));
+  assert.equal(daily(moved.filter((_,i)=>i!==3))[2],null);
+  assert.equal(daily(moved.map((b,i)=>({...b,ex:i===5})))[2],null);
+  close(daily(moved.slice(0,11))[0],.03);
+  assert.deepEqual(daily(moved.slice(0,10)),[null,null,features[2]]);
+  assert.deepEqual(daily(moved.slice(0,5)),[null,null,null]);
+});
+
+test('M1 imputes missing daily inputs per arm and rejects an incomplete minute vector',()=>{
+  const x=[.2,.17,null,.3,-.7,.065,1.4,null,null,null];
+  const row=assess(date,x);
+  assert.deepEqual(row.imputed,['同类5日大幅低开率','日波动20','缺口波动20','动量5']);
+  for(const arm of ['group','strong']){
+    const model=modelsFor(date)[arm];
+    const filled=x.map((v,i)=>v??model.median[i]);
+    close(row[arm].deep,assess(date,filled)[arm].deep);
+  }
+  assert.throws(()=>assess(date,x.slice(0,7)),/M1/);
+  assert.throws(()=>assess(date,x.with(3,null)),/尾盘/);
+  assert.throws(()=>assess(date,x.with(9,NaN)),/M1/);
 });
 
 test('minute checks exclude all bars after 14:49 and catch malformed input',()=>{
@@ -209,6 +247,7 @@ test('manual provider applies to both feeds and never falls back on failure',asy
 
 test('manual UI requests require a provider and return both actual sources',async()=>{
   const status=await run(null,{action:'status'},now);
+  assert.equal(status.modelName,'M1');
   assert.ok(status.manualProvider);
   assert.equal(status.serviceVersion,JSON.parse(readFileSync(new URL('../package.json',import.meta.url))).version);
   const calls=[];
@@ -298,11 +337,11 @@ test('V2 import only returns codes from the latest eligible scan',async()=>{
 });
 
 test('final fitted weights match Python model inference even with a missing peer rate',()=>{
-  const r=assess(date,[.2,.17,null,.3,-.7,.065,1.4]);
-  close(r.group.down,.6016272124597463);
-  close(r.group.deep,.24847435962734807);
-  close(r.strong.down,.5819606934845353);
-  close(r.strong.deep,.23417424410501866);
+  const r=assess(date,[.2,.17,null,.3,-.7,.065,1.4,.04,.02,-.03]);
+  close(r.group.down,.5913979337150155);
+  close(r.group.deep,.28559033582926446);
+  close(r.strong.down,.5731604718572757);
+  close(r.strong.deep,.23311097213191992);
   close(r.group.scoreRisk,r.group.deep*100);
 });
 
