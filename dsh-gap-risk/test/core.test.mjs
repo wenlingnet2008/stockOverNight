@@ -35,6 +35,9 @@ test('43 dates and 152 frozen cases, excluding three unconfirmed outcomes',async
   assert.deepEqual(check.strongGroups.map(r=>[r.n,r.deep]),[[15,1],[84,24],[50,30]]);
   for(const row of dates.flatMap(d=>replay(d))){
     assert.equal(row.modelName,'M1');
+    assert.equal(row.primaryModel,'strong');
+    for(const field of ['deep','down','scoreRisk','level','low','high','n','lastOpen'])
+      assert.equal(row[field],row.strong[field],field+' must use the strong model');
     assert.equal(row.features.length,10);
     for(const model of [row.group,row.strong]){
       assert.ok(model.lastOpen<row.date);
@@ -248,6 +251,7 @@ test('manual provider applies to both feeds and never falls back on failure',asy
 test('manual UI requests require a provider and return both actual sources',async()=>{
   const status=await run(null,{action:'status'},now);
   assert.equal(status.modelName,'M1');
+  assert.equal(status.primaryModel,'strong');
   assert.ok(status.manualProvider);
   assert.equal(status.serviceVersion,JSON.parse(readFileSync(new URL('../package.json',import.meta.url))).version);
   const calls=[];
@@ -260,6 +264,9 @@ test('manual UI requests require a provider and return both actual sources',asyn
   assert.deepEqual(calls,[]);
   const response=await query('klineapi');
   assert.equal(response.action,'score');
+  assert.equal(response.primaryModel,'strong');
+  assert.equal(response.rows[0].primaryModel,'strong');
+  assert.equal(response.rows[0].scoreRisk,response.rows[0].strong.scoreRisk);
   assert.equal(response.provider,'klineapi');
   assert.equal(response.rows[0].minuteProvider,'klineapi');
   assert.equal(response.rows[0].dailyProvider,'klineapi');
@@ -343,6 +350,11 @@ test('final fitted weights match Python model inference even with a missing peer
   close(r.strong.down,.5731604718572757);
   close(r.strong.deep,.23311097213191992);
   close(r.group.scoreRisk,r.group.deep*100);
+  close(r.scoreRisk,23.311097213191992);
+  close(r.deep,r.strong.deep);
+  close(r.down,r.strong.down);
+  assert.equal(r.level,r.strong.level);
+  assert.notEqual(r.scoreRisk,r.group.scoreRisk);
 });
 
 test('a new year uses the online benchmark calendar and never a workspace calendar',async()=>{

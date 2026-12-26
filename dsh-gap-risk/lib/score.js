@@ -1,9 +1,10 @@
-import weights from '../models/weights.json?v=1.1.0' with {type:'json'};
-import cases from '../models/replay.json?v=1.1.0' with {type:'json'};
-import stats from '../models/history.json?v=1.1.0' with {type:'json'};
+import weights from '../models/weights.json?v=1.1.1' with {type:'json'};
+import cases from '../models/replay.json?v=1.1.1' with {type:'json'};
+import stats from '../models/history.json?v=1.1.1' with {type:'json'};
 import {isoDay,previousTradingDays} from './calendar.js';
 
-export const modelName=weights.final.group.name;
+export const primaryModel='strong';
+export const modelName=weights.final[primaryModel].name;
 const featureOrder=['60日大幅低开率','相似250日大幅低开率','同类5日大幅低开率','尾盘5分钟涨幅','尾盘15分钟涨幅','尾盘量占比','均价乖离','日波动20','缺口波动20','动量5'];
 export const dates=[...new Set(cases.map(x=>x.date))].sort().reverse();
 export const grid=Array.from({length:229},(_,i)=>{
@@ -47,10 +48,11 @@ export function predict(model,x){
 }
 export function assess(date,features){
   const models=modelsFor(date);
-  return {modelName,features,group:predict(models.group,features),strong:predict(models.strong,features),
+  const group=predict(models.group,features),strong=predict(models.strong,features);
+  return {modelName,primaryModel,features,...strong,group,strong,
     peerRate:{source:features[2]==null?'训练中位数':'内置 V2 候选统计',through:peerThrough,
       group:features[2]??models.group.median[2],strong:features[2]??models.strong.median[2]},
-    imputed:models.group.features.filter((_,i)=>features[i]==null)};
+    imputed:models[primaryModel].features.filter((_,i)=>features[i]==null)};
 }
 export function replay(date=dates[0]){
   const matches=cases.filter(r=>r.date===date);
@@ -158,7 +160,7 @@ export function scoreBars({code,name,date,raw,tencent,series,calendar,source,not
   const t=tencent?.features??tail(raw),h=history(code,date,series,calendar);
   const price=tencent?.price??raw[228][3],pct=100*(Math.round(price*100)/h.previous-1);
   if(h.frozenPrior)notes.push('板块平滑基准冻结至 2026-12-23');
-  if(pct<2-1e-8||pct>8+1e-8)notes.push('涨幅超出强势股模型的 2%–8% 范围，仅供对照');
+  if(pct<2-1e-8||pct>8+1e-8)notes.push('涨幅超出 M1 强势主模型的 2%–8% 范围，主模型结果仅供参考');
   if(!h.counts[1])notes.push('无相似日，使用板块基准');
   return {code,name,date,source,price,pct,counts:h.counts,notes,
     ...assess(date,[...h.rates,h.peer,...t,...h.daily])};

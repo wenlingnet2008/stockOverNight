@@ -1,7 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
-import {modelName,dates,modelsFor,replay,validation,scoreBars,tencentTail,ensure,codes,norm} from './score.js?v=1.1.0';
+import {modelName,primaryModel,dates,modelsFor,replay,validation,scoreBars,tencentTail,ensure,codes,norm} from './score.js?v=1.1.1';
 import {isoDay,isTradingDay,previousTradingDays} from './calendar.js';
 import {apiKey,request,parseDaily} from './kline.js';
 
@@ -58,9 +58,9 @@ export async function run(root,req={},now=new Date(),fetchBars=request,fetchTenc
   ensure(typeof date==='string' && isoDay(date)===date && date<=today,'请使用有效的上海日期，不能晚于今天');
   if(action==='replay'){
     const d=req.date||dates[0];
-    return {action,modelName,date:d,rows:replay(d),asOf:clock};
+    return {action,modelName,primaryModel,date:d,rows:replay(d),asOf:clock};
   }
-  if(action==='status')return {action,modelName,today,asOf:clock,dates,validation:validation(),serviceVersion:'1.1.0',manualProvider:true,
+  if(action==='status')return {action,modelName,primaryModel,today,asOf:clock,dates,validation:validation(),serviceVersion:'1.1.1',manualProvider:true,
     source:'默认腾讯财经优先，KLineAPI 备用，可指定单一行情源',mode:'observe-only',online:true,klineConfigured:!!apiKey()};
   ensure(root,'请先选择有工作目录的会话');
   if(action==='candidates'){
@@ -140,5 +140,5 @@ export async function run(root,req={},now=new Date(),fetchBars=request,fetchTenc
       rows.push({code,date,error:err.message??'联网识别失败'});
     }
   }
-  return {action:'score',modelName,date,provider,asOf:clock,assumption:'M1 分组模型按 V2 候选估计，M1 强势模型适用涨幅为 2% 至 8%',rows};
+  return {action:'score',modelName,primaryModel,date,provider,asOf:clock,assumption:'主模型为 M1 强势，适用 14:49 涨幅 2% 至 8%；M1 分组按 V2 候选假设估计，仅作对照',rows};
 }

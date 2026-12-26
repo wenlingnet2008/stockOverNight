@@ -1,6 +1,6 @@
 // Optional development acceptance test using React 18, Playwright and an isolated host adapter.
 import {run} from '../lib/service.js';
-import {grid} from '../lib/score.js';
+import {grid,replay} from '../lib/score.js';
 import {previousTradingDays} from '../lib/calendar.js';
 import {fileURLToPath} from 'node:url';
 import {mkdirSync,mkdtempSync} from 'node:fs';
@@ -15,7 +15,7 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.BR
 try{
   const page=await browser.newPage({viewport:{width:1200,height:1010},locale:'zh-CN'});
   const errors=[],calls=[];
-  let stale=false,wrongFeed=false,oldModel=false;
+  let stale=false,wrongFeed=false,oldModel=false,oldPrimary=false;
   page.setDefaultTimeout(8000);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -41,6 +41,7 @@ try{
       if(request.action==='status'){
         value.klineConfigured=true;
         if(oldModel)delete value.modelName;
+        if(oldPrimary)delete value.primaryModel;
         if(stale){delete value.manualProvider;delete value.serviceVersion;}
       }
       if(request.action==='scoreSelected'&&wrongFeed)value.rows[0].dailyProvider='tencent';
@@ -84,8 +85,18 @@ try{
   assert.deepEqual(calls,[]);
   assert.equal(await rows.count(),9);
   assert.equal(await page.locator('.gr-detail dt').count(),10);
-  await page.getByText('M1 分组模型',{exact:true}).waitFor();
-  await page.getByText('M1 强势模型',{exact:true}).waitFor();
+  await page.getByText('M1 分组模型 · 对照',{exact:true}).waitFor();
+  await page.getByText('M1 强势模型 · 主模型',{exact:true}).waitFor();
+  const expected=replay('2026-12-21').sort((a,b)=>b.strong.deep-a.strong.deep);
+  const grouped=replay('2026-12-21').sort((a,b)=>b.group.deep-a.group.deep);
+  assert.notDeepEqual(expected.map(r=>r.code),grouped.map(r=>r.code),'fixture must distinguish the two sort orders');
+  for(let i=0;i<expected.length;i++){
+    const cells=rows.nth(i).locator(':scope > span');
+    assert.match(await cells.nth(0).innerText(),new RegExp(expected[i].code.toUpperCase()));
+    assert.equal(await cells.nth(1).locator('b').innerText(),(expected[i].strong.deep*100).toFixed(1)+'%');
+    assert.match(await cells.nth(1).innerText(),new RegExp(expected[i].strong.level+'风险'));
+    assert.equal(await cells.nth(2).innerText(),(expected[i].strong.down*100).toFixed(1)+'%');
+  }
   await page.getByText('近 5 日动量',{exact:true}).waitFor();
   assert.equal(await page.locator('.gr-stats').count(),2);
   await page.screenshot({path:join(out,'validation.png')});
@@ -158,7 +169,7 @@ try{
   assert.deepEqual(calls,[]);
   stale=false;
   await button('重新检测').click();
-  await page.getByText(/识别服务 1.1.0/).waitFor();
+  await page.getByText(/识别服务 1.1.1/).waitFor();
   assert.equal(await provider.inputValue(),'klineapi');
   assert.ok(await button('识别风险').isEnabled());
   oldModel=true;
@@ -166,6 +177,13 @@ try{
   await page.getByText(/当前后台仍是旧版/).waitFor();
   assert.equal(await button('识别风险').count(),0);
   oldModel=false;
+  await button('重新加载').click();
+  await button('风险识别').waitFor();
+  oldPrimary=true;
+  await workspace.selectOption('Other');
+  await page.getByText(/以启用 M1 强势主模型/).waitFor();
+  assert.equal(await button('识别风险').count(),0);
+  oldPrimary=false;
   await button('重新加载').click();
   await button('风险识别').waitFor();
   assert.deepEqual(errors,[]);

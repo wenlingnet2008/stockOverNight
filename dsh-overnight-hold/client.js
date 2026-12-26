@@ -2838,7 +2838,7 @@ function createWorkbench(React, services) {
             const batch = await data.gapRisk(tradeDate, supported.slice(i, i + 10), signal);
             if (signal.aborted) return;
             for (const row of batch) {
-              const model = row.group;
+              const model = row.strong;
               if (row.date !== tradeDate) continue;
               if (row.error) missing.set(gapCode(row.code), row.error.split(/[，。]/)[0]);
               else if (['高','中','低'].includes(model?.level)
@@ -2864,7 +2864,7 @@ function createWorkbench(React, services) {
       return () => { clearTimeout(timer); controller.abort(); };
     }, [data, tradeDate, codes, revision]);
     const rows = result?.rows;
-    const high = rows && [...rows.values()].filter(row => row.group.level === '高').length;
+    const high = rows && [...rows.values()].filter(row => row.strong.level === '高').length;
     const reasons = new Set(result?.missing?.values());
     const sources = [...new Set(Array.from(rows?.values() ?? [], r => r.source).filter(Boolean))];
     const summary = top.length && tradeDate ? h('div', { className:'wb-notice wb-between info' },
@@ -2876,14 +2876,14 @@ function createWorkbench(React, services) {
         rows && rows.size < top.length ? h('span', null, '未评估 ', top.length - rows.size, ' 只 · ',
           result.reason || (reasons.size === 1 ? [...reasons][0] : '请检查网络、数据权限和代码支持范围')) : null,
         sources.length ? h('span', null, '分时来源 · ', sources.join(' / ')) : null,
-        h('span', { className:'wb-small' }, rows?.size ? '分组模型 · 次日开盘较当日收盘下跌至少 1% 的概率 · ' : '', '仅提醒，不影响评分和计划')),
+        h('span', { className:'wb-small' }, rows?.size ? 'M1 强势主模型 · 次日开盘较当日收盘下跌至少 1% 的概率 · ' : '', '仅提醒，不影响评分和计划')),
       rows ? h(Button, {quiet:true, sm:true, onClick:() => refresh(v => v + 1)}, '刷新低开提醒') : null) : null;
     const badge = p => {
       const row = rows?.get(gapCode(p.code));
       if (!row) return h('div', {title:result?.reason || result?.missing?.get(gapCode(p.code))},
         h(Badge, {tone:'neutral'}, rows ? '低开风险 · 未评估' : result?.waiting ? '低开风险 · 14:50 评估' : '低开风险 · 读取中'));
-      const {level, deep} = row.group;
-      return h('div', {title: [row.source, row.dailySource, '截至 ' + tradeDate + ' 14:49', '分组模型'].filter(Boolean).join(' · ')},
+      const {level, deep} = row.strong;
+      return h('div', {title: [row.source, row.dailySource, '截至 ' + tradeDate + ' 14:49', 'M1 强势主模型', ...(row.notes ?? [])].filter(Boolean).join(' · ')},
         h(Badge, {tone: gapTone[level]}, '大幅低开 ', number(deep * 100, 1), '% · ', level, '风险'),
         row.imputed?.length ? h('span', {className:'wb-small wb-muted', title:row.imputed.join('、')}, ' 含填补值') : null);
     };

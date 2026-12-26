@@ -47,8 +47,8 @@ window.__ModuleLoader__.load({
         history?h('div',{className:'gr-outcome gr-flex'},r.next+' 实际开盘缺口',
           h('b',{className:cls(r.gap)},r.gap==null?'未确认':signed(r.gap*100))):
           h('div',{className:'gr-outcome gr-flex'},'14:49 价格 · 相对昨收',h('b',null,'¥'+r.price.toFixed(2)+'   ',h('span',{className:cls(r.pct)},signed(r.pct)))),
-        h('div',{className:'gr-pair'},h(Comparison,{model:r.group,title:'M1 分组模型',main:true}),h(Comparison,{model:r.strong,title:'M1 强势模型'})),
-        h('small',{className:'gr-cutoff'},'训练标签截至 '+r.group.lastOpen+' · 分界值按训练期分位数确定'),
+        h('div',{className:'gr-pair'},h(Comparison,{model:r.strong,title:'M1 强势模型 · 主模型',main:true}),h(Comparison,{model:r.group,title:'M1 分组模型 · 对照'})),
+        h('small',{className:'gr-cutoff'},'主模型训练标签截至 '+r.strong.lastOpen+' · 分界值按训练期分位数确定'),
         (r.imputed.length>0||r.notes.length>0)&&h('div',{className:'gr-notice'},
           r.imputed.length>0&&h('div',null,r.imputed.join('、')+'缺失，按各模型训练中位数填补。'),
           r.notes.map((note,i)=>h('div',{key:i},note))),
@@ -68,7 +68,7 @@ window.__ModuleLoader__.load({
     function Results({data}) {
       const [selected,select]=useState(null);
       const history=data.action==='replay';
-      const valid=data.rows.filter(r=>!r.error).sort((a,b)=>b.group.deep-a.group.deep);
+      const valid=data.rows.filter(r=>!r.error).sort((a,b)=>b.strong.deep-a.strong.deep);
       const failed=data.rows.filter(r=>r.error);
       const current=valid.find(r=>r.code===selected)??valid[0];
       const target=useRef(null);
@@ -82,15 +82,15 @@ window.__ModuleLoader__.load({
           h('div',{className:'gr-title gr-flex'},h('h2',null,history?'历史候选':'识别结果',h('small',null,'  ·  '+valid.length+' 只')),
             h('small',null,'信号日 '+data.date)),
           valid.length>0&&h('div',{className:'gr-row gr-heading'},
-            h('span',null,'股票'),h('span',null,'大幅低开 ↓'),h('span',null,'全部低开'),h('span',null,history?'实际缺口':'强势模型¹')),
+            h('span',null,'股票'),h('span',null,'大幅低开 ↓'),h('span',null,'全部低开'),h('span',null,history?'实际缺口':'分组对照¹')),
           valid.map(r=>h('button',{key:r.code,className:'gr-row gr-item','aria-pressed':current.code===r.code,
             onClick:()=>choose(r.code)},
             h('span',null,h('b',null,r.name||r.code.toUpperCase()),h('small',null,r.name?r.code.toUpperCase():r.source)),
-            h('span',null,h('b',null,pct(r.group.deep)),badge(r.group.level)),
-            h('span',null,pct(r.group.down)),
-            history?h('span',{className:cls(r.gap)},r.gap==null?'未确认':signed(r.gap*100)):h('span',null,pct(r.strong.deep)))),
+            h('span',null,h('b',null,pct(r.strong.deep)),badge(r.strong.level)),
+            h('span',null,pct(r.strong.down)),
+            history?h('span',{className:cls(r.gap)},r.gap==null?'未确认':signed(r.gap*100)):h('span',null,pct(r.group.deep)))),
           failed.map(r=>h('div',{key:r.code,className:'gr-error'},h('b',null,r.code.toUpperCase()+'  '),r.error)),
-          valid.length>0&&h('div',{className:'gr-legend'},'按 M1 分组模型的大幅低开概率降序。点击股票查看两套模型和输入特征。',!history&&' ¹ 对照列为强势模型的大幅低开概率。')),
+          valid.length>0&&h('div',{className:'gr-legend'},'按 M1 强势主模型的大幅低开概率降序。点击股票查看两套模型和输入特征。',!history&&' ¹ 对照列为分组模型的大幅低开概率。')),
         current&&h('div',{ref:target,className:'gr-side'},h(Details,{row:current,history})));
     }
 
@@ -100,7 +100,7 @@ window.__ModuleLoader__.load({
           dates.map(d=>h('option',{key:d,value:d},d+'  ·  '+v.counts[d]+' 只')))),
         h('div',{className:'gr-review-body'},
           h('div',{className:'gr-flex'},h('b',null,'M1 滚动验证 · 实际大幅低开率'),h('small',null,dates.length+' 日 · '+v.n+' 条有效 / '+v.total+' 条候选')),
-          [['分组',v.groups],['强势',v.strongGroups]].map(([arm,buckets])=>
+          [['强势主模型',v.strongGroups],['分组对照',v.groups]].map(([arm,buckets])=>
             h('div',{className:'gr-stats',key:arm},buckets.map(g=>h('div',{key:g.level},
               h('small',null,arm+' · '+g.level+'风险'),h('strong',null,g.n?pct(g.deep/g.n):'—'),h('small',null,g.deep+'/'+g.n)))))));
     }
@@ -130,15 +130,15 @@ window.__ModuleLoader__.load({
               throw Error('收到的分时或日线与所选行情源不符，已丢弃本次结果。请重启低开风险识别插件。');
           }
           if(['score','scoreSelected','replay'].includes(request.action)&&
-            (response.value?.modelName!=='M1'||response.value.rows.some(r=>!r.error&&(r.modelName!=='M1'||r.features?.length!==labels.length))))
-            throw Error('后台返回的模型与 M1 不符，请重启「低开风险识别」插件。');
+            (response.value?.modelName!=='M1'||response.value.primaryModel!=='strong'||response.value.rows.some(r=>!r.error&&(r.modelName!=='M1'||r.primaryModel!=='strong'||r.features?.length!==labels.length))))
+            throw Error('后台返回的主模型与 M1 强势不符，请重启「低开风险识别」插件。');
           accept(response.value);
         } catch(e) {
           if(!signal.aborted)setError(e.message||'请求失败，请重试');
         } finally {if(!signal.aborted)setBusy(false);}
       }
       const load=()=>send({action:'status'},s=>{
-        if(s.modelName!=='M1')throw Error('当前后台仍是旧版，请重启「低开风险识别」以启用 M1。');
+        if(s.modelName!=='M1'||s.primaryModel!=='strong')throw Error('当前后台仍是旧版，请重启「低开风险识别」以启用 M1 强势主模型。');
         setDay(current=>current||s.today);
         setDate(s.dates.find(d=>s.validation.counts[d]>1)??s.dates[0]);
         setStatus(s);
@@ -163,7 +163,7 @@ window.__ModuleLoader__.load({
       return h(React.Fragment,null,
         h('nav',{'aria-label':'分析模式'},[['score','风险识别'],['replay','历史验证']].map(([key,label])=>
           h('button',{key,disabled:busy,'aria-pressed':mode===key,onClick:()=>open(key)},label)),
-          h('small',null,review?'M1 · 离线回放 · 2026 年 10–12 月':'M1 · 上海时间 14:50 起可识别')),
+          h('small',null,review?'M1 强势主模型 · 离线回放 · 2026 年 10–12 月':'M1 强势主模型 · 上海时间 14:50 起可识别')),
         review?h(Overview,{validation:status.validation,date,setDate,dates:status.dates,busy}):
         !sessionId?h('div',{className:'gr-card gr-pad'},'请先在 Harness 创建有工作目录的会话。历史验证可直接使用。'):
         h('form',{className:'gr-card gr-pad',onSubmit:e=>{
@@ -195,8 +195,8 @@ window.__ModuleLoader__.load({
           h('div',{className:'gr-glyph'},h(Icon,{size:27})),h('h2',null,'输入代码，查看次日低开风险'),
           h('p',null,'使用 09:31 至 14:49 的 229 个时点和信号日前的日线。支持沪深主板和创业板。'),
           h('button',{className:'gr-btn',onClick:()=>open('replay')},'查看历史验证样本 →')),
-        h('footer',null,'大幅低开指次日开盘价较信号日正式收盘价下跌至少 1%，属于全部低开。分组模型按 V2 候选估计，强势模型适用于 14:49 涨幅 2% 至 8% 的股票。研究结果仅供观察。',
-          ' · M1 · 识别服务 '+(status.serviceVersion??'旧版')));
+        h('footer',null,'大幅低开指次日开盘价较信号日正式收盘价下跌至少 1%，属于全部低开。M1 强势主模型适用于 14:49 涨幅 2% 至 8% 的股票，分组模型按 V2 候选估计，仅作对照。研究结果仅供观察。',
+          ' · M1 强势主模型 · 识别服务 '+(status.serviceVersion??'旧版')));
     }
 
     function Page({ctx}) {
